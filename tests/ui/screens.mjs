@@ -7068,8 +7068,11 @@ async function main() {
     // 408 — 경험 카드의 [정리함] 링크 주소는 정리함 카드로 바로
     await go("#/settings?tab=class&card=skill-cleanup");
     await page.waitForFunction(() => {
+      // 419 — 정리함이 맨 끝 카드라 위까지 못 올라갈 수 있다: 헤더 아래 · 화면 안에 보이면 된다
       const el = document.getElementById("skill-cleanup");
-      return !!el && Math.abs(el.getBoundingClientRect().top) < 200;
+      const head = document.querySelector(".app-header")?.getBoundingClientRect().bottom ?? 0;
+      const top = el ? el.getBoundingClientRect().top : -1;
+      return !!el && top >= head - 1 && top < window.innerHeight - 40;
     }, null, { timeout: 8000 });
   });
 
