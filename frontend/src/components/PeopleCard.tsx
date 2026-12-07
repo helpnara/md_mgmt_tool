@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import type { Person, Visitor } from "../types";
@@ -68,7 +69,7 @@ type Asking = { kind: "handover"; from: string; unfinished: number } | { kind: "
  */
 const LEADER_LOCKED = "팀장 줄의 이름 · PC 주소 · 떠난 날은 서버 PC(관리자)에서만 바꿉니다 (TODO 247)";
 
-export default function PeopleCard({ onChanged }: { onChanged: () => void }) {
+export default function PeopleCard({ onChanged, note }: { onChanged: () => void; note?: ReactNode }) {
   // 팀장 PC 에서는 팀장 지정 · 팀장 줄을 잠근다 — 서버가 403 으로 지키고, 화면은 미리 잠가 헛걸음을 막는다 (TODO 247)
   const admin = isAdmin();
   const [people, setPeople] = useState<Person[]>([]);
@@ -266,6 +267,8 @@ export default function PeopleCard({ onChanged }: { onChanged: () => void }) {
           + 사람 추가
         </button>
       </div>
+      {/* 419 — 팀장을 고른 뒤에는 작성자 카드(가로 전체에 한 줄)를 따로 세우지 않고 여기 한 줄로 */}
+      {note}
       <CardIntro id="people">
         과제의 담당자 자동완성이 이 목록을 씁니다. 명부에 없는 이름도 <b>쓸 수는 있고</b>,
         오른쪽 <b>명부에 없는 이름</b>에 모여 보입니다(좁은 화면에서는 아래).

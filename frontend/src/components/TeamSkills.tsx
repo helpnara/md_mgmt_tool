@@ -144,8 +144,23 @@ function Body({ data, show, interactive, meta, onTargets, withEvidence, plans = 
   const people = data.people.length || 1;
   const openEvidence = (id: string) => {
     setEvidence(true);
-    window.setTimeout(() => document.querySelector(`[data-testid=${id}]`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+    window.setTimeout(() => goTo(id), 60);
   };
+  /** 418 — 그 자리로 옮기고 잠깐 테두리를 깜빡여 어디로 왔는지 보이게. 접힌 <details> 면 편다 */
+  const goTo = (id: string) => {
+    const el = document.querySelector<HTMLElement>(`[data-testid=${id}]`);
+    if (!el) return;
+    if (el instanceof HTMLDetailsElement) el.open = true;
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    el.classList.remove("ts-flash");
+    void el.offsetWidth;
+    el.classList.add("ts-flash");
+    window.setTimeout(() => el.classList.remove("ts-flash"), 1600);
+  };
+  const kpi = (label: string, target: string, body: ReactNode, evidenceTarget: boolean) => interactive ? (
+    <button type="button" className="ts-kpi ts-kpi-link" data-target={target} title={`누르면 ${label}의 근거로`}
+      onClick={() => (evidenceTarget ? openEvidence(target) : goTo(target))}>{body}</button>
+  ) : <div className="ts-kpi">{body}</div>;
   const more = (id: string, label = "근거 보기") => interactive && (
     <button type="button" className="link-button ts-more" onClick={() => openEvidence(id)}>{label} →</button>
   );
@@ -162,11 +177,12 @@ function Body({ data, show, interactive, meta, onTargets, withEvidence, plans = 
       <section className="card ts-section ts-summary" data-testid="ts-summary">
         <p className="ts-headline" data-testid="ts-headline">{data.headline ? text(data.headline) : "아직 짚을 만한 내용이 없습니다 — 경험이 구조화 · 확정되면 결론이 생깁니다."}</p>
         <div className="ts-kpis">
-          <div className="ts-kpi"><b>{k.skills_held}<small>/{k.skills_total}</small></b><span>가진 역량</span>{k.skills_new > 0 && <em className="ts-up">올해 +{k.skills_new}</em>}</div>
-          <div className="ts-kpi"><b>{k.tools}</b><span>보유 기술</span>{k.tools_new > 0 && <em className="ts-up">올해 +{k.tools_new}</em>}</div>
-          <div className="ts-kpi"><b className={k.only_one ? "warn-text" : ""}>{k.only_one}</b><span>혼자만 가진 것</span></div>
-          <div className="ts-kpi"><b className={k.target_gaps ? "warn-text" : ""}>{k.target_gaps}</b><span>목표 모자람</span></div>
-          <div className="ts-kpi"><b>{k.experiences}</b><span>세는 경험</span></div>
+          {/* 418 — 숫자를 누르면 그 근거로(접혀 있으면 펴서) */}
+          {kpi("가진 역량", "ts-skill-map", <><b>{k.skills_held}<small>/{k.skills_total}</small></b><span>가진 역량</span>{k.skills_new > 0 && <em className="ts-up">올해 +{k.skills_new}</em>}</>, true)}
+          {kpi("보유 기술", "ts-map-tools", <><b>{k.tools}</b><span>보유 기술</span>{k.tools_new > 0 && <em className="ts-up">올해 +{k.tools_new}</em>}</>, false)}
+          {kpi("혼자만 가진 것", "ts-only-one", <><b className={k.only_one ? "warn-text" : ""}>{k.only_one}</b><span>혼자만 가진 것</span></>, true)}
+          {kpi("목표 모자람", "ts-targets", <><b className={k.target_gaps ? "warn-text" : ""}>{k.target_gaps}</b><span>목표 모자람</span></>, true)}
+          {kpi("세는 경험", "ts-completeness", <><b>{k.experiences}</b><span>세는 경험</span></>, false)}
         </div>
         {/* 310 B — 회고는 적었는데 경험(구조화 · 확정)으로 정리되지 않아 위 숫자에 빠진 것 */}
         {interactive && (data.unconverted?.total ?? 0) > 0 && (

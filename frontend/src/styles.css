@@ -3991,3 +3991,27 @@ svg .ts-st-gone, svg .ts-st-idle { fill: var(--neutral-500); }
 .card.need-fill, .exp-quants.need-fill, .exp-consistency-wrap.need-fill > .card { border-color: var(--warning-500); box-shadow: 0 0 0 2px var(--warning-100); }
 .exp-quants.need-fill { border: 1px solid var(--warning-500); border-radius: var(--radius); padding: 6px 8px; }
 .need-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: var(--radius-control); background: var(--warning-100); color: var(--warning-700); font-size: var(--fs-xs); font-weight: 600; vertical-align: middle; }
+/* 419 — 설정 격자의 한 칸에 짧은 카드 둘을 쌓는다(옆의 긴 카드와 길이를 맞춤) */
+.settings-grid > .settings-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.settings-grid > .settings-stack > .card { margin: 0; min-width: 0; display: flex; flex-direction: column; }
+.settings-grid > .settings-stack > .card:last-child { flex: 1 1 auto; }
+.settings-grid > .settings-stack > .card > .form-actions:last-child { margin-top: auto; padding-top: 10px; }
+.settings-grid > .settings-stack[hidden], .settings-stack > .card[hidden] { display: none !important; }
+.author-note { margin: 0 0 8px; }
+/* 417 — 글 + 상자 한 줄 꼬리표는 어디서나 가로 한 줄 · 세로 가운데(전에는 머리 도구 줄 안에서만) */
+label.inline-label { flex-direction: row; align-items: center; gap: 6px; }
+/* 419 — 보고대상: 빈 "이번 주 보고 묶음" 은 한 줄 띠 */
+.card.picked.empty { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-top: 10px; padding-bottom: 10px; }
+.card.picked.empty .card-head { margin: 0; }
+.card.picked.empty h2 { font-size: var(--fs-md); margin: 0; }
+.card.picked.empty > .hint { margin: 0; }
+/* 419 — 경험 상세: 짧은 오른쪽 카드(역량 태그 · 재료)가 화면을 따라 내려온다(위 단추 줄 아래에 붙음) */
+@media (min-width: 1100px) {
+  .experience-columns { align-items: start; }
+  .experience-columns > .experience-side { position: sticky; top: calc(var(--header-h, 67px) + 72px); max-height: calc(100vh - var(--header-h, 67px) - 88px); overflow-y: auto; }
+}
+/* 418 — [팀역량] 숫자 칸은 단추: 누르면 근거로 · 옮겨 간 자리는 잠깐 테두리 */
+button.ts-kpi-link { text-align: left; font: inherit; color: inherit; background: var(--card); cursor: pointer; }
+button.ts-kpi-link:hover { border-color: var(--accent); }
+.ts-flash { animation: ts-flash 1.6s ease-out; }
+@keyframes ts-flash { 0%, 40% { box-shadow: 0 0 0 3px var(--primary-300); } 100% { box-shadow: 0 0 0 0 transparent; } }

@@ -84,10 +84,12 @@ export default function ProjectDetail(props: Props) {
       <div className={`detail-columns${editingSide ? ` editing editing-${editingSide}` : ""}`}>
       <div className="detail-left">
       <ProjectOverviewCard v={v} />
+      </div>
+      {/* 419 — 보고 이력 · 첨부를 오른쪽(진행일지 위)으로: 왼쪽(개요 · 담당과 역할)만 길게 쌓이고 오른쪽 아래가 크게 비던 것.
+          보고와 진행일지가 한 단에 함께 있어도 보고는 보고이력 화면에서도 본다(사용자 2026-12-07) */}
+      <div className="detail-right">
       <ProjectReportsCard v={v} />
       <ProjectFilesCard v={v} />
-      </div>
-      <div className="detail-right">
       <ProjectTimeline v={v} />
       </div>
       </div>

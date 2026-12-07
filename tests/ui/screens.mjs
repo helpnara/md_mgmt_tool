@@ -6217,7 +6217,10 @@ async function main() {
         await page.locator(".people-table tr", { has: page.locator(`input[value="${pick.name}"]`) }).locator(".leader-pick").check();
         await page.getByRole("button", { name: "명부 저장" }).click();
         await page.waitForTimeout(1200);
-        expect((await page.locator(".author-card").innerText()).includes(`팀장 ${pick.name}`), `작성자 칸: ${await page.locator(".author-card").innerText()}`);
+        // 419 — 팀장을 고르면 작성자 카드(가로 전체에 한 줄) 대신 명부 카드 안의 한 줄
+        await page.locator("[data-testid=author-note]").waitFor({ timeout: 5000 });
+        expect((await page.locator("[data-testid=author-note]").innerText()).includes(pick.name), `작성자 줄: ${await page.locator("[data-testid=author-note]").innerText()}`);
+        equal(await page.locator(".author-card").count(), 0, "작성자 카드는 따로 서지 않는다");
         equal((await api.get("/api/meta")).leader, pick.name, "meta 의 팀장");
         // 팀원역량 — 사람별 표에 딱지, 면담 상대 목록에서 빠짐
         await go("#/skills?tab=people");
@@ -7027,6 +7030,16 @@ async function main() {
       })).map((x) => `${screen} ${x}`));
     }
     equal(bad.length, 0, `어긋난 곳: ${bad.join(" / ")}`);
+    // 417 — 가운데 맞춤 꼬리표(inline-label)는 어디서나 글과 상자가 한 줄(위험 카드의 "이 사람이 떠나면" 이 두 줄이던 것)
+    await go("#/skills?tab=team");
+    await page.locator(".ts-leave-pick").waitFor({ timeout: 8000 });
+    const rows = await page.locator("label.inline-label").evaluateAll((labels) => labels.filter((l) => l.offsetParent).map((l) => {
+      const c = l.querySelector("select, input"); if (!c) return null;
+      const t = [...l.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()); if (!t) return null;
+      const r = document.createRange(); r.selectNodeContents(t); const tr = r.getBoundingClientRect(), cr = c.getBoundingClientRect();
+      return tr.right <= cr.left + 2 && tr.bottom > cr.top && tr.top < cr.bottom ? null : t.textContent.trim().slice(0, 12);
+    }).filter(Boolean));
+    equal(rows.length, 0, `글과 상자가 두 줄: ${rows}`);
   });
 
   await check("407 · 408 — 역량 사전: 중분류 없는 역량 알림 · 제안 / 정리함은 사전 아래 · [정리함] 링크는 그 카드로", async () => {
@@ -7035,7 +7048,9 @@ async function main() {
     await dict.waitFor({ timeout: 8000 });
     const order = await page.locator("[data-testid=skill-dictionary], [data-testid=skill-cleanup], [data-testid=tool-dictionary]")
       .evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
-    equal(order.join(","), "skill-dictionary,skill-cleanup,tool-dictionary", "408 — 사전 → 정리함 → 보유 기술 사전");
+    equal(order.join(","), "skill-dictionary,tool-dictionary,skill-cleanup", "419 — 역량 사전 | 보유 기술 사전 나란히 → 아래 정리함");
+    const [d1, d2] = await Promise.all([page.locator("[data-testid=skill-dictionary]").boundingBox(), page.locator("[data-testid=tool-dictionary]").boundingBox()]);
+    expect(d1 && d2 && Math.abs(d1.y - d2.y) < 4 && d1.x < d2.x, "사전 둘이 한 줄");
     const unknown = (await api.get("/api/experiences/skills/unknown")).items.length;
     equal(await dict.locator("[data-testid=dict-cleanup-line]").count(), unknown > 0 ? 1 : 0, `정리할 태그 ${unknown}개면 사전 머리에 한 줄`);
     // 407 — 새 역량(중분류 없음) → 알림 · 줄 딱지 · 제안 칩 → 누르면 채워지고 알림이 사라진다
@@ -7723,6 +7738,30 @@ async function main() {
     // 상태 색 — data-status 는 다섯 가지 중 하나
     const statuses = await map.locator("[data-testid=ts-map-word]").evaluateAll((els) => els.map((el) => el.getAttribute("data-status")));
     expect(statuses.every((s) => ["new", "up", "same", "down", "gone", "idle"].includes(s)), `상태: ${statuses}`);
+  });
+
+  await check("418 — [팀역량] 숫자를 누르면 그 근거로(접혀 있으면 펴서) · 잠깐 테두리", async () => {
+    const box = await openTeam();
+    for (const target of ["ts-only-one", "ts-map-tools", "ts-completeness"]) {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await box.locator(`.ts-kpi-link[data-target=${target}]`).click();
+      await page.waitForFunction((id) => {
+        const el = document.querySelector(`[data-testid=${id}]`); if (!el) return false;
+        const top = el.getBoundingClientRect().top, head = document.querySelector(".app-header")?.getBoundingClientRect().bottom ?? 0;
+        return top >= head - 1 && top < window.innerHeight - 40 && (!(el instanceof HTMLDetailsElement) || el.open);
+      }, target, { timeout: 6000 });
+    }
+  });
+
+  await check("419 — 과제 상세: 보고 이력 · 첨부는 오른쪽(진행일지 위) / 보고대상: 빈 묶음은 한 줄 띠 / 설정 점검: 짧은 카드 둘을 쌓음", async () => {
+    const pid = (await api.get("/api/projects")).items?.[0]?.id ?? (await api.get("/api/projects"))[0].id;
+    await go(`#/projects/${pid}`);
+    await page.locator(".detail-right .timeline-head, .detail-right .card").first().waitFor({ timeout: 8000 });
+    expect((await page.locator(".detail-right").innerText()).includes("보고 이력"), "보고 이력은 오른쪽 단");
+    equal(await page.locator(".detail-left").getByText("보고 이력", { exact: false }).count(), 0, "왼쪽 단에는 없다");
+    await go("#/settings?tab=check");
+    await page.locator(".settings-stack").first().waitFor({ timeout: 8000 });
+    equal(await page.locator(".settings-stack > .card").count(), 2, "점검 — 짧은 카드 둘을 한 칸에");
   });
 
   await check("[팀 역량] 근거 자료 — 축별 모양 · 과제 분류 × 역량 · 목표 고치기 (284)", async () => {
@@ -9208,7 +9247,7 @@ async function main() {
       const draft = await api.post(`/api/projects/${made.id}/reports/draft`, { report_date: FIXED_TODAY });
       await go(`#/projects/${made.id}?report=${draft.id}`);
       await page.locator(".report-editor").waitFor({ timeout: 8000 });
-      expect((await cols.getAttribute("class")).includes("editing-left"), "초안은 넓게");
+      expect((await cols.getAttribute("class")).includes("editing-right"), "초안은 넓게(419 — 보고 카드가 오른쪽 단이라 그 단이 먼저)");
     } finally {
       await api.patch(`/api/projects/${made.id}`, { status: "dropped" });
     }

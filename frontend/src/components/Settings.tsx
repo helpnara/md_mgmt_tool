@@ -99,10 +99,15 @@ export default function Settings({ meta, onSaved, back, query = "" }: { meta: Me
       let total = 0;
       root.querySelectorAll<HTMLElement>(".settings-grid").forEach((grid) => {
         let shown = 0;
-        grid.querySelectorAll<HTMLElement>(":scope > .card").forEach((card) => {
+        grid.querySelectorAll<HTMLElement>(":scope > .card, :scope > .settings-stack > .card").forEach((card) => {
           const hit = words.length === 0 || words.every((word) => norm(card.textContent ?? "").includes(word));
           if (card.hidden === hit) card.hidden = !hit;
           if (hit) shown += 1;
+        });
+        // 419 — 짧은 카드 둘을 한 칸에 쌓은 묶음: 안의 카드가 모두 숨으면 묶음도
+        grid.querySelectorAll<HTMLElement>(":scope > .settings-stack").forEach((stack) => {
+          const none = [...stack.querySelectorAll<HTMLElement>(":scope > .card")].every((card) => card.hidden);
+          if (stack.hidden !== none) stack.hidden = none;
         });
         const hide = words.length > 0 && shown === 0;
         if (grid.hidden !== hide) grid.hidden = hide;
@@ -230,6 +235,7 @@ export default function Settings({ meta, onSaved, back, query = "" }: { meta: Me
 
       {(tab === "" || searching) && (
         <div className="settings-grid" data-group-label="기본">
+          {!leader && (
           <div className="card author-card settings-wide" onKeyDown={enterToSave(() => void save(), canSaveAuthor)}>
             <IconTitle icon={UserPen}>작성자</IconTitle>
             <CardIntro id="author">
@@ -286,7 +292,14 @@ export default function Settings({ meta, onSaved, back, query = "" }: { meta: Me
             )}
           </div>
 
-          <PeopleCard onChanged={() => { onSaved(); load(); }} />
+          )}
+
+          <PeopleCard onChanged={() => { onSaved(); load(); }} note={leader ? (
+            <p className="leader-author author-note" data-testid="author-note">
+              작성자 — 이 PC(서버 PC)에서 쓴 기록에는 팀장 <b>{leader}</b> <span className="tag leader-tag">팀장</span> 의 이름이 붙습니다
+              <span className="hint"> (아래 [팀장] 동그라미를 따라감 · 팀원 PC 에서 쓴 기록에는 그 팀원 이름)</span>
+            </p>
+          ) : undefined} />
           {/* 팀원 면담의 구분 · 주기 (TODO 182) · 과제 속성 — 키가 비슷한 둘을 한 줄에 */}
           <MeetingSettingsCard meta={meta} onSaved={onSaved} />
           <ProjectTypeCard onSaved={onSaved} />
@@ -302,18 +315,17 @@ export default function Settings({ meta, onSaved, back, query = "" }: { meta: Me
           <IntakeSettingsCard meta={meta} onSaved={onSaved} />
           {/* 341 — 그룹 · 과제 태그 이름 바꾸기 · 합치기 */}
           <LabelValuesCard onChanged={onSaved} />
-          {/* 역량 사전 (TODO 260) — 경험의 역량 태그를 맞추는 표 */}
+          {/* 419 — 같은 꼴의 사전 둘을 나란히: 역량 사전 (TODO 260) | 보유 기술 사전 (TODO 273) */}
           <SkillDictionaryCard />
-          {/* 역량 태그 정리함 (TODO 262 · 408 — 사전 아래로: "기준(사전) → 맞추기(정리함)". 정리할 것이 있으면 사전 카드 머리에 한 줄 · 바로 가는 링크) */}
-          <SkillCleanupCard />
-          {/* 보유 기술 사전 (TODO 273) — 역량과 보유 기술을 가르는 기준 · 표기 맞춤 */}
           <ToolDictionaryCard />
+          {/* 역량 태그 정리함 (TODO 262 · 408 · 419 — 사전들 아래 가로 전체: "기준(사전) → 맞추기(정리함)") */}
+          <SkillCleanupCard />
         </div>
       )}
 
       {(tab === "report" || searching) && (
         <div className="settings-grid" data-group-label="보고">
-          {/* 368 — 첫 줄 두 칸: 보고 요일 · 기준 주기(같은 높이), 둘째 줄 가로 전체: 팀 성과 정리 */}
+          {/* 368 — 첫 줄 두 칸: 보고 요일 · 기준 주기(같은 높이), 둘째 줄 가로 전체: 팀 성과 정리(미리보기 표가 넓다) */}
           <ReportDayCard onSaved={onSaved} />
           <ReportCycleCard current={meta.report_cycle_days} onSaved={onSaved} />
           {/* 366 — 연말 팀 성과 정리 */}
@@ -434,8 +446,11 @@ export default function Settings({ meta, onSaved, back, query = "" }: { meta: Me
         )}
         <div className="settings-grid">
           <ErrorLogCard />
-          <LinkFixCard />
-          <PasteCheckCard />
+          {/* 419 — 긴 최근 오류 옆에 짧은 둘을 쌓는다 */}
+          <div className="settings-stack">
+            <LinkFixCard />
+            <PasteCheckCard />
+          </div>
         </div>
         </>
       )}

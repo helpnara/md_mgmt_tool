@@ -52,7 +52,7 @@ export default function LabelValuesCard({ onChanged }: { onChanged: () => void }
   }
 
   return (
-    <div className="card" data-testid="label-values">
+    <div className="card settings-wide" data-testid="label-values">
       <IconTitle icon={Tags}>그룹 · 과제 태그 정리</IconTitle>
       <CardIntro id="label-values">
         그룹과 태그는 직접 적는 값이라 표기가 조금만 달라도 홈 표 · 거르기에서 <b>두 줄로 갈라집니다</b>. 이름을 바꾸면
