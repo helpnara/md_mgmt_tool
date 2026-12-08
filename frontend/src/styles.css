@@ -4044,7 +4044,7 @@ button.ts-kpi-link:hover { border-color: var(--accent); }
 .my-task-text { min-width: 0; overflow-wrap: anywhere; }
 .my-task-where { font-size: var(--fs-xs); }
 .my-task .due { font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; }
-.tag.tag-ok { background: var(--success-50, #e7f6ee); color: var(--success); }
+.tag.tag-ok { background: var(--success-50); color: var(--success); }
 .tag.tag-warn { background: var(--warning-50); color: var(--warn); }
 .my-reactions { margin-top: 8px; }
 .my-numbers { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; text-align: center; }
