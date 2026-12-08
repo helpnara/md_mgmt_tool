@@ -1,3 +1,4 @@
+import { SkillPickBox, likeness } from "./SkillTagPicker";
 import { useEffect, useMemo, useState } from "react";
 import { Wand2 } from "lucide-react";
 import { api } from "../api";
@@ -295,15 +296,12 @@ export default function SkillCleanupCard() {
                         → {sg.name}
                       </button>
                     ))}
-                    <select aria-label="다른 역량으로" className="cleanup-other" value={c.action === "alias" && !t.suggest.some((sg) => keyOf(sg) === c.target) ? c.target : ""}
-                      onChange={(e) => e.target.value && choose(key, { action: "alias", target: e.target.value })}>
-                      <option value="">다른 역량 ▾</option>
-                      {AXES.map((axis) => (
-                        <optgroup key={axis} label={axisLabel(axis)}>
-                          {dictionary.filter((d) => d.axis === axis).map((d) => <option key={keyOf(d)} value={keyOf(d)}>{d.name}</option>)}
-                        </optgroup>
-                      ))}
-                    </select>
+                    {/* 421 — 46개를 다 펴던 고르기 상자 대신 찾아 고르기(같은 축 · 이름이 가까운 것부터) */}
+                    <SkillPickBox dictionary={dictionary} label="다른 역량으로" placeholder="다른 역량 — 적어서 찾기"
+                      chosen={c.action === "alias" && !t.suggest.some((sg) => keyOf(sg) === c.target) ? c.target.split("|")[1] : ""}
+                      hintTitle="같은 축 · 이름이 가까운 것"
+                      hints={[...dictionary].sort((x, y) => (Number(y.axis === t.axis) - Number(x.axis === t.axis)) || (likeness(t.name, y.name) - likeness(t.name, x.name))).slice(0, 8)}
+                      onPick={(entry) => choose(key, { action: "alias", target: keyOf(entry) })} />
                     <button type="button" className={c.action === "new" ? "chip on" : "chip"} onClick={() => choose(key, { action: "new", axis: t.axis, name: t.name })}>새 역량</button>
                     <button type="button" className={c.action === "tool" ? "chip on" : "chip"} onClick={() => choose(key, { action: "tool" })}>보유 기술(도구)</button>
                     <button type="button" className={c.action === "drop" ? "chip on danger" : "chip"} onClick={() => choose(key, { action: "drop" })}>빼기</button>

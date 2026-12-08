@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api } from "../api";
 import type { Meeting, MeetingFollowup } from "../types";
 import Modal from "./Modal";
+import { SkillTagInput } from "./SkillTagPicker";
+import { describeSkill, describeTool, hintsFrom, usePickDicts } from "../pickDicts";
 
 const GOAL_WAYS = ["과제", "교육", "짝", "기타"];
 const PLAN_WAYS = ["짝 과제", "공유 세션", "교육", "기타"];
@@ -23,14 +25,12 @@ export default function FollowupPlanDialog({ meeting, index, onClose, onDone }: 
   const [name, setName] = useState("");
   const [way, setWay] = useState(/교육/.test(item.text) ? "교육" : /짝/.test(item.text) ? "짝" : "과제");
   const [due, setDue] = useState("");
-  const [skills, setSkills] = useState<string[]>([]);
+  // 421 — 찾아 고르기(역량 사전 · 승계 계획의 보유 기술이면 보유 기술 사전)
+  const dicts = usePickDicts();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const note = `면담 ${meeting.date}: ${item.text}`.slice(0, 200);
 
-  useEffect(() => {
-    api.experienceSkills().then((d) => setSkills(d.dictionary.map((s) => s.name))).catch(() => setSkills([]));
-  }, []);
 
   const save = async () => {
     if (!name.trim()) { setError("무엇을(역량 · 보유 기술) 적어 주세요."); return; }
@@ -74,9 +74,12 @@ export default function FollowupPlanDialog({ meeting, index, onClose, onDone }: 
         </label>
       )}
       <label>무엇을
-        <input value={name} onChange={(e) => setName(e.target.value)} list="followup-plan-names" placeholder="예: 공정 데이터 분석" data-testid="followup-plan-name" autoFocus />
+        <SkillTagInput value={name} dictionary={target === "goal" || kind === "역량" ? dicts?.skills ?? [] : dicts?.tools ?? []} label="무엇을"
+          placeholder="예: 공정 데이터 분석 — 적으면 찾아 줍니다" testId="followup-plan-name"
+          describe={target === "goal" || kind === "역량" ? describeSkill : describeTool} hintTitle="팀에서 많이 쓰는 것"
+          hints={dicts ? (target === "goal" || kind === "역량" ? hintsFrom(dicts.skills, dicts.skillUse) : hintsFrom(dicts.tools, dicts.toolUse, [], [], true)) : []}
+          onText={setName} onPick={(entry) => setName(entry.name)} />
       </label>
-      <datalist id="followup-plan-names">{(target === "goal" || kind === "역량" ? skills : []).map((n) => <option key={n} value={n} />)}</datalist>
       <label>{target === "goal" ? "경로" : "방법"}
         <select value={way} onChange={(e) => setWay(e.target.value)}>{ways.map((w) => <option key={w}>{w}</option>)}</select>
       </label>

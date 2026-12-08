@@ -2030,7 +2030,9 @@ export interface SnapshotCompare {
   only_one: { last: number; this: number; resolved: string[]; new: string[] };
 }
 export interface Snapshot { year: string; saved_at: string; auto: boolean; by: string; body: string }
-export interface GrowthGoal { skill: string; way: string; note: string; mark: "" | "이룸" | "미룸"; experiences?: number; confirmed?: number; started?: boolean; evidence?: { id: string; title: string; status: string }[]; /** 310 E — 그 해 그 역량 교육을 다녀옴 */ trained?: { date: string; title: string }[] }
+export interface GrowthGoal { skill: string; way: string; note: string; mark: "" | "이룸" | "미룸"; experiences?: number; confirmed?: number; started?: boolean; evidence?: { id: string; title: string; status: string }[]; /** 310 E — 그 해 그 역량 교육을 다녀옴 */ trained?: { date: string; title: string }[];
+  /** 423 — 시작 전인 까닭 한 줄(초안 · 지난해에만 · 비슷한 태그 · 교육만 · 없음) */
+  why?: { kind: "draft" | "earlier" | "similar" | "trained" | "none"; text: string; count?: number; link?: { id: string; title: string }; tag?: string } | null }
 export interface Growth { person: string; year: string; goals: GrowthGoal[]; updated_at: string; by: string; started: number; last_year: { year: string; goals: GrowthGoal[] }; max: number; ways: string[] }
 export interface SuccessionPlan {
   id: string; kind: "역량" | "보유 기술"; name: string; holders: string[]; learner: string; way: string; due: string; note: string;

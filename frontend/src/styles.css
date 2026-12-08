@@ -4015,3 +4015,10 @@ button.ts-kpi-link { text-align: left; font: inherit; color: inherit; background
 button.ts-kpi-link:hover { border-color: var(--accent); }
 .ts-flash { animation: ts-flash 1.6s ease-out; }
 @keyframes ts-flash { 0%, 40% { box-shadow: 0 0 0 3px var(--primary-300); } 100% { box-shadow: 0 0 0 0 transparent; } }
+/* 423 — 육성 목표 "시작 전" 옆 까닭 한 줄 */
+.growth-why { display: inline-block; margin-left: 6px; font-size: var(--fs-xs); color: var(--muted); }
+.growth-why.why-draft, .growth-why.why-similar { color: var(--warning-700); }
+/* 421 — 좁은 칸(육성 목표 · 목표 · 정리함)에서도 제안 줄이 꺾이지 않게 */
+.skill-tag-suggest { min-width: 320px; right: auto; }
+.skill-tag-suggest .skill-tag-name { white-space: nowrap; }
+.skill-pick-box { flex: 0 1 220px; }

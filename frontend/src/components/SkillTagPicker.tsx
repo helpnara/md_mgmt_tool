@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ExperienceSkill, SkillEntry } from "../types";
 import { axisLabel } from "../util";
 
@@ -54,7 +54,7 @@ export function matchSkills(text: string, dictionary: SkillEntry[], limit = MAX_
   return scored.slice(0, limit).map((x) => x.m);
 }
 
-export function SkillTagInput({ value, dictionary, hints, disabled, onText, onPick }: {
+export function SkillTagInput({ value, dictionary, hints, disabled, onText, onPick, label = "역량 태그", placeholder = "적으면 찾아 줍니다(초성도)", describe, hintTitle = "이 경험에 맞을 만한 것", className, testId }: {
   value: string;
   dictionary: SkillEntry[];
   /** 칸이 비었을 때 보일 "이 경험에 맞을 만한" 항목 */
@@ -62,6 +62,13 @@ export function SkillTagInput({ value, dictionary, hints, disabled, onText, onPi
   disabled?: boolean;
   onText: (text: string) => void;
   onPick: (entry: SkillEntry) => void;
+  /** 421 — 다른 자리(육성 목표 · 승계 계획 · 목표 · 정리함)에서도 쓴다: 칸 이름 · 안내 · 줄 오른쪽 풀이 · 빈 칸 제목 */
+  label?: string;
+  placeholder?: string;
+  describe?: (entry: SkillEntry) => string;
+  hintTitle?: string;
+  className?: string;
+  testId?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -72,9 +79,9 @@ export function SkillTagInput({ value, dictionary, hints, disabled, onText, onPi
   const pick = (entry: SkillEntry) => { onPick(entry); setOpen(false); };
 
   return (
-    <span className="skill-tag-input">
-      <input aria-label="역량 태그" disabled={disabled} value={value} autoComplete="off" role="combobox" aria-expanded={show}
-        aria-autocomplete="list" placeholder="적으면 찾아 줍니다(초성도)"
+    <span className={className ? `skill-tag-input ${className}` : "skill-tag-input"}>
+      <input aria-label={label} data-testid={testId} disabled={disabled} value={value} autoComplete="off" role="combobox" aria-expanded={show}
+        aria-autocomplete="list" placeholder={placeholder}
         onFocus={() => { setOpen(true); setActive(0); }}
         onBlur={() => setOpen(false)}
         onChange={(event) => { onText(event.target.value); setOpen(true); setActive(0); }}
@@ -87,19 +94,30 @@ export function SkillTagInput({ value, dictionary, hints, disabled, onText, onPi
         }} />
       {show && (
         <ul className="skill-tag-suggest" role="listbox" data-testid="skill-tag-suggest">
-          {!typed && <li className="skill-tag-suggest-head muted" aria-hidden>이 경험에 맞을 만한 것</li>}
+          {!typed && <li className="skill-tag-suggest-head muted" aria-hidden>{hintTitle}</li>}
           {list.map(({ entry, via }, i) => (
             <li key={`${entry.axis}|${entry.name}`} role="option" aria-selected={i === active} className={i === active ? "on" : undefined}
               onMouseDown={(event) => { event.preventDefault(); pick(entry); }} onMouseEnter={() => setActive(i)}>
               <span className="skill-tag-name">{entry.name}</span>
               {via && <span className="muted"> ← {via}</span>}
-              <span className="skill-tag-where muted">{axisLabel(entry.axis)}{entry.group ? ` · ${entry.group}` : ""}</span>
+              <span className="skill-tag-where muted">{describe ? describe(entry) : `${axisLabel(entry.axis)}${entry.group ? ` · ${entry.group}` : ""}`}</span>
             </li>
           ))}
         </ul>
       )}
     </span>
   );
+}
+
+/** 421 — 고르기만 하는 칸(정리함의 "다른 역량으로"): 글은 칸 안에서만 들고, 사전의 것을 고를 때만 알린다 */
+export function SkillPickBox({ dictionary, hints, label, placeholder, describe, hintTitle, chosen, onPick }: {
+  dictionary: SkillEntry[]; hints: SkillEntry[]; label: string; placeholder?: string; describe?: (e: SkillEntry) => string; hintTitle?: string;
+  chosen?: string; onPick: (entry: SkillEntry) => void;
+}) {
+  const [text, setText] = useState(chosen ?? "");
+  useEffect(() => { setText(chosen ?? ""); }, [chosen]);
+  return <SkillTagInput value={text} dictionary={dictionary} hints={hints} label={label} placeholder={placeholder} describe={describe}
+    hintTitle={hintTitle} className="skill-pick-box" onText={setText} onPick={(entry) => { setText(entry.name); onPick(entry); }} />;
 }
 
 export function SkillTagBrowser({ dictionary, chosen, mode, onToggle, onReplace, onClose }: {

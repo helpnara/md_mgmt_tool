@@ -198,3 +198,26 @@ def test_310_inputs_flow_into_person_competence(team):  # noqa: F811
     owner.put(f"/api/growth/가팀원/{year}", json={"goals": [{"skill": "예측 모델링", "way": "교육"}]})
     goal = owner.get("/api/growth", params={"person": "가팀원", "year": year}).json()["goals"][0]
     assert goal["trained"] and goal["trained"][0]["title"] == "PyTorch 실습" and goal["started"] is False
+
+
+def test_423_growth_why_not_started(team):  # noqa: F811
+    """423 — 시작 전 목표의 까닭: 초안 → 지난해에만 → 비슷한 다른 태그 → 교육만 → 없음. 시작함 · 이룸이면 없음."""
+    owner = team["owner"]
+    year = str(clock.today().year)
+    last = str(int(year) - 1)
+    _exp(owner, "가팀원", "초안 예측", "초안", start=f"{year}-02", skills=[("기술", "예측 모델링")])
+    _exp(owner, "가팀원", "지난해 품질", "확정", start=f"{last}-03", end=f"{last}-06", skills=[("업무", "품질 관리")])
+    _exp(owner, "가팀원", "올해 비슷", "구조화", start=f"{year}-03", skills=[("기술", "데이터 파이프 라인 구축")])
+    _exp(owner, "가팀원", "올해 비전", "구조화", start=f"{year}-04", skills=[("기술", "비전 AI 객체탐지")])
+    goals = [{"skill": "예측 모델링", "way": "과제"}, {"skill": "품질 관리", "way": "과제"}, {"skill": "데이터 파이프라인", "way": "과제"}]
+    owner.put(f"/api/growth/가팀원/{year}", json={"goals": goals})
+    got = {g["skill"]: g for g in owner.get("/api/growth", params={"person": "가팀원", "year": year}).json()["goals"]}
+    assert got["예측 모델링"]["why"]["kind"] == "draft" and got["예측 모델링"]["why"]["link"]["title"] == "초안 예측"
+    assert got["품질 관리"]["why"]["kind"] == "earlier" and got["품질 관리"]["why"]["count"] == 1
+    assert got["데이터 파이프라인"]["why"]["kind"] == "similar" and "데이터 파이프 라인 구축" in got["데이터 파이프라인"]["why"]["text"]
+    goals2 = [{"skill": "비전 AI 객체탐지", "way": "과제"}, {"skill": "자연어 처리", "way": "과제"}, {"skill": "품질 관리", "way": "과제", "mark": "미룸"}]
+    owner.put(f"/api/growth/가팀원/{year}", json={"goals": goals2})
+    got = {g["skill"]: g for g in owner.get("/api/growth", params={"person": "가팀원", "year": year}).json()["goals"]}
+    assert got["비전 AI 객체탐지"]["started"] and got["비전 AI 객체탐지"]["why"] is None      # 시작함이면 까닭 없음
+    assert got["자연어 처리"]["why"]["kind"] == "none"
+    assert got["품질 관리"]["why"] is None                                                       # 표시(미룸)가 있으면 없음

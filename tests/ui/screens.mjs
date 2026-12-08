@@ -7478,7 +7478,9 @@ async function main() {
     const cleanup = page.locator("[data-testid=skill-cleanup]");
     const row = cleanup.locator('li[data-tag="현장측정정리"]');
     await row.waitFor({ timeout: 8000 });
-    await row.locator('select[aria-label="다른 역량으로"]').selectOption("기술|데이터 파이프라인");
+    // 421 — 고르기 상자 대신 찾아 고르기
+    await row.locator('input[aria-label="다른 역량으로"]').fill("데이터 파이프");
+    await row.locator("[data-testid=skill-tag-suggest] li[role=option]", { hasText: "데이터 파이프라인" }).first().click();
     nextDialog((d) => d.accept());
     await cleanup.getByRole("button", { name: /적용 \(\d+\)/ }).click();
     await page.waitForFunction(() => document.querySelector("[data-testid=skill-cleanup]")?.textContent?.includes("정리했습니다"), null, { timeout: 10000 });
@@ -7762,6 +7764,9 @@ async function main() {
     await page.locator(".detail-right .timeline-head, .detail-right .card").first().waitFor({ timeout: 8000 });
     expect((await page.locator(".detail-right").innerText()).includes("보고 이력"), "보고 이력은 오른쪽 단");
     equal(await page.locator(".detail-left").getByText("보고 이력", { exact: false }).count(), 0, "왼쪽 단에는 없다");
+    // 420 — 첨부 자료는 왼쪽 단, 담당과 역할 아래
+    expect((await page.locator(".detail-left").innerText()).includes("첨부 자료"), "첨부 자료는 왼쪽 단");
+    equal(await page.locator(".detail-right").getByText("첨부 자료", { exact: false }).count(), 0, "오른쪽 단에는 없다");
     await go("#/settings?tab=check");
     await page.locator(".settings-stack").first().waitFor({ timeout: 8000 });
     equal(await page.locator(".settings-stack > .card").count(), 2, "점검 — 짧은 카드 둘을 한 칸에");
@@ -8178,9 +8183,22 @@ async function main() {
     const card = page.locator("[data-testid=growth-card]");
     await card.waitFor({ timeout: 8000 });
     await card.getByRole("button", { name: /목표 적기|고치기/ }).click();
-    await page.getByLabel("목표 1 역량").fill("시험 역량 하나");
+    // 421 — 긴 브라우저 목록 대신 찾아 고르기: 누르면 많아야 8개, 적으면 좁혀 · Enter 로 고름
+    const goalInput = page.getByLabel("목표 1 역량");
+    await goalInput.click();
+    const box = page.locator("[data-testid=skill-tag-suggest]");
+    await box.waitFor({ timeout: 5000 });
+    const shown = await box.locator("li[role=option]").count();
+    expect(shown >= 1 && shown <= 8, `비었을 때 1 ~ 8개: ${shown}`);
+    await goalInput.fill("예측");
+    expect((await box.locator("li[role=option]").first().innerText()).includes("예측 모델링"), "적으면 좁혀 보기");
+    await goalInput.press("Enter");
+    equal(await goalInput.inputValue(), "예측 모델링", "Enter 로 고르기");
+    await goalInput.fill("시험 역량 하나");
     await page.locator("[data-testid=growth-save]").click();
     await page.waitForFunction(() => document.querySelector("[data-testid=growth-card]")?.textContent?.includes("1개 중"), null, { timeout: 8000 });
+    // 423 — 시작 전인 목표에는 왜인지 한 줄(이 이름의 경험이 없으니 "올해 이 역량 경험 없음")
+    expect((await card.locator("[data-testid=growth-why]").first().innerText()).includes("경험 없음"), "시작 전 까닭 한 줄");
     await go("#/skills?tab=people");
     await page.locator("[data-testid=growth-cell]").first().waitFor({ timeout: 8000 });
     await api.put(`/api/growth/${encodeURIComponent("권경락")}/${year}`, { goals: [] });

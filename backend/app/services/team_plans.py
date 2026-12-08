@@ -168,6 +168,54 @@ def _activities_of(name: str) -> list[dict[str, Any]]:
              "tools": [x.strip() for x in (r["tools"] or "").split(",") if x.strip()]} for r in rows]
 
 
+def _why_not_started(name: str, skill: str, year: str, trained: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """423 — "시작 전" 인 목표의 까닭 하나(앞의 것부터): 초안 · 지난해에만 · 비슷한 다른 태그 · 교육만 · 없음."""
+    import difflib
+
+    from . import experiences as exp
+
+    skill_dict = settings_service.skill_dictionary()
+    index = skill_rules.index(skill_dict)
+    want = skill_rules.key(index.get(skill_rules.key(skill), ("", skill))[1])
+    known = {skill_rules.key(e["name"]) for e in skill_dict}
+    drafts: list[dict[str, str]] = []
+    earlier = 0
+    similar: dict[str, int] = {}
+    folder = exp.person_dir(name)
+    for path in sorted(folder.glob("*.md")) if folder.is_dir() else []:
+        try:
+            item = exp.read_file_cached(path, shared=True)
+        except Exception:  # noqa: BLE001
+            continue
+        raw = [s for s in item["skills"] if isinstance(s, dict)]
+        names = {skill_rules.key(m["name"]) for m in skill_rules.match(raw, skill_dict)}
+        hit = {"start": item["start"], "end": item["end"], "created_at": item["created_at"]}
+        in_year = _in_year(hit, year)
+        if want in names:
+            if item["status"] == "초안" and in_year:
+                drafts.append({"id": item["id"], "title": item["title"]})
+            elif item["status"] in COUNTED and not in_year:
+                earlier += 1
+            continue
+        if item["status"] in COUNTED and in_year:
+            for m in skill_rules.match(raw, skill_dict):
+                k = skill_rules.key(m["name"])
+                if k in known or not k:
+                    continue
+                if want in k or k in want or difflib.SequenceMatcher(None, want, k).ratio() >= 0.6:
+                    similar[m["name"]] = similar.get(m["name"], 0) + 1
+    if drafts:
+        return {"kind": "draft", "text": f"초안 {len(drafts)}건 — 구조화하면 시작함", "count": len(drafts), "link": drafts[0]}
+    if earlier:
+        return {"kind": "earlier", "text": f"지난해 경험 {earlier}건 — 올해 것은 아직", "count": earlier}
+    if similar:
+        tag, count = max(similar.items(), key=lambda p: p[1])
+        return {"kind": "similar", "text": f"비슷한 태그 ‘{tag}’ {count}건 — 같은 역량이면 정리함에서 합치기", "count": count, "tag": tag}
+    if trained:
+        return {"kind": "trained", "text": "교육은 다녀옴 — 경험으로 남기면 시작함"}
+    return {"kind": "none", "text": "올해 이 역량 경험 없음"}
+
+
 def growth(name: str, year: str | None = None) -> dict[str, Any]:
     """그 사람 그 해의 목표 + 저절로 보이는 진행(그 해 경험 · 확정). 지난해 목표도 함께(접어 보임)."""
     year = year or str(clock.today().year)
@@ -181,7 +229,9 @@ def growth(name: str, year: str | None = None) -> dict[str, Any]:
         trained = [{"date": a["date"], "title": a["title"]} for a in acts
                    if a["date"][:4] == year and any(skill_rules.key(x) == want for x in a["skills"])]
         goals.append({**goal, "experiences": len(hits), "confirmed": sum(1 for h in hits if h["status"] == "확정"),
-                      "started": bool(hits), "evidence": hits[:5], "trained": trained[:3]})
+                      "started": bool(hits), "evidence": hits[:5], "trained": trained[:3],
+                      # 423 — 시작 전이고 이룸 · 미룸 표시도 없으면 왜인지 한 줄
+                      "why": None if hits or goal.get("mark") else _why_not_started(name, goal["skill"], year, trained)})
     last = str(int(year) - 1)
     prev = _read_goals(name, last)["goals"]
     return {"person": name, "year": year, "goals": goals, "updated_at": stored["updated_at"], "by": stored["by"],

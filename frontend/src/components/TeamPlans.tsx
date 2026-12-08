@@ -4,7 +4,9 @@ import { api, isForbidden } from "../api";
 import { renderMarkdown } from "../markdown";
 import { attempt, notifyError } from "../notify";
 import { experienceLink, projectLink } from "../nav";
-import type { Candidates, EducationView, PersonShape, Growth, GrowthGoal, Snapshot, SnapshotCompare, SnapshotItem, Succession, SuccessionPlan } from "../types";
+import type { Candidates, EducationView, PersonShape, Growth, GrowthGoal, SkillEntry, Snapshot, SnapshotCompare, SnapshotItem, Succession, SuccessionPlan } from "../types";
+import { describeSkill, describeTool, hintsFrom, usePickDicts } from "../pickDicts";
+import { SkillTagInput } from "./SkillTagPicker";
 import LeftTag from "./LeftTag";
 import { isGone } from "../people";
 import InlineRetry from "./InlineRetry";
@@ -153,6 +155,14 @@ export function SuccessionCard({ data, people, leader, show, seed, onSeedUsed, o
     setForm({ ...form, kind, name, holders, learner: holders.includes(form.learner) ? "" : form.learner });
   };
   const knownNames = form ? Object.keys(holderIndex?.[form.kind] ?? {}) : [];
+  // 421 — 무엇을: 사전 + 팀에 있는 이름(사전 밖이어도) · 비었을 때는 가진 사람이 있는 이름부터
+  const planDicts = usePickDicts(form !== null);
+  const planList = (() => {
+    if (!form || !planDicts) return [];
+    const base = form.kind === "역량" ? planDicts.skills : planDicts.tools;
+    const extra = knownNames.filter((n) => !base.some((e) => e.name === n)).map((n) => ({ axis: "" as SkillEntry["axis"], name: n, aliases: [], group: "" }));
+    return [...base, ...extra];
+  })();
   async function add() {
     if (!form) return;
     const made = await attempt(() => api.addPlan({ ...form, due: form.due || undefined }));
@@ -207,9 +217,12 @@ export function SuccessionCard({ data, people, leader, show, seed, onSeedUsed, o
               <option value="역량">역량</option><option value="보유 기술">보유 기술</option>
             </select>
           </label>
-          <label>무엇을 <input value={form.name} onChange={(e) => setWhat(form.kind, e.target.value)} placeholder="예: 공정 데이터 분석" aria-label="배울 것" list="ts-plan-names" /></label>
-          {/* 396 — 팀에 있는 이름을 골라 쓰면 가진 사람이 바로 찾아진다 */}
-          <datalist id="ts-plan-names">{knownNames.map((n) => <option key={n} value={n} />)}</datalist>
+          {/* 396 — 팀에 있는 이름을 골라 쓰면 가진 사람이 바로 찾아진다 · 421 — 찾아 고르기 */}
+          <label>무엇을 <SkillTagInput value={form.name} dictionary={planList} label="배울 것" placeholder="예: 공정 데이터 분석 — 적으면 찾아 줍니다"
+            describe={(e) => (form.kind === "역량" ? (e.axis ? describeSkill(e) : "팀에 있는 이름") : describeTool(e))}
+            hints={planDicts ? hintsFrom(planList, form.kind === "역량" ? planDicts.skillUse : planDicts.toolUse, knownNames, [], form.kind !== "역량") : []}
+            hintTitle="팀에 가진 사람이 있는 것"
+            onText={(text) => setWhat(form.kind, text)} onPick={(entry) => setWhat(form.kind, entry.name)} /></label>
           <label>가진 사람 <span className={form.holders.length ? undefined : "muted"} data-testid="ts-plan-holders">
             {form.holders.map(show).join(", ") || (form.name.trim()
               ? `이 ${form.kind}의 경험이 있는 사람이 없습니다${periodLabel ? `(${periodLabel})` : ""} — 목록의 이름을 고르거나, 위 범위를 [전체]로 바꿔 보세요`
@@ -255,11 +268,8 @@ export function SuccessionCard({ data, people, leader, show, seed, onSeedUsed, o
 export function GrowthCard({ person, readonly }: { person: string; readonly: boolean }) {
   const [data, setData] = useState<Growth | null>(null);
   const [draft, setDraft] = useState<GrowthGoal[] | null>(null);
-  const [skillNames, setSkillNames] = useState<string[]>([]);
-  useEffect(() => {
-    if (draft === null || skillNames.length) return;
-    api.experienceSkills().then((d) => setSkillNames(d.dictionary.map((e) => e.name))).catch(() => undefined);
-  }, [draft, skillNames.length]);
+  // 421 — 긴 브라우저 목록 대신 찾아 고르기(많아야 8개 · 초성 · 축 · 중분류)
+  const dicts = usePickDicts(draft !== null);
   const [showLast, setShowLast] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const load = () => {
@@ -289,7 +299,9 @@ export function GrowthCard({ person, readonly }: { person: string; readonly: boo
         <div className="growth-form">
           {draft!.map((g, i) => (
             <div key={i} className="growth-row">
-              <input list="growth-skills" value={g.skill} onChange={(e) => setGoal(i, { skill: e.target.value })} placeholder="역량 (사전에서 고름)" aria-label={`목표 ${i + 1} 역량`} />
+              <SkillTagInput value={g.skill} dictionary={dicts?.skills ?? []} label={`목표 ${i + 1} 역량`} placeholder="역량 — 적으면 찾아 줍니다(초성도)"
+                hints={dicts ? hintsFrom(dicts.skills, dicts.skillUse, [], draft!.map((x) => x.skill)) : []} hintTitle="팀에서 많이 쓰는 역량"
+                onText={(text) => setGoal(i, { skill: text })} onPick={(entry) => setGoal(i, { skill: entry.name })} />
               <select value={g.way} onChange={(e) => setGoal(i, { way: e.target.value })} aria-label={`목표 ${i + 1} 경로`}>{data.ways.map((w) => <option key={w}>{w}</option>)}</select>
               <input value={g.note} onChange={(e) => setGoal(i, { note: e.target.value })} placeholder="경로 메모 — 예: 불량 예측 과제에서" aria-label={`목표 ${i + 1} 메모`} />
               <select value={g.mark} onChange={(e) => setGoal(i, { mark: e.target.value as GrowthGoal["mark"] })} aria-label={`목표 ${i + 1} 표시`}>
@@ -298,7 +310,6 @@ export function GrowthCard({ person, readonly }: { person: string; readonly: boo
               <button type="button" className="ghost small danger" onClick={() => setDraft((now) => (now ?? []).filter((_, j) => j !== i))}>빼기</button>
             </div>
           ))}
-          <datalist id="growth-skills">{skillNames.map((n) => <option key={n} value={n} />)}</datalist>
           <div className="form-actions">
             <button type="button" className="ghost" disabled={draft!.length >= data.max} onClick={() => setDraft((now) => [...(now ?? []), { skill: "", way: "과제", note: "", mark: "" }])}>목표 더하기</button>
             <span className="grow" />
@@ -314,6 +325,14 @@ export function GrowthCard({ person, readonly }: { person: string; readonly: boo
               {g.mark ? <span className={`tag ${g.mark === "이룸" ? "growth-done" : ""}`}>{g.mark}</span>
                 : g.started ? <span className="tag growth-started">시작함 · 경험 {g.experiences}{g.confirmed ? ` · 확정 ${g.confirmed}` : ""}</span>
                 : <span className="tag">시작 전</span>}
+              {/* 423 — 왜 시작 전인지 한 줄 + 할 일로 가는 길 */}
+              {!g.mark && !g.started && g.why && (
+                <span className={`growth-why why-${g.why.kind}`} data-testid="growth-why">
+                  {g.why.text}
+                  {g.why.link && <> · <a href={experienceLink(g.why.link.id)}>{g.why.link.title}</a></>}
+                  {g.why.kind === "similar" && !readonly && <> · <a href="#/settings?tab=class&card=skill-cleanup">정리함</a></>}
+                </span>
+              )}
               {(g.trained ?? []).length > 0 && (
                 <span className="tag growth-trained" data-testid="growth-trained" title={(g.trained ?? []).map((t) => `${t.date} ${t.title}`).join("\n")}>
                   교육 다녀옴 · {(g.trained ?? [])[0].date.slice(5)} {(g.trained ?? [])[0].title}{(g.trained ?? []).length > 1 ? ` 외 ${(g.trained ?? []).length - 1}` : ""}

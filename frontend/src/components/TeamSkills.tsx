@@ -13,6 +13,8 @@ import type { SuccessionPlan } from "../types";
 import LeftTag from "./LeftTag";
 import InlineRetry from "./InlineRetry";
 import SkillTimelineMap from "./SkillTimelineMap";
+import { SkillTagInput } from "./SkillTagPicker";
+import { describeSkill, describeTool, hintsFrom, usePickDicts } from "../pickDicts";
 
 /**
  * 팀 역량 · 기술 스택 (TODO 284 · 290) — 팀원역량 → [팀 역량] 탭(팀장 · 관리자만).
@@ -557,8 +559,9 @@ function Completeness({ data, show, interactive }: { data: Data; show: (name: st
 /** 목표 — 팀이 갖출 역량 · 보유 기술과 사람 수. 지금 가진 사람과 견준다(빈 곳) */
 function Targets({ data, interactive, onSaved }: { data: Data; interactive: boolean; onSaved?: () => void }) {
   const [editing, setEditing] = useState<TeamSkillTarget[] | null>(null);
+  const targetDicts = usePickDicts(editing !== null);   // 421
   const [busy, setBusy] = useState(false);
-  const skillNames = data.skills.map((r) => r.name);
+  const skillNames = data.skills.filter((r) => r.holders > 0).map((r) => r.name);
   const toolNames = data.stack.flatMap((l) => l.tools.map((t) => t.name));
   const rows = data.targets;
 
@@ -608,15 +611,18 @@ function Targets({ data, interactive, onSaved }: { data: Data; interactive: bool
               <select aria-label="목표 구분" value={t.kind} onChange={(e) => set(i, { kind: e.target.value as TeamSkillTarget["kind"] })}>
                 <option value="역량">역량</option><option value="보유 기술">보유 기술</option>
               </select>
-              <input aria-label="목표 이름" value={t.name} maxLength={60} list={t.kind === "역량" ? "ts-skill-names" : "ts-tool-names"}
-                placeholder={t.kind === "역량" ? "역량 이름" : "보유 기술 이름"} onChange={(e) => set(i, { name: e.target.value })} />
+              {/* 421 — 찾아 고르기. 비었을 때는 팀에 있는데 아직 목표가 없는 것 */}
+              <SkillTagInput value={t.name} label="목표 이름" placeholder={t.kind === "역량" ? "역량 — 적으면 찾아 줍니다" : "보유 기술 — 적으면 찾아 줍니다"}
+                dictionary={t.kind === "역량" ? targetDicts?.skills ?? [] : targetDicts?.tools ?? []} describe={t.kind === "역량" ? describeSkill : describeTool}
+                hintTitle="팀에 있는데 아직 목표가 없는 것"
+                hints={targetDicts ? hintsFrom(t.kind === "역량" ? targetDicts.skills : targetDicts.tools, t.kind === "역량" ? targetDicts.skillUse : targetDicts.toolUse,
+                  t.kind === "역량" ? skillNames : toolNames, editing.map((x) => x.name), t.kind !== "역량") : []}
+                onText={(text) => set(i, { name: text.slice(0, 60) })} onPick={(entry) => set(i, { name: entry.name })} />
               <input aria-label="목표 사람 수" type="number" min={1} max={99} value={t.want} onChange={(e) => set(i, { want: Number(e.target.value) })} />
               <span className="muted">명</span>
               <button type="button" className="ghost small" aria-label={`${t.name || "이 줄"} 빼기`} onClick={() => setEditing(editing.filter((_, j) => j !== i))}>×</button>
             </div>
           ))}
-          <datalist id="ts-skill-names">{skillNames.map((n) => <option key={n} value={n} />)}</datalist>
-          <datalist id="ts-tool-names">{toolNames.map((n) => <option key={n} value={n} />)}</datalist>
           <div className="form-actions">
             <button type="button" className="ghost small" onClick={() => setEditing([...editing, { kind: "역량", name: "", want: 2 }])}>+ 목표</button>
             <button type="button" className="ghost" onClick={() => setEditing(null)}>취소</button>
