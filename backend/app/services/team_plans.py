@@ -84,6 +84,23 @@ def skill_hits(name: str, kind: str, label: str) -> list[dict[str, Any]]:
     return out
 
 
+def person_skill_counts(name: str, skill_dict: list[dict[str, Any]]) -> dict[str, int]:
+    """424 — 그 사람의 세는 경험(구조화 · 확정)에서 역량 열쇠마다 경험 수(사전의 대표 이름으로). 한 번 훑어 모두."""
+    from . import experiences as exp
+
+    folder = exp.person_dir(name)
+    found: dict[str, int] = {}
+    for path in sorted(folder.glob("*.md")) if folder.is_dir() else []:
+        try:
+            item = exp.read_file_cached(path, shared=True)
+        except Exception:  # noqa: BLE001
+            continue
+        if item["status"] in COUNTED:
+            for k in {skill_rules.key(s["name"]) for s in skill_rules.match([s for s in item["skills"] if isinstance(s, dict)], skill_dict)}:
+                found[k] = found.get(k, 0) + 1
+    return found
+
+
 def person_skill_keys(name: str, skill_dict: list[dict[str, Any]]) -> set[str]:
     """414 — 그 사람의 세는 경험(구조화 · 확정)에 든 역량의 열쇠(사전의 대표 이름으로) — 한 번 훑어 모두.
     "이 역량을 가진 사람" 을 역량마다 `skill_hits` 로 다시 훑던 것(과제 필요 역량 n개 × 사람 × 경험)을 사람마다 한 번으로."""
@@ -661,7 +678,7 @@ def need_suggest(conn: sqlite3.Connection, title: str = "", tags: list[str] | No
 NEED_GAP_MAX_HOLDERS = 1
 
 
-def need_gaps(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+def need_gaps(conn: sqlite3.Connection, have: dict[str, set[str]] | None = None) -> list[dict[str, Any]]:
     from ..config import FINISHED_STATUSES
     from . import team_skills
     from .projects import clean_need_skills
@@ -676,7 +693,8 @@ def need_gaps(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     out = []
     skill_dict = settings_service.skill_dictionary()
     index = skill_rules.index(skill_dict)
-    have = {n: person_skill_keys(n, skill_dict) for n in names} if wanted else {}   # 414 — 사람마다 한 번
+    if have is None:
+        have = {n: person_skill_keys(n, skill_dict) for n in names} if wanted else {}   # 414 — 사람마다 한 번
     for skill, projects in wanted.items():
         want = skill_rules.key(index.get(skill_rules.key(skill), ("", skill))[1])
         holders = [n for n in names if want in have[n]]
@@ -691,3 +709,60 @@ def holders_of(kind: str, name: str, exclude: str = "") -> list[str]:
     from . import team_skills
 
     return [p["name"] for p in team_skills.team_people(False) if p["name"] != exclude and skill_hits(p["name"], kind, name)][:5]
+
+
+SUGGEST_MAX = 8
+
+
+def growth_suggest(conn: sqlite3.Connection, name: str) -> dict[str, Any]:
+    """424 — 육성 목표 [목표 적기] 를 열 때만 부른다(면담 탭을 여는 속도와 무관): 이 사람에게 권할 역량(까닭과 함께, 많아야 8개).
+
+    순서 — ① 진행 · 예정 과제에 필요한데 팀에 0 ~ 1명(이 사람은 없음) ② 목표 vs 지금에서 모자람(이 사람은 없음)
+    ③ 팀에 한 사람만 가진 것(그 사람이 아님 — 떠나면 끊김) ④ 이 사람 경험이 1건뿐인 것(더 키우기) ⑤ 팀에 아무도 없는 사전 역량.
+    경험은 414 의 기억(`read_file_cached(shared=True)`)으로 사람마다 한 번만 훑는다.
+    """
+    from . import team_skills
+
+    skill_dict = settings_service.skill_dictionary()
+    index = skill_rules.index(skill_dict)
+    canon = {skill_rules.key(e["name"]): e for e in skill_dict}
+    names = [p["name"] for p in team_skills.team_people(False)]
+    counts = {n: person_skill_counts(n, skill_dict) for n in names}
+    if name not in counts:
+        counts[name] = person_skill_counts(name, skill_dict)
+    mine = counts[name]
+    holders: dict[str, int] = {}
+    for n in names:
+        for k in counts[n]:
+            holders[k] = holders.get(k, 0) + 1
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    def add(key: str, reason: str) -> None:
+        entry = canon.get(key)
+        if entry is None or key in seen or len(out) >= SUGGEST_MAX:
+            return
+        seen.add(key)
+        out.append({"name": entry["name"], "axis": entry["axis"], "group": entry.get("group") or "", "reason": reason})
+
+    for gap in need_gaps(conn, {n: set(c) for n, c in counts.items()}):
+        key = skill_rules.key(index.get(skill_rules.key(gap["skill"]), ("", gap["skill"]))[1])
+        if key not in mine:
+            add(key, f"과제에 필요 · 팀에 {len(gap['holders'])}명")
+    for t in settings_service.load().get("team_skill_targets") or []:
+        if t.get("kind") != "역량":
+            continue
+        key = skill_rules.key(index.get(skill_rules.key(str(t.get("name") or "")), ("", str(t.get("name") or "")))[1])
+        have = holders.get(key, 0)
+        if key not in mine and have < int(t.get("want") or 1):
+            add(key, f"목표 {t.get('want')}명 중 {have}명")
+    for key, n in sorted(holders.items(), key=lambda p: p[0]):
+        if n == 1 and key not in mine:
+            add(key, "팀에 한 사람뿐 — 짝으로 배우기")
+    for key, n in sorted(mine.items(), key=lambda p: p[0]):
+        if n == 1:
+            add(key, "본인 경험 1건 — 더 키우기")
+    for key in canon:
+        if holders.get(key, 0) == 0:
+            add(key, "팀에 아직 없음")
+    return {"person": name, "items": out}

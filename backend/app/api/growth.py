@@ -1,9 +1,10 @@
 """개인 육성 목표 (TODO 292 C) — 팀장 · 관리자는 모두, 팀원은 자기 것을 보기만(쓰기는 permissions 가 막는다). 읽기 공유에는 막힘."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Body, HTTPException, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Request
 
 from .. import who
+from ..deps import get_db
 from ..services import team_plans as svc
 
 router = APIRouter(prefix="/api/growth", tags=["growth"])
@@ -22,6 +23,16 @@ def get_growth(request: Request, person: str = "", year: str = ""):
         return svc.growth(person, year or None)
     except svc.PlanError as error:
         raise HTTPException(status_code=400, detail=str(error)) from None
+
+
+@router.get("/suggest")
+def suggest(request: Request, person: str = "", conn=Depends(get_db)):
+    """424 — [목표 적기] 를 열 때 권할 역량(까닭과 함께). 목표를 적는 팀장 화면만."""
+    if not who.of(request).manages:
+        raise HTTPException(status_code=403, detail="육성 목표는 팀장이 적습니다.")
+    if not person:
+        raise HTTPException(status_code=400, detail="사람을 고르세요.")
+    return svc.growth_suggest(conn, person)
 
 
 @router.put("/{person}/{year}")

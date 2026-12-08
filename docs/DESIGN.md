@@ -1238,6 +1238,7 @@ score = elapsed + unreported_entries × 0.5
 | GET | `/api/presence/lock` | 먼저 고치는 사람(부드러운 잠금, 10분 입력 없음이면 내줌) (318) |
 | PUT | `/api/yearcards/signed-on` | 그 해 모든 카드의 날짜를 같게(해의 기본 날짜, 카드마다 적은 날짜는 지움) (311) |
 | GET | `/api/team-skills` | 팀 역량 — **과제 필요 역량의 빈 곳 `need_gaps`(399)** · 역량 지도 · 기술 스택 · 혼자만 · 목표 · 변화 · 질문 여섯 · 떠나면 · **안 잡힌 회고**(310 B) (284 · 290 · 291 · 292) |
+| GET | `/api/growth/suggest` | 육성 목표 [목표 적기] 에 권할 역량 · 까닭(`?person=`, 팀장만) (424) |
 | GET | `/api/team-skills/map` | 역량 · 기술 맵 — 해마다 역량 · 보유 기술의 경험 수 · 사람 · 처음 나온 해 · 근거(`?start=&end=&left=1`, 비우면 처음 해 ~ 올해) (403) |
 | PUT | `/api/team-skills/targets` | 팀 목표 역량 · 보유 기술(사람 수) (284) |
 | GET · POST | `/api/team-skills/snapshots` · `/api/team-skills/snapshots/{해}` | 해마다 남기는 팀 역량 기록 — 목록 · 남기기 / 보기 · 지금과 비교 (292 G) |
@@ -1271,7 +1272,7 @@ score = elapsed + unreported_entries × 0.5
 | 배포 | 오프라인 ZIP — `tools/make_dist.py` 가 `vendor/` wheel 과 빌드된 `frontend/dist` 를 담는다. 받는 쪽은 `setup.bat` → `run.bat` | 사내 PC 는 인터넷이 막혀 있고 Node.js 가 없다(M5.5). 초안의 `uv` · Docker 는 쓰지 않았다 |
 
 > **구현 방식 — FastAPI(JSON API) + 별도 React 화면** (2026-10-02 사용자 질문으로 정리). 파이썬 UI 프레임워크(NiceGUI · Gradio · Reflex)로
-> 전부 쓰는 길, FastAPI + 서버 렌더링(Jinja + HTMX) 길과 견주면 셋째 길이다. 서버는 끝점 222개(2026-12-03)가 JSON 만 내고, 화면 상태와 주소(`#/…`)는
+> 전부 쓰는 길, FastAPI + 서버 렌더링(Jinja + HTMX) 길과 견주면 셋째 길이다. 서버는 끝점 223개(2026-12-08)가 JSON 만 내고, 화면 상태와 주소(`#/…`)는
 > 브라우저가 든다. 빌드한 `frontend/dist` 를 **저장소에 커밋**하고 FastAPI 가 정적 파일로 함께 내보내므로 사용자 PC 에는 파이썬 하나면 된다.
 > 값은 화면을 고칠 때마다 빌드하고 API 와 화면의 타입(`frontend/src/api.ts` · `types.ts`)을 둘 다 맞춰야 한다는 것, 얻는 것은 사내 AI 플랫폼이나
 > 다른 시스템에 붙일 때 JSON API 만 열면 된다는 것(71-(나) · 113 이 이 길을 전제로 미뤄 둔 것)이다.
@@ -2425,6 +2426,7 @@ Nuvemshop *Nimbus* 디자인 시스템(MIT)의 **값만** 가져왔다 — 부�
 * **410 · 412** — 경험 상세는 위에 붙는 단추 줄 하나(`exp-actionbar` — [저장] · [확정하기] | [지우기]). 확정 조건은 화면이 지금 값으로 센다(`confirmNeeds` — 서버 `check.confirm_ready` 와 같은 규칙, 정합성만 서버) → 칸 테두리(`need-fill`) · 딱지 · [확정하기 (n곳 남음)] 은 그 칸으로 · 0곳 + 고친 것이면 [저장하고 확정]. 서버 규칙을 바꾸면 `confirmNeeds` 도 함께.
 * **417 ~ 419** — `label.inline-label` 은 전역(가로 한 줄). [팀역량] 숫자 칸은 단추(`ts-kpi-link` → 근거로 · `ts-flash`). 과제 상세는 왼쪽 = 개요 · 담당과 역할, 오른쪽 = 보고 이력 · 첨부 · 진행일지. 설정 격자의 한 칸에 짧은 카드 둘은 `settings-stack`(찾기가 안의 카드도 거른다). 경험 상세 오른쪽 카드는 붙음(sticky).
 * **420 · 421 · 423** — 과제 상세 왼쪽 = 개요 · 담당과 역할 · 첨부, 오른쪽 = 보고 이력 · 진행일지. 역량 · 보유 기술 이름을 고르는 칸은 어디서나 `SkillTagInput`(+ 사전 `pickDicts.ts`) — 사전을 `datalist` · `select` 에 통째로 넣지 않는다. 육성 목표 응답의 `why` = 시작 전 까닭(`_why_not_started`).
+* **424** — `GET /api/growth/suggest`(권할 역량 · 까닭, 많아야 8개)는 [목표 적기] 를 열 때만. 팀 "가진 사람" 은 `person_skill_counts` 로 사람마다 한 번, `need_gaps(conn, have)` 에 넘겨 다시 훑지 않는다.
 * **316** — 많아질 때: 과제목록 표 머리 고정(넓은 화면, `--header-h` 아래) · 100줄씩(합계 · 표 복사는 전체) · 보고대상 30줄 · 로드맵 살펴볼 것 10건 · 보고이력 기본 "보고 있는 과제만". **315** — 로드맵 [3년 · 5년 · 전체], 10년 넘으면 처음 최근 5년 · 한 해 걸러 글자.
 * **318** — 부드러운 잠금: [수정] 앞에서 `GET /api/presence/lock` — 먼저 연 창(10분 입력 없음이면 제외)이 있으면 읽기 모드 안내 · [그래도 고치기] · 풀리면 "이제 고칠 수 있습니다". 개요 · 진행일지 · 요청 내용 · 검토기록. 409 는 그대로.
 * **314** — 메뉴 "과제접수". **313** — 돌아가기 이름 = 메뉴 이름(붙여 씀).

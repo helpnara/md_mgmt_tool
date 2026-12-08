@@ -8190,6 +8190,9 @@ async function main() {
     await box.waitFor({ timeout: 5000 });
     const shown = await box.locator("li[role=option]").count();
     expect(shown >= 1 && shown <= 8, `비었을 때 1 ~ 8개: ${shown}`);
+    // 424 — 비었을 때는 이 사람에게 권하는 역량(까닭과 함께)
+    await page.waitForFunction(() => document.querySelector("[data-testid=skill-tag-suggest]")?.textContent?.includes("권하는 역량"), null, { timeout: 5000 });
+    expect(/과제에 필요|목표 .명 중|한 사람뿐|더 키우기|아직 없음/.test(await box.innerText()), `권하는 까닭: ${await box.innerText()}`);
     await goalInput.fill("예측");
     expect((await box.locator("li[role=option]").first().innerText()).includes("예측 모델링"), "적으면 좁혀 보기");
     await goalInput.press("Enter");

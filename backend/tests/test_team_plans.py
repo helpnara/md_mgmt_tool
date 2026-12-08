@@ -221,3 +221,23 @@ def test_423_growth_why_not_started(team):  # noqa: F811
     assert got["비전 AI 객체탐지"]["started"] and got["비전 AI 객체탐지"]["why"] is None      # 시작함이면 까닭 없음
     assert got["자연어 처리"]["why"]["kind"] == "none"
     assert got["품질 관리"]["why"] is None                                                       # 표시(미룸)가 있으면 없음
+
+
+def test_424_growth_suggest_order_and_permission(team):  # noqa: F811
+    """424 — [목표 적기] 권할 역량: 과제 필요(팀에 0 ~ 1명) → 목표 모자람 → 팀에 한 사람뿐 → 본인 1건 → 팀에 없음. 이 사람이 가진 것은 앞 셋에서 뺀다."""
+    owner, member = team["owner"], team["member"]
+    year = str(clock.today().year)
+    _exp(owner, "나팀원", "나 예측", "확정", start=f"{year}-02", skills=[("기술", "예측 모델링")])          # 팀에 한 사람뿐(나팀원)
+    _exp(owner, "가팀원", "가 품질", "구조화", start=f"{year}-03", skills=[("업무", "품질 관리")])          # 가팀원 본인 1건
+    pid = owner.post("/api/projects", json={"title": "424 과제", "status": "in_progress"}).json()["id"]
+    owner.patch(f"/api/projects/{pid}", json={"need_skills": "자연어 처리"})
+    owner.put("/api/team-skills/targets", json={"targets": [{"kind": "역량", "name": "생성형 AI 활용", "want": 2}]})
+    got = owner.get("/api/growth/suggest", params={"person": "가팀원"}).json()["items"]
+    names = [g["name"] for g in got]
+    reasons = {g["name"]: g["reason"] for g in got}
+    assert len(got) <= 8
+    assert names[0] == "자연어 처리" and reasons["자연어 처리"].startswith("과제에 필요")
+    assert names[1] == "생성형 AI 활용" and reasons["생성형 AI 활용"] == "목표 2명 중 0명"
+    assert reasons.get("예측 모델링") == "팀에 한 사람뿐 — 짝으로 배우기"
+    assert reasons.get("품질 관리") == "본인 경험 1건 — 더 키우기"
+    assert member.get("/api/growth/suggest", params={"person": "가팀원"}).status_code == 403

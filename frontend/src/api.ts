@@ -334,6 +334,8 @@ export const api = {
   candidates: (skills: string[]) => request<Candidates>(`/api/team-skills/candidates?skills=${encodeURIComponent(skills.join(","))}`),
   teamEducation: () => request<EducationView>("/api/team-skills/education"),
   personShape: (person: string, period = "3y") => request<PersonShape>(`/api/growth/shape?person=${encodeURIComponent(person)}&period=${period}`),
+  // 424 — [목표 적기] 를 열 때만: 이 사람에게 권할 역량(까닭과 함께)
+  growthSuggest: (person: string) => request<{ person: string; items: { name: string; axis: string; group: string; reason: string }[] }>(`/api/growth/suggest?person=${encodeURIComponent(person)}`),
   growth: (person: string, year?: string) => request<Growth>(`/api/growth?person=${encodeURIComponent(person)}${year ? `&year=${year}` : ""}`),
   saveGrowth: (person: string, year: string, goals: GrowthGoal[]) =>
     request<Growth>(`/api/growth/${encodeURIComponent(person)}/${year}`, { method: "PUT", body: JSON.stringify({ goals }) }),

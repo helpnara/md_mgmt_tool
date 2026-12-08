@@ -270,6 +270,18 @@ export function GrowthCard({ person, readonly }: { person: string; readonly: boo
   const [draft, setDraft] = useState<GrowthGoal[] | null>(null);
   // 421 — 긴 브라우저 목록 대신 찾아 고르기(많아야 8개 · 초성 · 축 · 중분류)
   const dicts = usePickDicts(draft !== null);
+  // 424 — 권할 역량은 [목표 적기] 를 열었을 때 한 번만 부른다(면담 탭을 여는 속도와 무관). 못 받으면 "팀에서 많이 쓰는 역량" 으로
+  const [suggest, setSuggest] = useState<{ person: string; items: { name: string; axis: string; group: string; reason: string }[] } | null>(null);
+  useEffect(() => {
+    if (draft === null || readonly || suggest?.person === person) return;
+    api.growthSuggest(person).then(setSuggest).catch(() => setSuggest({ person, items: [] }));
+  }, [draft === null, person]); // eslint-disable-line react-hooks/exhaustive-deps
+  const suggestReason = new Map((suggest?.person === person ? suggest.items : []).map((x) => [x.name, x.reason]));
+  const goalHints = (taken: string[]): SkillEntry[] => {
+    const items = suggest?.person === person ? suggest.items.filter((x) => !taken.includes(x.name)) : [];
+    if (!items.length) return dicts ? hintsFrom(dicts.skills, dicts.skillUse, [], taken) : [];
+    return items.map((x) => dicts?.skills.find((e) => e.name === x.name) ?? { axis: x.axis as SkillEntry["axis"], name: x.name, aliases: [], group: x.group });
+  };
   const [showLast, setShowLast] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const load = () => {
@@ -300,7 +312,9 @@ export function GrowthCard({ person, readonly }: { person: string; readonly: boo
           {draft!.map((g, i) => (
             <div key={i} className="growth-row">
               <SkillTagInput value={g.skill} dictionary={dicts?.skills ?? []} label={`목표 ${i + 1} 역량`} placeholder="역량 — 적으면 찾아 줍니다(초성도)"
-                hints={dicts ? hintsFrom(dicts.skills, dicts.skillUse, [], draft!.map((x) => x.skill)) : []} hintTitle="팀에서 많이 쓰는 역량"
+                hints={goalHints(draft!.map((x) => x.skill))}
+                hintTitle={suggestReason.size ? `${person} 님에게 권하는 역량` : "팀에서 많이 쓰는 역량"}
+                describe={(e) => suggestReason.get(e.name) ?? describeSkill(e)}
                 onText={(text) => setGoal(i, { skill: text })} onPick={(entry) => setGoal(i, { skill: entry.name })} />
               <select value={g.way} onChange={(e) => setGoal(i, { way: e.target.value })} aria-label={`목표 ${i + 1} 경로`}>{data.ways.map((w) => <option key={w}>{w}</option>)}</select>
               <input value={g.note} onChange={(e) => setGoal(i, { note: e.target.value })} placeholder="경로 메모 — 예: 불량 예측 과제에서" aria-label={`목표 ${i + 1} 메모`} />
