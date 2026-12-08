@@ -404,15 +404,29 @@ export default function EntryEditor({ projectId, knownTags = [], dirName, initia
     }
   }
 
+  // [저장] 단추와 Ctrl+S 가 같은 길 — 저장하고 닫는다 (TODO 425)
+  async function saveAndClose(): Promise<void> {
+    if (busy || discarding) return;
+    setBusy(true);
+    try {
+      await save({ close: true }, "user");
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div
       ref={rootRef}
       className="entry-editor card"
       onKeyDown={(event) => {
-        // 문서 편집기 습관대로 Ctrl+S 로 저장한다 (브라우저 저장 창은 막는다).
+        // Ctrl+S 는 [저장] 단추와 같다 — 저장하고 닫는다 (TODO 425). 브라우저 저장 창은 막는다.
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
           event.preventDefault();
-          if (!busy && !discarding) void save({ close: false }).catch((err: Error) => setError(err.message));
+          if (blocker) setError(blocker);
+          else void saveAndClose();
         }
       }}
       onDragOver={(event) => event.preventDefault()}
@@ -690,16 +704,7 @@ export default function EntryEditor({ projectId, knownTags = [], dirName, initia
             type="button"
             disabled={busy || discarding || Boolean(blocker)}
             title={blocker ?? undefined}
-            onClick={async () => {
-              setBusy(true);
-              try {
-                await save({ close: true }, "user");
-              } catch (err) {
-                setError((err as Error).message);
-              } finally {
-                setBusy(false);
-              }
-            }}
+            onClick={() => void saveAndClose()}
           >
             {busy ? "저장 중…" : saveTo && saveTo !== projectId ? `${saveTo}에 저장` : "저장"}
           </button>

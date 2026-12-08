@@ -3923,6 +3923,7 @@ async function main() {
     await area.press("Control+s");
     await page.waitForTimeout(800);
     expect((await api.get(`/api/projects/${seeded.projectB}`)).body.includes("Ctrl+S 로 저장한 개요"), "개요 저장");
+    equal(await page.locator(".card", { hasText: "과제 개요" }).locator("textarea").count(), 0, "개요 편집기가 Ctrl+S 뒤에도 열려 있다 (425)");
     const made = await api.post("/api/intakes", { title: "Ctrl+S 접수" });
     await go(`#/intakes/${encodeURIComponent(made.id)}`);
     await page.locator(".intake-body").getByRole("button", { name: "수정" }).click();
@@ -3931,6 +3932,20 @@ async function main() {
     await box.press("Control+s");
     await page.waitForTimeout(800);
     expect((await api.get(`/api/intakes/${encodeURIComponent(made.id)}`)).body.includes("단축키로 저장"), "요청 내용 저장");
+    // 425 — [저장] 단추처럼 저장하고 닫힌다
+    equal(await page.locator(".body-editor").count(), 0, "요청 내용 편집기가 Ctrl+S 뒤에도 열려 있다");
+  });
+
+  await check("진행일지 Ctrl+S 는 [저장] 단추처럼 저장하고 닫는다 (425)", async () => {
+    await go(`#/projects/${seeded.projectB}`);
+    await page.getByRole("button", { name: "기록 추가" }).click();
+    await page.waitForTimeout(500);
+    const box = page.locator(".entry-editor textarea").first();
+    await box.fill("Ctrl+S 로 저장하고 닫은 진행일지 425");
+    await box.press("Control+s");
+    await page.waitForTimeout(1200);
+    equal(await page.locator(".entry-editor").count(), 0, "진행일지 편집기가 Ctrl+S 뒤에도 열려 있다");
+    expect((await page.locator(".timeline").innerText()).includes("Ctrl+S 로 저장하고 닫은 진행일지 425"), "저장한 기록이 목록에 없다");
   });
 
   await check("서버에 닿지 못하면 한국어로 말하고 [다시 시도] 가 있다 (165)", async () => {
