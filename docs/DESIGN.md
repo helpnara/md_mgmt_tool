@@ -1070,7 +1070,9 @@ score = elapsed + unreported_entries × 0.5
 | GET | `/api/projects/next-id` | 저장하면 붙을 번호를 미리 보여 준다 (`?start_date=`, 95) |
 | GET | `/api/person-history/year?name=&year=` | 나의 한 해 — 그 해의 맡은 · 마친 과제 · 주관 · 내가 쓴 일지 · 보고 · 중간 성과 · 교육, 지난해 숫자, 새 기술 · 도구, 그 밖의 성과 (244 · 5.39) |
 | GET | `/api/person-history?name=` | 사람별 이력 — 맡은 과제(지금 · 예전, 역할 · 기간 · 회고 · 성과) · 교육 이력 · 요약. 누구나(면담 없음) (238 · 5.34) |
-| GET | `/api/projects/my-work` | 내 할 일 — 내 진행 과제(마지막 일지 · 마감 · 일지 알림) · 회고를 적을 과제 · 팀장의 인정 한 줄 (242 · 5.37) |
+| GET | `/api/projects/my-work` | 내 할 일 — 내 진행 과제(마지막 일지 · 마감 · 일지 알림) · 회고를 적을 과제 · 팀장의 인정 한 줄 · 426 남은 할 일(`tasks` — 글 속 날짜 기한 · `can_check`) · 반응(`reactions` — 확정된 보고 · 남이 쓴 일지 2주) (242 · 5.37 · 426) |
+| GET | `/api/projects/my-growth` | 426 팀원 홈 [나의 성장] — 올해 나의 숫자(`year_review`) · 육성 목표 · 면담에서 하기로 한 것 · 다음 면담 · 경험 정리 할 것(초안 · 구조화). 나 = `_me` |
+| POST | `/api/projects/{id}/tasks/done` | 426 홈 "남은 할 일" 한 줄 체크 `{entry_id, line, text}` — 줄 · 글이 지금 파일과 같을 때만(409). 팀원은 담당 과제의 개요 · 자기 일지 줄만(남의 일지 403) |
 | GET | `/api/projects/retro-due` | 회고를 적을 과제 — 나(팀원 PC 면 그 사람, 서버 PC 면 명부의 팀장)의 끝난 지 1년 안 · 회고가 빈 과제 (237 · 5.33) |
 | GET | `/api/projects/title-check` | 같은 이름의 과제 (`?title=&exclude=`) — 화면이 **저장 전에** 묻는다(새 과제 · 제목 수정 · 승격 · 이 과제로 새 과제, 214 D11) |
 | GET | `/api/projects/{id}` | 개요 + 일지 목록 요약. 답하지 않은 지시·다음 할 일·개요 작성 여부를 함께 준다 (107 · 112 · 106-B) |
@@ -1272,7 +1274,7 @@ score = elapsed + unreported_entries × 0.5
 | 배포 | 오프라인 ZIP — `tools/make_dist.py` 가 `vendor/` wheel 과 빌드된 `frontend/dist` 를 담는다. 받는 쪽은 `setup.bat` → `run.bat` | 사내 PC 는 인터넷이 막혀 있고 Node.js 가 없다(M5.5). 초안의 `uv` · Docker 는 쓰지 않았다 |
 
 > **구현 방식 — FastAPI(JSON API) + 별도 React 화면** (2026-10-02 사용자 질문으로 정리). 파이썬 UI 프레임워크(NiceGUI · Gradio · Reflex)로
-> 전부 쓰는 길, FastAPI + 서버 렌더링(Jinja + HTMX) 길과 견주면 셋째 길이다. 서버는 끝점 223개(2026-12-08)가 JSON 만 내고, 화면 상태와 주소(`#/…`)는
+> 전부 쓰는 길, FastAPI + 서버 렌더링(Jinja + HTMX) 길과 견주면 셋째 길이다. 서버는 끝점 225개(2026-12-08)가 JSON 만 내고, 화면 상태와 주소(`#/…`)는
 > 브라우저가 든다. 빌드한 `frontend/dist` 를 **저장소에 커밋**하고 FastAPI 가 정적 파일로 함께 내보내므로 사용자 PC 에는 파이썬 하나면 된다.
 > 값은 화면을 고칠 때마다 빌드하고 API 와 화면의 타입(`frontend/src/api.ts` · `types.ts`)을 둘 다 맞춰야 한다는 것, 얻는 것은 사내 AI 플랫폼이나
 > 다른 시스템에 붙일 때 JSON API 만 열면 된다는 것(71-(나) · 113 이 이 길을 전제로 미뤄 둔 것)이다.
@@ -2428,6 +2430,7 @@ Nuvemshop *Nimbus* 디자인 시스템(MIT)의 **값만** 가져왔다 — 부�
 * **420 · 421 · 423** — 과제 상세 왼쪽 = 개요 · 담당과 역할 · 첨부, 오른쪽 = 보고 이력 · 진행일지. 역량 · 보유 기술 이름을 고르는 칸은 어디서나 `SkillTagInput`(+ 사전 `pickDicts.ts`) — 사전을 `datalist` · `select` 에 통째로 넣지 않는다. 육성 목표 응답의 `why` = 시작 전 까닭(`_why_not_started`).
 * **424** — `GET /api/growth/suggest`(권할 역량 · 까닭, 많아야 8개)는 [목표 적기] 를 열 때만. 팀 "가진 사람" 은 `person_skill_counts` 로 사람마다 한 번, `need_gaps(conn, have)` 에 넘겨 다시 훑지 않는다.
 * **425** — 편집기의 Ctrl+S 는 그 편집기의 [저장] 단추와 같은 함수(진행일지 `saveAndClose` — 저장하고 닫기). 보고만 [저장]이 열린 채라 Ctrl+S 도 열린 채.
+* **426** — 팀원 홈은 탭 셋([할 일] · [나의 성장] · [팀 현황]). [할 일] = `MyWorkCard`(숫자 띠 → 상자 `goToBox` · 두 단), [나의 성장] = `MyGrowthCard`(탭을 열 때만 `my-growth`), [팀 현황] 맨 위 팀 소식(`this_week.team_upcoming` · `team_done_month`). 할 일 체크는 `open_tasks.close_own`(389 `_close_line` 공용). 팀원 PC 도 `body.readonly` 라 홈 체크는 `isMember()` 로 연다.
 * **316** — 많아질 때: 과제목록 표 머리 고정(넓은 화면, `--header-h` 아래) · 100줄씩(합계 · 표 복사는 전체) · 보고대상 30줄 · 로드맵 살펴볼 것 10건 · 보고이력 기본 "보고 있는 과제만". **315** — 로드맵 [3년 · 5년 · 전체], 10년 넘으면 처음 최근 5년 · 한 해 걸러 글자.
 * **318** — 부드러운 잠금: [수정] 앞에서 `GET /api/presence/lock` — 먼저 연 창(10분 입력 없음이면 제외)이 있으면 읽기 모드 안내 · [그래도 고치기] · 풀리면 "이제 고칠 수 있습니다". 개요 · 진행일지 · 요청 내용 · 검토기록. 409 는 그대로.
 * **314** — 메뉴 "과제접수". **313** — 돌아가기 이름 = 메뉴 이름(붙여 씀).

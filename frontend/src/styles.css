@@ -4022,3 +4022,43 @@ button.ts-kpi-link:hover { border-color: var(--accent); }
 .skill-tag-suggest { min-width: 320px; right: auto; }
 .skill-tag-suggest .skill-tag-name { white-space: nowrap; }
 .skill-pick-box { flex: 0 1 220px; }
+
+/* ── 426 팀원 홈 — 숫자 띠 · 두 단 · 남은 할 일 · 나의 성장 · 팀 소식 ───────────────────────── */
+.my-home-title { margin: 0 0 10px; font-size: var(--fs-lg); }
+.my-kpis { margin-bottom: 16px; }
+.my-kpi { cursor: pointer; }
+.my-kpi em { margin-top: 2px; }
+.my-kpi-danger b { color: var(--danger); }
+.my-kpi-warn b { color: var(--warn); }
+.my-cols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.my-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.my-box { margin: 0; }
+.my-box h3 { margin: 0 0 4px; font-size: var(--fs-md); }
+.my-tasks, .my-report-ready, .my-reactions, .my-tidy, .my-followups, .my-team-done { list-style: none; margin: 4px 0 0; padding: 0; }
+.my-tasks li, .my-report-ready li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 0; border-top: 1px solid var(--border); font-size: var(--fs-sm); }
+.my-tasks li:first-child, .my-report-ready li:first-child { border-top: 0; }
+.my-tasks .grow, .my-report-ready .grow, .my-tidy .grow { flex: 1; }
+.my-task input.task-box { position: static; width: 16px; height: 16px; margin: 0; flex: none; }
+.my-status-stack { display: flex; flex-direction: column; gap: 16px; }
+.my-team-news { margin: 0; }
+.my-task-text { min-width: 0; overflow-wrap: anywhere; }
+.my-task-where { font-size: var(--fs-xs); }
+.my-task .due { font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; }
+.tag.tag-ok { background: var(--success-50, #e7f6ee); color: var(--success); }
+.tag.tag-warn { background: var(--warning-50); color: var(--warn); }
+.my-reactions { margin-top: 8px; }
+.my-numbers { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; text-align: center; }
+.my-numbers div { background: var(--bg); border-radius: var(--radius); padding: 8px 0; display: flex; flex-direction: column; }
+.my-numbers b { font-size: var(--fs-lg); color: var(--accent); }
+.my-numbers span { font-size: var(--fs-xs); color: var(--muted); }
+.my-new-skills { margin-top: 10px; }
+.my-growth { display: flex; flex-direction: column; gap: 16px; }
+.my-followup-head { margin-top: 14px; }
+.my-team-news h2 { margin: 0 0 8px; font-size: var(--fs-md); }
+@media (max-width: 900px) {
+  .my-cols { grid-template-columns: minmax(0, 1fr); }
+  .my-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .my-numbers { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.my-home .my-project { gap: 4px 10px; }
+.my-home .my-last-entry, .my-home .my-report-state, .my-home .my-open-tasks { font-size: var(--fs-xs); }

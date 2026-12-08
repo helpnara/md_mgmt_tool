@@ -827,6 +827,8 @@ export interface Home {
     team_upcoming?: { days: number; items: ActivityBrief[]; later: number };
     /** 예정으로 적었는데 날짜가 지나고 손대지 않은 것 — 2주 동안 (TODO 221) */
     team_missed?: ActivityBrief[];
+    /** 426 — 이번 달 마친 팀 과제(팀원 홈 [팀 현황] 의 팀 소식) */
+    team_done_month?: { id: string; title: string; completed_at: string; owners: string[] }[];
   };
   team: HomeTeam;
   /** 최근 몇 해를 나란히. 왼쪽이 과거다. */
@@ -2153,4 +2155,36 @@ export interface AccessStats {
 export interface AccessLogRow {
   at: string; who: string; name: string; ip: string; role: string; method: string; path: string; screen: string;
   status: number; blocked: string; blocked_label: string; ms: number | null;
+}
+
+// ── TODO 426 — 팀원 홈: 이번 주 할 일 · 반응 · 나의 성장 ─────────────────────────
+export interface MyTask extends OpenTask {
+  /** 글 속 날짜(12/10 · 2026-12-10 · 12월 10일)를 기한으로 읽은 것 */
+  due: string | null;
+  days_left: number | null;
+  author: string;
+  /** 여기서 바로 체크해도 되는 줄(개요 · 내가 쓴 일지 · 넘어온 것) */
+  can_check: boolean;
+}
+export interface MyWork {
+  tasks?: MyTask[];
+  tasks_total?: number;
+  reactions?: {
+    frozen: { id: number; project_id: string; project_title: string; report_date: string; frozen_at: string }[];
+    entries: { id: number; project_id: string; project_title: string; title: string; date: string; author: string }[];
+  };
+}
+export interface MyGrowth {
+  name: string;
+  year: string;
+  numbers: Partial<Record<"projects" | "done" | "entries" | "reports" | "activities" | "milestones" | "new_skills", number>>;
+  new_skills: string[];
+  goals: { skill: string; way: string; note: string; mark: string; started: boolean; experiences: number; confirmed: number;
+    why: { kind: string; text: string; link?: { id: string; title: string } } | null }[];
+  followups: { meeting_id: number; index: number; date: string; text: string }[];
+  followups_total: number;
+  next_meeting: string | null;
+  tidy: { id: string; title: string; status: string; project_id: string | null; project_text: string | null; open_count: number }[];
+  tidy_total: number;
+  tidy_counts: { "초안": number; "구조화": number };
 }

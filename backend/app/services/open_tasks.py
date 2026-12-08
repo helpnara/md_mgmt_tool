@@ -16,6 +16,37 @@ from ..config import FINISHED_STATUSES
 OPEN_TASK = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+\[ \]\s+(.+?)\s*$")
 
 
+_DUE_PATTERNS = (
+    re.compile(r"(?<!\d)(?P<y>20\d\d)[-./](?P<m>\d{1,2})[-./](?P<d>\d{1,2})(?!\d)"),
+    re.compile(r"(?<![\w./])(?P<m>\d{1,2})/(?P<d>\d{1,2})(?![\d/.])"),
+    re.compile(r"(?P<m>\d{1,2})월\s*(?P<d>\d{1,2})일"),
+)
+
+
+def due_in(text: str, today: "date") -> str | None:
+    """426 — 할 일 글 속 날짜(2026-12-10 · 12/10 · 12월 10일)를 기한으로 읽는다. 해가 없으면 올해 —
+    반년 넘게 지난 날이면 내년으로 본다(12월에 적은 "1/5")."""
+    from datetime import date as date_cls
+
+    for pattern in _DUE_PATTERNS:
+        match = pattern.search(text)
+        if not match:
+            continue
+        parts = match.groupdict()
+        try:
+            year = int(parts["y"]) if parts.get("y") else today.year
+            day = date_cls(year, int(parts["m"]), int(parts["d"]))
+        except ValueError:
+            continue
+        if not parts.get("y") and (today - day).days > 183:
+            try:
+                day = day.replace(year=day.year + 1)
+            except ValueError:
+                continue
+        return day.isoformat()
+    return None
+
+
 def tasks_in(text: str | None) -> list[tuple[int, str]]:
     """본문에서 남은 할 일 — (줄 번호 0부터, 글)."""
     out: list[tuple[int, str]] = []
@@ -136,15 +167,35 @@ def close_carried(conn: sqlite3.Connection, project_id: str, source_project: str
     `source_project` 가 이 과제의 끝난 앞 단계인지 서버가 본다(화면이 보낸 값을 믿지 않는다). 줄 번호와 글이 지금 파일과
     같을 때만 바꾼다 — 다르면 고치지 않고 알린다.
     """
+    if action not in ("done", "drop"):
+        raise ValueError("done 또는 drop 만 됩니다.")
+    if source_project not in finished_ancestors(conn, project_id):
+        raise PermissionError("이 과제로 넘어온 할 일이 아닙니다 — 끝난 앞 단계의 것만 여기서 닫습니다.")
+    _close_line(conn, source_project, entry_id, line, text, action)
+
+
+def close_own(conn: sqlite3.Connection, project_id: str, entry_id: int | None, line: int, text: str,
+              member: str | None = None) -> None:
+    """426 — 이 과제의 할 일 한 줄을 체크한다(홈 [할 일] 의 "이번 주 할 일"). 줄 번호와 글이 지금 파일과 같을 때만.
+
+    `member` 가 있으면(팀원 PC) 남이 쓴 일지의 할 일은 고치지 않는다(233 ③ — 남의 일지는 보기만). 과제 개요는 담당이면 된다.
+    """
+    if entry_id is not None:
+        row = conn.execute("SELECT project_id, author FROM entry WHERE id = ?", (entry_id,)).fetchone()
+        if row is None or row["project_id"] != project_id:
+            raise CarriedChanged("그 일지를 찾지 못했습니다 — 다시 불러와 주세요.")
+        if member is not None and (row["author"] or "") != member:
+            raise PermissionError("남이 쓴 진행일지의 할 일은 그 사람이나 팀장이 체크합니다.")
+    _close_line(conn, project_id, entry_id, line, text, "done")
+
+
+def _close_line(conn: sqlite3.Connection, source_project: str, entry_id: int | None, line: int, text: str, action: str) -> None:
+    """한 과제(개요 또는 진행일지) 파일의 할 일 한 줄을 닫는다 — 389 · 426 이 함께 쓴다."""
     from .. import clock
     from ..vault import markdown as md
     from ..vault.indexer import index_project
     from .projects import project_dir
 
-    if action not in ("done", "drop"):
-        raise ValueError("done 또는 drop 만 됩니다.")
-    if source_project not in finished_ancestors(conn, project_id):
-        raise PermissionError("이 과제로 넘어온 할 일이 아닙니다 — 끝난 앞 단계의 것만 여기서 닫습니다.")
     directory = project_dir(conn, source_project)
     if entry_id is None:
         path = directory / "index.md"

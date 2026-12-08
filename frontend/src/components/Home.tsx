@@ -19,6 +19,7 @@ import { isLeader } from "../people";
 import ViewTabs from "./ViewTabs";
 import Explain from "./Explain";
 import MyWorkCard from "./MyWorkCard";
+import MyGrowthCard from "./MyGrowthCard";
 import { changeLinkParams, DiffLines, diffCounts, itemDiffQuery, loadSeen, saveSeen } from "./EditChanges";
 import { getMe, isManager, isMember } from "../me";
 import { isReadonly } from "../readonly";
@@ -322,14 +323,16 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
   // 반기·분기 (TODO 110). 연도 전체를 볼 때는 뜻이 없으므로 그때는 보내지 않는다.
   const [period, setPeriod] = useState(() => new URLSearchParams(query).get("period") ?? "");
   // 화면 안 탭 (TODO 232 ①) — "" = [할 일] · "status" = [팀 현황]. 주소에 남아 "← 홈" 이 보던 탭으로 돌아온다
-  const [tab, setTab] = useState(() => (new URLSearchParams(query).get("tab") === "status" ? "status" : ""));
+  // 426 — 팀원 PC 는 [나의 성장] 탭이 하나 더 있다
+  const tabOf = (value: string | null) => (value === "status" ? "status" : value === "growth" && isMember() ? "growth" : "");
+  const [tab, setTab] = useState(() => tabOf(new URLSearchParams(query).get("tab")));
   useAddressBar(
     "",
     Object.fromEntries(
       Object.entries({ tab, year: year === thisYear ? "" : year, period: year === ALL_YEARS ? "" : period }).filter(([, value]) => value),
     ) as Record<string, string>,
     (params) => {
-      setTab(params.get("tab") === "status" ? "status" : "");
+      setTab(tabOf(params.get("tab")));
       setYear(params.get("year") || thisYear);
       setPeriod(params.get("period") ?? "");
     },
@@ -1400,6 +1403,46 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
     </>
   );
 
+  // 426 E — 팀원 홈 [팀 현황] 맨 위 "팀 소식": 다가오는 팀 일정(팀장 홈과 같은 자료) · 이번 달 마친 팀 과제
+  const doneMonth = week.team_done_month ?? [];
+  const upcomingItems = week.team_upcoming?.items ?? [];
+  const teamNews = (upcomingItems.length > 0 || doneMonth.length > 0) ? (
+    <div className="card my-team-news" data-testid="my-team-news">
+      <h2>팀 소식</h2>
+      <div className="my-cols">
+        <div className="my-col">
+          <p className="hint"><b>다가오는 팀 일정</b> 앞으로 {week.team_upcoming?.days ?? 30}일 안의 교육 · 행사, 지금 진행 중인 것.</p>
+          {upcomingItems.length === 0 ? <p className="muted">다가오는 일정이 없습니다.</p> : (
+            <ul className="home-stale home-upcoming">
+              {upcomingItems.slice(0, 8).map((item) => (
+                <li key={item.id}>
+                  <span className={leftChipClass(item)}>{leftChipText(item)}</span>
+                  <span className="due">{briefPeriod(item)}</span>
+                  <span>{item.title}</span>
+                  <span className="muted">{(item.people ?? [item.person]).join(" · ")} · {activityKind(item.kind)}{item.place ? ` · ${item.place}` : ""}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className="my-col">
+          <p className="hint"><b>이번 달 마친 팀 과제 {doneMonth.length}</b></p>
+          {doneMonth.length === 0 ? <p className="muted">이번 달 마친 과제가 아직 없습니다.</p> : (
+            <ul className="home-stale my-team-done">
+              {doneMonth.map((item) => (
+                <li key={item.id}>
+                  <span className="due">완료 {item.completed_at?.slice(5)}</span>
+                  <a href={projectLink(item.id)}>{item.title}</a>
+                  <span className="muted">{item.owners.join(" · ")}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </div>
+  ) : null;
+
   return (
     <section className={reloading ? "home busy" : "home"} aria-busy={reloading || undefined}>
       {/* 읽지 못한 파일 · 값 — 백업 경고처럼 문제가 있을 때만 선다 (TODO 164) */}
@@ -1420,9 +1463,14 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
         {/* 제목은 **탭 이름 그대로**, 무엇을 보는 화면인지는 설명 줄에 (TODO 153) */}
         <div>
           <h1>홈</h1>
-          <p className="hint page-desc">과제 수행 현황 — 그 해 우리 팀이 무엇을 했는지 봅니다. 숫자를 누르면 그 조건의 목록으로 갑니다.</p>
+          <p className="hint page-desc">
+            {isMember() && tab !== "status"
+              ? "내 과제 · 남은 할 일 · 반응([할 일])과 올해 나의 성장([나의 성장])을 봅니다. 숫자를 누르면 그 상자로 갑니다."
+              : "과제 수행 현황 — 그 해 우리 팀이 무엇을 했는지 봅니다. 숫자를 누르면 그 조건의 목록으로 갑니다."}
+          </p>
         </div>
-        <label className="home-year">
+        {/* 426 — 팀원의 [할 일] · [나의 성장] 은 기준 연도와 무관(늘 지금 · 올해)이라 세우지 않는다 */}
+        {!(isMember() && tab !== "status") && <label className="home-year">
           기준 연도
           <select value={year} onChange={(event) => setYear(event.target.value)}>
             {!data.years.includes(thisYear) && <option value={thisYear}>{thisYear}년</option>}
@@ -1433,7 +1481,7 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
             ))}
             <option value={ALL_YEARS}>전체</option>
           </select>
-        </label>
+        </label>}
         {/* 반기 · 분기는 [팀 현황] 의 숫자만 따른다 — [할 일] 에서는 뜻이 없어 세우지 않는다 */}
         {year !== ALL_YEARS && tab === "status" && (
           <label className="home-period">
@@ -1457,7 +1505,10 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
         value={tab}
         onChange={setTab}
         tabs={[
-          { key: "", label: "할 일", title: "이번 주 할 일 · 다가오는 팀원 일정 · 오래 보고되지 않은 과제" },
+          isMember()
+            ? { key: "", label: "할 일", title: "내 과제 · 남은 할 일 · 보고 준비 · 내 일에 온 반응" }
+            : { key: "", label: "할 일", title: "이번 주 할 일 · 다가오는 팀원 일정 · 오래 보고되지 않은 과제" },
+          ...(isMember() ? [{ key: "growth", label: "나의 성장", title: "올해 나의 숫자 · 육성 목표 · 면담에서 하기로 한 것 · 경험 정리" }] : []),
           { key: "status", label: "팀 현황", title: "팀 현황 · 연도별 추이 · 팀원별 · 속성별 · 그룹별 · 스마트과제 표" },
         ]}
       />
@@ -1469,7 +1520,7 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
       )}
       <div role="tabpanel" className={tab === "status" ? "home-panel home-panel-status" : "home-panel home-panel-todo"}>
         {/* 팀원 PC 의 [할 일] 은 내 할 일 (TODO 242) — 팀장 PC 는 지금처럼 팀 중심 */}
-        {tab === "status" ? status : isMember() ? <MyWorkCard meta={meta} /> : todo}
+        {tab === "status" ? (isMember() && teamNews ? <div className="my-status-stack">{teamNews}<div>{status}</div></div> : status) : tab === "growth" ? <MyGrowthCard /> : isMember() ? <MyWorkCard meta={meta} /> : todo}
       </div>
     </section>
   );

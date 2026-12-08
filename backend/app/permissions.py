@@ -47,6 +47,8 @@ _RULES: list[tuple[str, re.Pattern[str], str]] = [
     ("DELETE", re.compile(r"^/api/entries/(?P<memo_entry>\d+)/memo/\d+$"), "답 지우기"),
     # 389 — 앞 단계에서 넘어온 할 일 닫기(체크 · 넘기지 않음) — **뒤 단계** 담당이면(원본이 앞 단계 파일이어도, 끝점이 앞 단계인지 본다)
     ("POST", re.compile(r"^/api/projects/(?P<project>[^/]+)/carried$"), "넘어온 할 일 닫기"),
+    # 426 — 홈 "이번 주 할 일" 체크 — 담당 과제의 개요 · 자기 일지 줄(남의 일지인지는 끝점이 본다)
+    ("POST", re.compile(r"^/api/projects/(?P<project>[^/]+)/tasks/done$"), "할 일 체크"),
     # 390 — 진행일지를 다른 과제로 옮기기 · 다음 단계로 이어 쓰기 — 자기 일지 · 담당 과제(옮겨 갈 과제도 담당인지는 끝점이 본다)
     ("POST", re.compile(r"^/api/entries/(?P<entry>\d+)/move$"), "진행일지 옮기기"),
     ("POST", re.compile(r"^/api/entries/(?P<entry>\d+)/continue$"), "진행일지 이어 쓰기"),

@@ -631,6 +631,14 @@ def summary(conn: sqlite3.Connection, year: str | None = None, period: str | Non
             # 다가오는 팀원 일정 · 지난 예정 확인 (TODO 221) — 역량 기록의 예정
             "team_upcoming": activities_service.upcoming(conn),
             "team_missed": activities_service.missed_plans(conn),
+            # 426 — 이번 달 마친 팀 과제(팀원 홈 [팀 현황] 맨 위 "팀 소식")
+            "team_done_month": [
+                {"id": row["id"], "title": row["title"], "completed_at": row["completed_at"],
+                 "owners": [o["name"] for o in conn.execute("SELECT name FROM project_owner WHERE project_id = ? ORDER BY position, name", (row["id"],))]}
+                for row in conn.execute(
+                    "SELECT id, title, completed_at FROM project WHERE status = 'done'"
+                    " AND SUBSTR(completed_at, 1, 7) = SUBSTR(app_today(), 1, 7) ORDER BY completed_at DESC, id DESC LIMIT 10")
+            ],
         },
         "team": _team(conn, year, period),
         "compare": _compare(conn),

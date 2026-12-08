@@ -117,3 +117,55 @@ def test_my_work_shows_next_report_day_and_report_state(team):  # noqa: F811
     owner.patch(f"/api/projects/{pid}", json={"no_report": True})
     shared = next(item for item in member.get("/api/projects/my-work").json()["projects"] if item["id"] == pid)
     assert shared["report"] is None   # 보고 불필요
+
+
+def test_426_member_home_tasks_reactions_growth_and_team_news(team):  # noqa: F811
+    """426 — 팀원 홈: 이번 주 할 일(기한 읽기 · 바로 체크) · 반응 · 나의 성장 · 이번 달 마친 팀 과제."""
+    owner, member, viewer, pid = team["owner"], team["member"], team["viewer"], team["shared"]
+    owner.patch(f"/api/projects/{pid}", json={"body": "## 할 일\n\n- [ ] 개요 할 일 10/25"})
+    mine = member.post(f"/api/projects/{pid}/entries", json={
+        "date": "2026-10-19", "title": "내 일지", "body": "- [ ] 기한 없는 일\n- [ ] 자료 정리 10/22 까지"}).json()
+    lead = owner.post(f"/api/projects/{pid}/entries", json={"date": "2026-10-18", "title": "팀장 일지", "body": "- [ ] 팀장이 적은 일"}).json()
+    work = member.get("/api/projects/my-work").json()
+    texts = [t["text"] for t in work["tasks"]]
+    assert texts[:2] == ["자료 정리 10/22 까지", "개요 할 일 10/25"]   # 기한 있는 것 이른 순
+    assert work["tasks"][0]["due"] == "2026-10-22" and work["tasks"][0]["days_left"] == 2
+    assert work["tasks_total"] == 4
+    checks = {t["text"]: t["can_check"] for t in work["tasks"]}
+    assert checks == {"자료 정리 10/22 까지": True, "개요 할 일 10/25": True, "기한 없는 일": True, "팀장이 적은 일": False}
+    # 반응 — 남이 쓴 일지
+    assert [e["id"] for e in work["reactions"]["entries"]] == [lead["id"]]
+    # 바로 체크 — 내 일지 · 개요는 되고, 남의 일지는 403, 줄이 바뀌었으면 409, 읽기 전용 403
+    item = next(t for t in work["tasks"] if t["text"] == "자료 정리 10/22 까지")
+    url = f"/api/projects/{pid}/tasks/done"
+    assert member.post(url, json={"entry_id": item["entry_id"], "line": item["line"], "text": "다른 글"}).status_code == 409
+    assert member.post(url, json={"entry_id": item["entry_id"], "line": item["line"], "text": item["text"]}).status_code == 200
+    assert "- [x] 자료 정리" in owner.get(f"/api/entries/{mine['id']}").json()["body"]
+    other = next(t for t in work["tasks"] if t["text"] == "팀장이 적은 일")
+    assert member.post(url, json={"entry_id": other["entry_id"], "line": other["line"], "text": other["text"]}).status_code == 403
+    over = next(t for t in work["tasks"] if t["text"] == "개요 할 일 10/25")
+    assert viewer.post(url, json={"entry_id": None, "line": over["line"], "text": over["text"]}).status_code == 403
+    assert member.post(url, json={"entry_id": None, "line": over["line"], "text": over["text"]}).status_code == 200
+    assert member.get("/api/projects/my-work").json()["tasks_total"] == 2
+    # 남의 과제에서는 403(허용 목록)
+    elsewhere = owner.post("/api/projects", json={"title": "나팀원만", "owners": ["나팀원"], "status": "in_progress"}).json()["id"]
+    assert member.post(f"/api/projects/{elsewhere}/tasks/done", json={"line": 0, "text": "x"}).status_code == 403
+    # 반응 — 확정된 보고
+    draft = owner.post(f"/api/projects/{pid}/reports/draft", json={"report_date": "2026-10-20"}).json()
+    assert owner.post(f"/api/reports/{draft['id']}/freeze").status_code == 200
+    assert [r["id"] for r in member.get("/api/projects/my-work").json()["reactions"]["frozen"]] == [draft["id"]]
+    # 나의 성장 — 목표 · 하기로 한 것 · 다음 면담 · 숫자
+    assert owner.put("/api/growth/가팀원/2026", json={"goals": [{"skill": "데이터 분석", "way": "과제"}]}).status_code == 200
+    assert owner.post("/api/meetings", json={"person": "가팀원", "date": "2026-10-10", "summary": "면담",
+                                             "followups": [{"text": "ML 기초 과정 신청"}, {"text": "끝낸 일", "done": "2026-10-12"}],
+                                             "next_date": "2026-11-10"}).status_code in (200, 201)
+    grow = member.get("/api/projects/my-growth").json()
+    assert grow["name"] == "가팀원" and grow["year"] == "2026"
+    assert [g["skill"] for g in grow["goals"]] == ["데이터 분석"] and grow["goals"][0]["why"]["kind"] == "none"
+    assert [f["text"] for f in grow["followups"]] == ["ML 기초 과정 신청"] and grow["next_meeting"] == "2026-11-10"
+    assert grow["numbers"]["entries"] >= 1 and grow["numbers"]["reports"] == 1
+    assert viewer.get("/api/projects/my-growth").json()["goals"] == []
+    # 팀 소식 — 이번 달 마친 팀 과제
+    owner.patch(f"/api/projects/{elsewhere}", json={"status": "done"})
+    done = member.get("/api/home").json()["this_week"]["team_done_month"]
+    assert [d["id"] for d in done] == [elsewhere] and done[0]["owners"] == ["나팀원"]

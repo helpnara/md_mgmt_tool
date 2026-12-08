@@ -1,6 +1,6 @@
 import type { PresenceHolder, PresencePerson, NeedSuggest, Candidates, EducationView, PersonShape, EditDiff, Growth, GrowthGoal, Snapshot, SnapshotItem, Succession, SuccessionPlan, TeamReminders, ModeStatus, UpdateStatus, UpdateCheck, UpdateJob, TeamSkills, SkillMap, TeamSkillTarget, YearCard, YearCardListing, YearCardLines, ToolDictionary, RestoreJob, RunningTask, DemotePlan, Roadmap, Meeting, MeetingListing, Activity, ActivitySummary, AppSettings, BackupStatus, Dashboard, Home, MonthGrid, DocumentVersion, Entry, ErrorEntry, LinkFixReport, Meta, OpenDraft, Project, RenumberPlan, Report, ReportCandidate, ReportDiff, ReportHistoryItem, SearchResults, SpreadsheetPreview, Person, ProjectTypeRow, TrashItem, YearFix, FolderListing, Intake, IntakeDetail, IntakeListing, PromotionPlan, Partner, Experience, ExperienceListing, ExperiencePrompt, ExperienceResponseFile, ImportDecision, ImportPreview, SkillDictionary, UnknownTag, TagDecision, TagProposal, ExportOptions, ExportResult, ExportLogRow, AnonymizeCandidates, BackupJob, BackupEstimate, OpenTask, IntakeStats, MemberRequestItem, RestoreProjectItem, AccessStats, AccessLogRow } from "./types";
 import type { Attachment } from "./upload";
-import type { Contribution, EditItem, Health, Me, MyWork, PersonHistory, RestoreResult, RetroDue, Visitor, YearReview } from "./types";
+import type { Contribution, EditItem, Health, Me, MyGrowth, MyWork, PersonHistory, RestoreResult, RetroDue, Visitor, YearReview } from "./types";
 import { notifyError, notifyInfo } from "./notify";
 import { isManager } from "./me";
 
@@ -409,6 +409,11 @@ export const api = {
     request<YearReview>(`/api/person-history/year?name=${encodeURIComponent(name)}&year=${year}`),
   /** 내 할 일 — 내 진행 과제 · 일지 알림 · 회고를 적을 과제 · 인정 한 줄 (TODO 242) */
   myWork: () => request<MyWork>("/api/projects/my-work"),
+  /** 426 — 팀원 홈 [나의 성장] 탭 */
+  myGrowth: () => request<MyGrowth>("/api/projects/my-growth"),
+  /** 426 — 홈 "이번 주 할 일" 한 줄 체크(줄 번호 · 글이 지금 파일과 같을 때만) */
+  taskDone: (projectId: string, body: { entry_id: number | null; line: number; text: string }) =>
+    request<{ ok: boolean }>(`/api/projects/${encodeURIComponent(projectId)}/tasks/done`, { method: "POST", body: JSON.stringify(body) }),
   /** 회고를 적을 과제 — 내 것, 끝난 지 1년 안 (TODO 237) */
   retroDue: () => request<RetroDue>("/api/projects/retro-due"),
   archiveProject: (id: string) => invalidating(request<void>(`/api/projects/${id}/archive`, { method: "POST" })),

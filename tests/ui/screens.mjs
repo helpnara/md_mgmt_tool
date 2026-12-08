@@ -6137,6 +6137,38 @@ async function main() {
         expect((await mine.innerText()).includes("현장 데이터를 꼼꼼히 모음"), "본인 줄의 인정 한 줄");
         equal(await member.locator('[data-contributions] [data-person="나팀원"] .praise-line').count(), 0, "남의 줄");
       });
+      await check("팀원 홈 — 숫자 띠 · 남은 할 일 바로 체크 · [나의 성장] · [팀 현황] 팀 소식 (426)", async () => {
+        const both = (await call("GET", "/api/projects")).find((item) => item.title === "둘이 하는 과제");
+        await call("POST", `/api/projects/${both.id}/entries`, { title: "가팀원 할 일", author: "가팀원", body: "- [ ] 홈에서 체크할 일 426\n- [ ] 남겨 둘 일 426" });
+        await call("POST", `/api/projects/${both.id}/entries`, { title: "팀장 할 일", author: "팀장", body: "- [ ] 팀장 몫 426" });
+        await member.goto(`${outside}/#/`); await member.reload(); await member.waitForTimeout(1400);
+        equal(await member.locator("[data-testid=my-kpis] .my-kpi").count(), 5, "숫자 칸 다섯");
+        const tasks = member.locator("[data-testid=my-tasks]");
+        equal(await tasks.locator("li", { hasText: "팀장 몫 426" }).locator("input").isDisabled(), true, "남이 쓴 일지의 할 일은 잠김");
+        await tasks.locator("li", { hasText: "홈에서 체크할 일 426" }).locator("input").click();
+        await member.waitForTimeout(1200);
+        equal(await tasks.locator("li", { hasText: "홈에서 체크할 일 426" }).count(), 0, "체크한 줄이 내려간다");
+        const entries = await call("GET", `/api/projects/${both.id}/entries`);
+        const list = Array.isArray(entries) ? entries : entries.items;
+        const written = list.find((e) => e.title === "가팀원 할 일");
+        expect((written.body || (await call("GET", `/api/entries/${written.id}`)).body).includes("- [x] 홈에서 체크할 일 426"), "일지 파일에 [x]");
+        // 숫자 칸을 누르면 그 상자로
+        await member.locator(".my-kpi", { hasText: "답할 메모" }).click();
+        await member.waitForTimeout(800);
+        expect(await member.locator("[data-testid=my-box-reactions]").isVisible(), "반응 상자");
+        // [나의 성장] — 탭을 열 때 불러온다
+        await member.locator(".home-tabs").getByRole("tab", { name: "나의 성장" }).click();
+        await member.waitForSelector("[data-testid=my-growth]", { timeout: 5000 });
+        expect((await member.locator("[data-testid=my-growth-goals]").innerText()).includes("올해 육성 목표"), "육성 목표 상자");
+        expect(member.url().includes("tab=growth"), `주소: ${member.url()}`);
+        // [팀 현황] — 팀 소식이 맨 위(일정이나 이번 달 마친 과제가 있을 때)
+        await member.locator(".home-tabs").getByRole("tab", { name: "팀 현황" }).click();
+        await member.waitForTimeout(1000);
+        equal(await member.locator(".home-year").count(), 1, "팀 현황에서는 기준 연도");
+        await member.locator(".home-tabs").getByRole("tab", { name: "할 일" }).click();
+        await member.waitForTimeout(600);
+        equal(await member.locator(".home-year").count(), 0, "팀원 [할 일] 에는 기준 연도가 없다");
+      });
       await check("팀원 PC 의 내 이력 — 자기 과제 줄에 [적기]/[고치기] 가 보이고 그 자리에서 저장된다 (243 B4)", async () => {
         await member.goto(`${outside}/#/person/${encodeURIComponent("가팀원")}`); await member.reload(); await member.waitForTimeout(1200);
         const item = member.locator(".person-project", { hasText: "둘이 하는 과제" });

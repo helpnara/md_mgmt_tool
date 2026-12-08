@@ -560,6 +560,16 @@ def my_work(request: Request, conn: sqlite3.Connection = Depends(get_db)) -> dic
     return {"name": name, **my_work_service.my_work(conn, name)}
 
 
+@router.get("/my-growth")
+def my_growth(request: Request, conn: sqlite3.Connection = Depends(get_db)) -> dict:
+    """426 — 팀원 홈 [나의 성장] 탭: 올해 나의 숫자 · 육성 목표 · 면담에서 하기로 한 것 · 경험 정리 할 것. 나 = `_me`."""
+    name = _me(request)
+    if not name:
+        return {"name": "", "year": "", "numbers": {}, "new_skills": [], "goals": [], "followups": [], "followups_total": 0,
+                "next_meeting": None, "tidy": [], "tidy_total": 0, "tidy_counts": {"초안": 0, "구조화": 0}}
+    return my_work_service.my_growth(conn, name)
+
+
 @router.get("/title-check")
 def title_check(
     title: str = Query(""), exclude: str | None = Query(None), conn: sqlite3.Connection = Depends(get_db)
@@ -664,6 +674,34 @@ def project_open_tasks(project_id: str, conn: sqlite3.Connection = Depends(get_d
     own = open_tasks.project_tasks(conn, project_id)
     # 389 — 끝난 앞 단계에서 넘어온 할 일(원본은 앞 단계 파일)
     return {"items": own, "carried": open_tasks.carried_tasks(conn, project_id, own)}
+
+
+class TaskDone(BaseModel):
+    entry_id: int | None = None
+    line: int
+    text: str
+
+
+@router.post("/{project_id}/tasks/done")
+def task_done(project_id: str, payload: TaskDone, request: Request, conn: sqlite3.Connection = Depends(get_db)) -> dict:
+    """426 — 홈 "이번 주 할 일" 에서 한 줄 체크. 줄 번호와 글이 지금 파일과 같을 때만(다르면 409).
+    팀원은 담당 과제(허용 목록)에서 개요 · 자기가 쓴 일지의 할 일만."""
+    from ..services import open_tasks
+    from ..vault.paths import FileInUseError
+
+    if conn.execute("SELECT 1 FROM project WHERE id = ?", (project_id,)).fetchone() is None:
+        raise HTTPException(status_code=404, detail="과제를 찾을 수 없습니다.")
+    user = who.of(request)
+    try:
+        open_tasks.close_own(conn, project_id, payload.entry_id, payload.line, payload.text,
+                             member=user.name if user.role == who.MEMBER else None)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except open_tasks.CarriedChanged as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except FileInUseError as exc:
+        raise HTTPException(status_code=423, detail=str(exc)) from exc
+    return {"ok": True}
 
 
 class CarriedClose(BaseModel):

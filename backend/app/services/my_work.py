@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import date
 from typing import Any
@@ -17,6 +18,9 @@ from .projects import NOT_SYSTEM_ENTRY
 STALE_DAYS = 14
 ACTIVE = ("in_progress", "reviewing")
 PRAISE_LIMIT = 5
+TASKS_LIMIT = 30      # 426 — 이번 주 할 일 줄 수(넘으면 "그 밖 n건")
+REACTION_DAYS = 14    # 426 — 반응(확정된 보고 · 남이 쓴 일지)을 며칠 거슬러 보나
+REACTION_LIMIT = 6
 
 
 def retro_due(conn: sqlite3.Connection, name: str) -> list[dict[str, Any]]:
@@ -100,7 +104,95 @@ def my_work(conn: sqlite3.Connection, name: str) -> dict[str, Any]:
     from ..permissions import member_projects
 
     memos = entry_memos.pending(conn, sorted(set(member_projects(conn, name)) | {item["id"] for item in projects}))
+    tasks = my_tasks(conn, name, [item["id"] for item in projects], today)
     return {"projects": projects, "retro_due": retro_due(conn, name), "praises": praises, "stale_days": STALE_DAYS,
             "memos_open": memos,
+            "tasks": tasks[:TASKS_LIMIT], "tasks_total": len(tasks),
+            "reactions": reactions(conn, name, [item["id"] for item in projects]),
             "recent_done": recent_done, "feedback_open": feedback,
             "next_report_date": reports_service.default_report_date()}
+
+
+def my_tasks(conn: sqlite3.Connection, name: str, project_ids: list[str], today: date) -> list[dict[str, Any]]:
+    """426 — 내 진행 과제의 남은 할 일(개요 · 진행일지 · 넘어온 것) 한데. 글 속 날짜를 기한(`due`)으로 읽어
+    기한 있는 것(이른 순) → 기한 없는 것(오래 남은 순). `can_check` — 여기서 바로 체크해도 되는 줄(개요 · 내가 쓴 일지 · 넘어온 것)."""
+    from . import open_tasks
+
+    items = open_tasks.summary(conn, project_ids, limit=100000)["items"] if project_ids else []
+    entry_ids = sorted({item["entry_id"] for item in items if item.get("entry_id")})
+    authors: dict[int, str] = {}
+    if entry_ids:
+        marks = ",".join("?" * len(entry_ids))
+        authors = {row["id"]: row["author"] or "" for row in conn.execute(f"SELECT id, author FROM entry WHERE id IN ({marks})", entry_ids)}
+    out = []
+    for item in items:
+        due = open_tasks.due_in(item["text"], today)
+        carried = bool(item.get("from_project"))
+        out.append({
+            **item, "due": due, "days_left": (date.fromisoformat(due) - today).days if due else None,
+            "author": authors.get(item["entry_id"], "") if item.get("entry_id") else "",
+            "can_check": carried or not item.get("entry_id") or authors.get(item["entry_id"], "") == name,
+        })
+    out.sort(key=lambda t: (t["due"] is None, t["due"] or "", t["date"] or "", t["project_id"], t["line"]))
+    return out
+
+
+def reactions(conn: sqlite3.Connection, name: str, project_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
+    """426 — 내 과제에 최근(`REACTION_DAYS`) 생긴 일: 확정된 보고 · 남(팀장 · 다른 담당)이 쓴 진행일지."""
+    if not project_ids:
+        return {"frozen": [], "entries": []}
+    marks = ",".join("?" * len(project_ids))
+    frozen = [dict(row) for row in conn.execute(
+        f"SELECT r.id, r.project_id, p.title AS project_title, r.report_date, SUBSTR(r.frozen_at, 1, 10) AS frozen_at"
+        f" FROM report r JOIN project p ON p.id = r.project_id WHERE r.project_id IN ({marks}) AND r.frozen_at IS NOT NULL"
+        f" AND SUBSTR(r.frozen_at, 1, 10) >= DATE(app_today(), '-{REACTION_DAYS} day')"
+        f" ORDER BY r.frozen_at DESC, r.id DESC LIMIT {REACTION_LIMIT}", project_ids)]
+    entries = [dict(row) for row in conn.execute(
+        f"SELECT e.id, e.project_id, p.title AS project_title, e.title, e.date, e.author FROM entry e JOIN project p ON p.id = e.project_id"
+        f" WHERE e.project_id IN ({marks}) AND {NOT_SYSTEM_ENTRY} AND COALESCE(e.author, '') NOT IN ('', ?)"
+        f" AND e.date >= DATE(app_today(), '-{REACTION_DAYS} day')"
+        f" ORDER BY e.date DESC, e.id DESC LIMIT {REACTION_LIMIT}", [*project_ids, name])]
+    return {"frozen": frozen, "entries": entries}
+
+
+def my_growth(conn: sqlite3.Connection, name: str) -> dict[str, Any]:
+    """426 — 팀원 홈 [나의 성장] 탭. 탭을 열 때만 부른다(홈 첫 화면 빠르기와 무관).
+
+    * 올해 나의 숫자 — `person_history.year_review`(연말 카드와 같은 셈).
+    * 올해 육성 목표 — `team_plans.growth`(팀장이 적고 본인은 보기만, 423 까닭 포함).
+    * 면담에서 하기로 한 것(아직 안 한 것) · 다음 면담일 — 내 면담 기록.
+    * 경험 정리 할 것 — 내 경험 중 초안 · 구조화(확정 전이라 역량으로 아직 안 셈).
+    """
+    from . import team_plans
+    from .person_history import year_review
+
+    today = clock.today()
+    year = str(today.year)
+    review = year_review(conn, name, year)
+    numbers = {key: review[key] for key in ("projects", "done", "entries", "reports", "activities", "milestones")}
+    numbers["new_skills"] = len(review["new_skills"])
+    goals = [
+        {"skill": g["skill"], "way": g["way"], "note": g["note"], "mark": g["mark"], "started": g["started"],
+         "experiences": g["experiences"], "confirmed": g["confirmed"], "why": g["why"]}
+        for g in team_plans.growth(name, year)["goals"]
+    ]
+    followups: list[dict[str, Any]] = []
+    next_meeting = None
+    for row in conn.execute("SELECT id, date, followups, next_date FROM meeting WHERE person = ? ORDER BY date DESC, id DESC", (name,)):
+        if next_meeting is None and row["next_date"] and row["next_date"] >= today.isoformat():
+            next_meeting = row["next_date"]
+        try:
+            items = json.loads(row["followups"] or "[]")
+        except ValueError:
+            items = []
+        for index, item in enumerate(items):
+            if isinstance(item, dict) and item.get("text") and not item.get("done"):
+                followups.append({"meeting_id": row["id"], "index": index, "date": row["date"], "text": item["text"]})
+    tidy = [dict(row) for row in conn.execute(
+        "SELECT id, title, status, project_id, project_text, open_count, updated_at FROM experience"
+        " WHERE person = ? AND status IN ('초안', '구조화') ORDER BY CASE status WHEN '초안' THEN 0 ELSE 1 END, COALESCE(updated_at, '') DESC, id",
+        (name,))]
+    return {"name": name, "year": year, "numbers": numbers, "new_skills": review["new_skills"][:8],
+            "goals": goals, "followups": followups[:10], "followups_total": len(followups), "next_meeting": next_meeting,
+            "tidy": tidy[:8], "tidy_total": len(tidy),
+            "tidy_counts": {"초안": sum(1 for t in tidy if t["status"] == "초안"), "구조화": sum(1 for t in tidy if t["status"] == "구조화")}}
