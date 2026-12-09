@@ -1,3 +1,4 @@
+import { withoutDue } from "../mdEdit";
 import { Fragment } from "react";
 import { api } from "../api";
 import { backTarget, intakeBackLink, listLink, projectLink, screenLink } from "../nav";
@@ -552,10 +553,12 @@ export default function ProjectHeaderCards({ v }: { v: DetailView }) {
               <li key={`${task.entry_id ?? "o"}-${task.line}`}>
                 <span className="muted">{task.date ?? "개요"}</span>{" "}
                 {task.entry_id ? (
-                  <a href={projectLink(project.id, { entry: String(task.entry_id) })} title={`${task.entry_title} — 그 일지로`}>☐ {task.text}</a>
+                  <a href={projectLink(project.id, { entry: String(task.entry_id) })} title={`${task.entry_title} — 그 일지로`}>☐ {withoutDue(task.text)}</a>
                 ) : (
-                  <button type="button" className="linkish" onClick={() => overviewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}>☐ {task.text}</button>
+                  <button type="button" className="linkish" onClick={() => overviewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}>☐ {withoutDue(task.text)}</button>
                 )}
+                {/* 428 — 기한 딱지 */}
+                {task.due && <span className="task-due" title="기한">~{task.due.slice(5).replace("-", "/")}</span>}
               </li>
             ))}
           </ul>

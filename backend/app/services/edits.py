@@ -25,7 +25,7 @@ def _file(at: datetime) -> Path:
     return get_settings().logs_dir / f"edits-{at.strftime('%Y-%m')}.jsonl"
 
 
-def record(name: str, role: str, action: str, project_id: str | None, entry_id: int | None = None) -> None:
+def record(name: str, role: str, action: str, project_id: str | None, entry_id: int | None = None, target: str | None = None) -> None:
     now = clock.now()
     base = ""
     if action in ("진행일지 수정", "개요 수정", "역할 · 회고 수정"):
@@ -38,7 +38,8 @@ def record(name: str, role: str, action: str, project_id: str | None, entry_id: 
     # real — 이 PC 의 실제 시각(이전 버전 보관본의 이름과 같은 꼴). 305 — 고치기 전 보관본을 찾아 "바뀐 곳" 을 보인다
     line = json.dumps({"at": now.isoformat(timespec="seconds"), "name": name, "role": role, "action": action,
                        "project_id": project_id, "entry_id": entry_id,
-                       "real": datetime.now().strftime("%Y-%m-%d_%H%M%S"), "base": base}, ensure_ascii=False)
+                       "real": datetime.now().strftime("%Y-%m-%d_%H%M%S"), "base": base,
+                       **({"target": target} if target else {})}, ensure_ascii=False)
     with _lock:
         try:
             path = _file(now)
@@ -130,3 +131,23 @@ def last_editor(project_id: str | None, entry_id: int | None, after: str) -> str
         if same:
             found = item.get("name") or found
     return found
+
+
+def by_others(project_ids: list[str], me: str, days: int, actions: set[str]) -> list[dict[str, Any]]:
+    """427 — 내 과제에 팀장 쪽(관리자 · 팀장 PC)이 남긴 쓰기 — 새 것부터. 팀원 홈 "내 일에 온 반응"."""
+    since = clock.now() - timedelta(days=days)
+    wanted = set(project_ids)
+    out = []
+    for item in _lines(since):
+        if item.get("role") == "member" or item.get("name") == me or item.get("project_id") not in wanted:
+            continue
+        action = item.get("action")
+        if action == "역할 · 회고 수정":
+            if item.get("target") != me:
+                continue
+            action = "담당과 역할 수정"
+        elif action not in actions:
+            continue
+        out.append({**item, "action": action})
+    out.sort(key=lambda item: item.get("at", ""), reverse=True)
+    return out

@@ -295,7 +295,7 @@ async def readonly_share(request: Request, call_next):
     if user.role == who.OWNER:
         response = await call_next(request)
         if writing and response.status_code < 400:
-            _record_edit(user, request.method, path)
+            _record_edit(user, request.method, path, request)
         return response
     if user.role == who.LEADER:
         # 팀장 PC (TODO 247) — 서버 운영만 빼고 관리자와 같다. 바깥에서 왔으므로 접속 기록에도 남긴다
@@ -306,7 +306,7 @@ async def readonly_share(request: Request, call_next):
         else:
             response = await call_next(request)
             if writing and response.status_code < 400:
-                _record_edit(user, request.method, path)
+                _record_edit(user, request.method, path, request)
         access(response.status_code, blocked)
         return response
     member = user.role == who.MEMBER
@@ -334,13 +334,26 @@ async def readonly_share(request: Request, call_next):
     return response
 
 
-def _record_edit(user: "who.User", method: str, path: str) -> None:
-    """팀장의 쓰기도 진행일지 · 첨부 · 개요라면 한 줄 — 409 의 "누가 먼저 고쳤나" 에 쓴다(홈의 "팀원이 고친 것" 에는 들지 않는다)."""
+def _record_edit(user: "who.User", method: str, path: str, request: Request | None = None) -> None:
+    """팀장의 쓰기도 진행일지 · 첨부 · 개요라면 한 줄 — 409 의 "누가 먼저 고쳤나" 에 쓴다(홈의 "팀원이 고친 것" 에는 들지 않는다).
+
+    427 — 과제 PATCH 는 끝점이 무엇이 바뀌었는지(`request.state.edit_actions` — 개요 수정 · 일정 변경 · 과제 정보 수정)를
+    알려 주면 그대로 나눠 남긴다(상태는 진행일지 한 줄로 이미 남는다). 담당과 역할은 누구의 줄인지(`target`)도 남긴다 — 팀원 홈 반응."""
     action = permissions.action_of(method, path)
     if action is None:
         return
     name = (user.name if user.role == who.LEADER else "") or settings_service.current_author() or "팀장"
-    edits_service.record(name, user.role, action[0], action[1], action[2])
+    kinds = getattr(request.state, "edit_actions", None) if request is not None else None
+    if kinds is not None and method == "PATCH" and action[1] and action[2] is None and action[0] == "개요 수정":
+        for kind in kinds:
+            edits_service.record(name, user.role, kind, action[1], None)
+        return
+    target = None
+    if action[0] == "역할 · 회고 수정":
+        from urllib.parse import unquote as _unquote
+
+        target = _unquote(path.rstrip("/").rsplit("/", 1)[-1])
+    edits_service.record(name, user.role, action[0], action[1], action[2], target=target)
 
 
 @app.middleware("http")

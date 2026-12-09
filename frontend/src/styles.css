@@ -4062,3 +4062,10 @@ button.ts-kpi-link:hover { border-color: var(--accent); }
 }
 .my-home .my-project { gap: 4px 10px; }
 .my-home .my-last-entry, .my-home .my-report-state, .my-home .my-open-tasks { font-size: var(--fs-xs); }
+
+/* ── 428 할 일 기한 ─────────────────────────────────────────────────────────── */
+.task-due { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: var(--radius-pill); font-size: var(--fs-xs); font-weight: 600;
+  background: var(--warning-50); color: var(--warning-700); white-space: nowrap; }
+.md-toolbar { position: relative; }
+.md-due-pop { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; padding: 2px 6px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+.md-due-pop input[type="date"] { height: 28px; font-size: var(--fs-xs); }

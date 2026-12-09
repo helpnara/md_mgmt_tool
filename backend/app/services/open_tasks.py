@@ -23,9 +23,21 @@ _DUE_PATTERNS = (
 )
 
 
+# 428 — 기한 표시 `(~12/10)` · `(~2026-12-10)` · `(~12월 10일)` — 서식 띠 [기한] 이 넣는다. 있으면 이것만 본다
+DUE_MARK = re.compile(r"\(~\s*([^)]+?)\s*\)")
+
+
 def due_in(text: str, today: "date") -> str | None:
     """426 — 할 일 글 속 날짜(2026-12-10 · 12/10 · 12월 10일)를 기한으로 읽는다. 해가 없으면 올해 —
-    반년 넘게 지난 날이면 내년으로 본다(12월에 적은 "1/5")."""
+    반년 넘게 지난 날이면 내년으로 본다(12월에 적은 "1/5").
+    428 — 줄에 기한 표시 `(~…)` 가 있으면 **그것만** 읽는다(글 속 다른 날짜 · "3/4 분기" 는 보지 않는다). 없으면 옛 글처럼 글 속 날짜."""
+    marked = DUE_MARK.search(text)
+    if marked:
+        return _date_in(marked.group(1), today)
+    return _date_in(text, today)
+
+
+def _date_in(text: str, today: "date") -> str | None:
     from datetime import date as date_cls
 
     for pattern in _DUE_PATTERNS:
@@ -64,7 +76,17 @@ def tasks_in(text: str | None) -> list[tuple[int, str]]:
 
 
 def project_tasks(conn: sqlite3.Connection, project_id: str) -> list[dict[str, Any]]:
-    """한 과제의 남은 할 일 — 개요 먼저, 그다음 진행일지 새것부터."""
+    """한 과제의 남은 할 일 — 개요 먼저, 그다음 진행일지 새것부터. 428 — 줄마다 기한(`due`, 없으면 None)."""
+    from .. import clock
+
+    today = clock.today()
+    items = _project_tasks(conn, project_id)
+    for item in items:
+        item["due"] = due_in(item["text"], today)
+    return items
+
+
+def _project_tasks(conn: sqlite3.Connection, project_id: str) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     row = conn.execute("SELECT body FROM project WHERE id = ?", (project_id,)).fetchone()
     if row is None:

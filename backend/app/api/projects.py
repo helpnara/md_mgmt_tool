@@ -769,6 +769,7 @@ def update_project(
     project_id: str, payload: ProjectUpdate, request: Request, conn: sqlite3.Connection = Depends(get_db)
 ) -> dict:
     changes = payload.changes()
+    sent = dict(changes)  # 427 — 서비스가 changes 를 고쳐 쓰므로 무엇을 보냈는지는 따로 잡아 둔다
     # 팀원은 개요 본문만 (TODO 233 ②) — 담당인지는 미들웨어(permissions.check)가 이미 봤다
     if who.of(request).role == who.MEMBER and not permissions.member_fields_ok(changes):
         raise HTTPException(status_code=403, detail=permissions.PROJECT_FIELDS_DENIED)
@@ -779,7 +780,7 @@ def update_project(
             conflicts.check_rev(payload.base_body_rev, conflicts.rev(current["body"] or ""), payload.base_updated_at, project_id, None)
         else:
             conflicts.check(payload.base_updated_at, current["updated_at"], project_id, None)
-    before = conn.execute("SELECT title FROM project WHERE id = ?", (project_id,)).fetchone()
+    before = conn.execute("SELECT title, start_date, due_date, body FROM project WHERE id = ?", (project_id,)).fetchone()
     try:
         warnings = svc.update_project(conn, project_id, changes) or []
     except KeyError as exc:
@@ -791,6 +792,17 @@ def update_project(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     data = get_project(project_id, request, conn)
+    # 427 — 팀장 쪽 쓰기는 무엇이 바뀌었는지 쓰기 기록에 나눠 남긴다(미들웨어가 읽는다) — 팀원 홈 "내 일에 온 반응"
+    if before is not None:
+        kinds = []
+        if "body" in sent and (sent.get("body") or "") != (before["body"] or ""):
+            kinds.append("개요 수정")
+        if any(key in sent and (sent.get(key) or None) != (before[key] or None) for key in ("start_date", "due_date")):
+            kinds.append("일정 변경")
+        rest = set(sent) - {"body", "start_date", "due_date", "base_updated_at", "base_body_rev", "status"}
+        if rest and not kinds:
+            kinds.append("과제 정보 수정")
+        request.state.edit_actions = kinds
     # 제목을 바꿨으면 같은 이름의 과제를 알린다 — 만들 때와 같은 알림 (TODO 214 D11)
     if changes.get("title") and before is not None and data["title"] != before["title"]:
         same = [item["id"] for item in svc.same_title_projects(conn, data["title"], project_id)]

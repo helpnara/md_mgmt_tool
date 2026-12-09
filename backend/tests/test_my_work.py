@@ -169,3 +169,38 @@ def test_426_member_home_tasks_reactions_growth_and_team_news(team):  # noqa: F8
     owner.patch(f"/api/projects/{elsewhere}", json={"status": "done"})
     done = member.get("/api/home").json()["this_week"]["team_done_month"]
     assert [d["id"] for d in done] == [elsewhere] and done[0]["owners"] == ["나팀원"]
+
+
+def test_427_reactions_show_leader_changes_to_my_projects(team):  # noqa: F811
+    """427 — 팀장 쪽이 내 과제를 고친 것: 상태 · 일정 · 개요 · 담당과 역할(내 줄만). 팀원 자신의 쓰기 · 남의 줄은 빼고."""
+    owner, member, pid = team["owner"], team["member"], team["shared"]
+    assert owner.patch(f"/api/projects/{pid}", json={"due_date": "2026-12-31"}).status_code == 200
+    assert owner.patch(f"/api/projects/{pid}", json={"body": "## 배경\n\n팀장이 고친 개요"}).status_code == 200
+    assert owner.patch(f"/api/projects/{pid}", json={"status": "reviewing"}).status_code == 200
+    assert owner.patch(f"/api/projects/{pid}", json={"tags": ["자동화"]}).status_code == 200      # 과제 정보 — 알리지 않음
+    owner.put(f"/api/projects/{pid}/contributions/가팀원", json={"role": "주관"})
+    owner.put(f"/api/projects/{pid}/contributions/나팀원", json={"role": "참여"})                 # 남의 줄 — 빼고
+    member.patch(f"/api/projects/{pid}", json={"body": "## 배경\n\n내가 다시 고침"})               # 내 쓰기 — 빼고
+    changes = member.get("/api/projects/my-work").json()["reactions"]["changes"]
+    actions = sorted(c["action"] for c in changes)
+    assert actions == ["개요 수정", "담당과 역할 수정", "상태 변경", "일정 변경"], changes
+    status = next(c for c in changes if c["action"] == "상태 변경")
+    assert "검토" in status["detail"] and status["project_title"] == "함께 하는 과제"
+    # 같은 날 같은 것은 한 줄(횟수)
+    owner.patch(f"/api/projects/{pid}", json={"due_date": "2027-01-15"})
+    again = member.get("/api/projects/my-work").json()["reactions"]["changes"]
+    assert next(c for c in again if c["action"] == "일정 변경")["count"] == 2
+
+
+def test_428_due_mark_wins_over_dates_in_text():
+    """428 — 기한 표시 `(~…)` 가 있으면 그것만, 없으면 옛 글처럼 글 속 날짜."""
+    from datetime import date
+
+    from app.services.open_tasks import due_in
+
+    today = date(2026, 12, 8)
+    assert due_in("3/4 분기 계획 (~12/20)", today) == "2026-12-20"
+    assert due_in("자료 정리 (~2027-01-05)", today) == "2027-01-05"
+    assert due_in("(~ 12월 11일) 보고", today) == "2026-12-11"
+    assert due_in("회의 12/10", today) == "2026-12-10"   # 표시 없는 옛 글
+    assert due_in("할 일만", today) is None

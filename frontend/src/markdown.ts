@@ -53,6 +53,22 @@ renderer.core.ruler.after("inline", "task_items", (state) => {
     box.content = `<input type="checkbox" class="task-box" data-task-line="${line}"${checked ? " checked" : ""}${enabled ? "" : " disabled"} aria-label="할 일 ${checked ? "끝냄" : "남음"}"> `;
     inline.children!.unshift(box);
     tokens[i - 2].attrJoin("class", checked ? "task-item done" : "task-item");
+    // 428 — 기한 표시 `(~12/10)` 은 딱지로(글자는 그대로 파일에 남는다)
+    const kids = inline.children!;
+    for (let k = 0; k < kids.length; k += 1) {
+      const t = kids[k];
+      if (t.type !== "text") continue;
+      const m = t.content.match(/\s*\(~\s*([^)]+?)\s*\)/);
+      if (!m || m.index === undefined) continue;
+      const after = t.content.slice(m.index + m[0].length);
+      t.content = t.content.slice(0, m.index);
+      const chip = new state.Token("html_inline", "", 0);
+      chip.content = ` <span class="task-due" title="기한">~${escapeHtml(m[1])}</span>`;
+      const rest = new state.Token("text", "", 0);
+      rest.content = after;
+      kids.splice(k + 1, 0, chip, rest);
+      break;
+    }
   }
 });
 
@@ -88,4 +104,9 @@ export function filesBase(dirName: string | undefined, docDir = ""): string | un
   if (!dirName) return undefined;
   const base = `/files/${encodeURIComponent(dirName)}`;
   return docDir ? `${base}/${docDir.split("/").map(encodeURIComponent).join("/")}` : base;
+}
+
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }

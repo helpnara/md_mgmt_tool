@@ -269,3 +269,34 @@ export function linkProject(text: string, caret: number, id: string, title: stri
   const insert = `[${title.replace(/[[\]]/g, "")}](#/projects/${id})`;
   return { from: q.from, to: caret, insert, selStart: q.from + insert.length, selEnd: q.from + insert.length };
 }
+
+
+// ── 428 할 일 기한 `(~12/10)` ─────────────────────────────────────────────────
+/** 기한 표시 — 서버(`open_tasks.DUE_MARK`)와 같은 모양. 있으면 이것만 기한으로 읽는다 */
+export const DUE_MARK = /\s*\(~\s*([^)]+?)\s*\)/;
+
+/** "2026-12-10" → 올해면 "12/10", 다른 해면 "2026-12-10" */
+export function dueText(iso: string, today = new Date()): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return y === today.getFullYear() ? `${m}/${d}` : iso;
+}
+
+/**
+ * 커서 줄에 기한을 단다 — 그 줄의 옛 기한 표시는 바꾼다. `due` 가 비면 기한을 뺀다.
+ * 할 일 줄이 아니면 할 일 줄로 바꾼다(글머리 · 번호 · 빈 줄 모두 `- [ ] `).
+ */
+export function setDue(text: string, caret: number, due: string): Edit {
+  const [a, b] = lineSpan(text, caret, caret);
+  let ln = text.slice(a, b).replace(DUE_MARK, "");
+  if (due && !/^\s*[-*+]\s\[[ xX]\]\s/.test(ln)) {
+    const m = ln.match(/^(\s*)([-*+]\s|\d+[.)]\s)?(.*)$/)!;
+    ln = `${m[1]}- [ ] ${m[3]}`;
+  }
+  const out = due ? `${ln.replace(/\s+$/, "")} (~${due})` : ln.replace(/\s+$/, "");
+  return { from: a, to: b, insert: out, selStart: a + out.length, selEnd: a + out.length };
+}
+
+/** 할 일 글에서 기한 표시를 뺀 것(홈 · 목록에서 기한은 딱지로 따로 보인다) */
+export function withoutDue(text: string): string {
+  return text.replace(DUE_MARK, "").trim();
+}

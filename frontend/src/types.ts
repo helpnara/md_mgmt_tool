@@ -2104,6 +2104,8 @@ export interface OpenTask {
   date: string | null;
   line: number;
   text: string;
+  /** 428 — 기한(표시 `(~12/10)` 또는 글 속 날짜). 없으면 null */
+  due?: string | null;
 }
 export interface MyWorkProject {
   /** 345 — 이 과제의 남은 할 일 수 */
@@ -2172,6 +2174,8 @@ export interface MyWork {
   reactions?: {
     frozen: { id: number; project_id: string; project_title: string; report_date: string; frozen_at: string }[];
     entries: { id: number; project_id: string; project_title: string; title: string; date: string; author: string }[];
+    /** 427 — 팀장 쪽이 내 과제를 고친 것(상태 변경 · 일정 변경 · 개요 수정 · 담당과 역할 수정) */
+    changes?: { project_id: string; project_title: string; action: string; date: string; by: string; detail: string; count: number }[];
   };
 }
 export interface MyGrowth {

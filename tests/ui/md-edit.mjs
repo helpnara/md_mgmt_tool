@@ -101,5 +101,16 @@ eq(">> 빈칸 뒤면 아님", md.linkQuery(">>가 나", 5), null);
 { const tx = "관련 >>과제|"; const c = tx.indexOf("|"); const t2 = tx.replace("|", "");
   eq("과제 링크 넣기", show(t2, md.linkProject(t2, c, "P-12", "새 [과제]")), "관련 [새 과제](#/projects/P-12)|"); }
 
+// 428 — 할 일 기한
+{ const tx = "- [ ] 자료 정리|\n다음"; const c = tx.indexOf("|"); const t2 = tx.replace("|", "");
+  eq("기한 달기", show(t2, md.setDue(t2, c, "12/10")), "- [ ] 자료 정리 (~12/10)|\n다음");
+  const t3 = "- [ ] 자료 정리 (~12/10)"; eq("기한 바꾸기", show(t3, md.setDue(t3, 3, "12/12")), "- [ ] 자료 정리 (~12/12)|");
+  eq("기한 빼기", show(t3, md.setDue(t3, 3, "")), "- [ ] 자료 정리|");
+  eq("할 일 줄이 아니면 할 일로", show("- 회의", md.setDue("- 회의", 2, "1/5")), "- [ ] 회의 (~1/5)|");
+  eq("빈 글도 할 일로", show("회의", md.setDue("회의", 0, "1/5")), "- [ ] 회의 (~1/5)|");
+  eq("표시 빼고 글", md.withoutDue("자료 정리 (~12/10) 까지"), "자료 정리 까지");
+  eq("올해면 월/일", md.dueText("2026-12-10", new Date(2026, 11, 8)), "12/10");
+  eq("다른 해면 전체", md.dueText("2027-01-05", new Date(2026, 11, 8)), "2027-01-05"); }
+
 console.log(`\n마크다운 편집 규칙 ${pass}건 통과, ${fail}건 실패`);
 process.exit(fail ? 1 : 0);

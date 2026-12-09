@@ -140,7 +140,7 @@ def my_tasks(conn: sqlite3.Connection, name: str, project_ids: list[str], today:
 def reactions(conn: sqlite3.Connection, name: str, project_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
     """426 — 내 과제에 최근(`REACTION_DAYS`) 생긴 일: 확정된 보고 · 남(팀장 · 다른 담당)이 쓴 진행일지."""
     if not project_ids:
-        return {"frozen": [], "entries": []}
+        return {"frozen": [], "entries": [], "changes": []}
     marks = ",".join("?" * len(project_ids))
     frozen = [dict(row) for row in conn.execute(
         f"SELECT r.id, r.project_id, p.title AS project_title, r.report_date, SUBSTR(r.frozen_at, 1, 10) AS frozen_at"
@@ -152,7 +152,39 @@ def reactions(conn: sqlite3.Connection, name: str, project_ids: list[str]) -> di
         f" WHERE e.project_id IN ({marks}) AND {NOT_SYSTEM_ENTRY} AND COALESCE(e.author, '') NOT IN ('', ?)"
         f" AND e.date >= DATE(app_today(), '-{REACTION_DAYS} day')"
         f" ORDER BY e.date DESC, e.id DESC LIMIT {REACTION_LIMIT}", [*project_ids, name])]
-    return {"frozen": frozen, "entries": entries}
+    return {"frozen": frozen, "entries": entries, "changes": changes(conn, name, project_ids)}
+
+
+CHANGE_ACTIONS = {"개요 수정", "일정 변경"}
+
+
+def changes(conn: sqlite3.Connection, name: str, project_ids: list[str]) -> list[dict[str, Any]]:
+    """427 — 팀장 쪽이 내 과제를 고친 것(최근 `REACTION_DAYS`): 상태 변경(도구가 남긴 진행일지 한 줄) · 일정 변경 · 개요 수정 ·
+    담당과 역할(내 줄). 과제 · 무엇 · 날짜가 같으면 한 줄로 묶는다(횟수)."""
+    from . import edits
+    from .projects import STATUS_CHANGE_TAG
+
+    titles = {row["id"]: row["title"] for row in conn.execute(
+        f"SELECT id, title FROM project WHERE id IN ({','.join('?' * len(project_ids))})", project_ids)}
+    rows: list[dict[str, Any]] = []
+    for item in edits.by_others(project_ids, name, REACTION_DAYS, CHANGE_ACTIONS):
+        rows.append({"project_id": item["project_id"], "action": item["action"], "date": str(item.get("at", ""))[:10],
+                     "by": item.get("name") or "", "detail": ""})
+    marks = ",".join("?" * len(project_ids))
+    for row in conn.execute(
+            f"SELECT e.project_id, e.date, e.title, e.author FROM entry e JOIN entry_tag et ON et.entry_id = e.id JOIN tag t ON t.id = et.tag_id"
+            f" WHERE t.name = ? AND e.project_id IN ({marks}) AND e.date >= DATE(app_today(), '-{REACTION_DAYS} day')"
+            f" AND COALESCE(e.author, '') <> ? ORDER BY e.date DESC, e.id DESC", [STATUS_CHANGE_TAG, *project_ids, name]):
+        rows.append({"project_id": row["project_id"], "action": "상태 변경", "date": row["date"], "by": row["author"] or "", "detail": row["title"]})
+    grouped: dict[tuple[str, str, str], dict[str, Any]] = {}
+    for row in rows:
+        key = (row["project_id"], row["action"], row["date"])
+        if key in grouped:
+            grouped[key]["count"] += 1
+            continue
+        grouped[key] = {**row, "project_title": titles.get(row["project_id"], ""), "count": 1}
+    out = sorted(grouped.values(), key=lambda r: (r["date"], r["project_id"]), reverse=True)
+    return out[:REACTION_LIMIT * 2]
 
 
 def my_growth(conn: sqlite3.Connection, name: str) -> dict[str, Any]:

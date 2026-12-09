@@ -2,7 +2,7 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "re
 import { api } from "../api";
 import {
   type Active, type Edit, type LineKind, type Wrap,
-  activeAt, enterInList, insertLink, insertTable, linkProject, linkQuery, repairLineBreaks, shiftLines, toggleLine, toggleWrap,
+  activeAt, dueText, enterInList, setDue, insertLink, insertTable, linkProject, linkQuery, repairLineBreaks, shiftLines, toggleLine, toggleWrap,
 } from "../mdEdit";
 
 // 321 2단계 — `>>` 과제 연결의 후보(과제 전체를 한 번 받아 둔다 — 치는 동안 서버를 부르지 않게)
@@ -61,6 +61,12 @@ export default function MdToolbar({ target }: { target: RefObject<HTMLTextAreaEl
   // 목록 자리(화면 기준) — 커서 바로 밑, 모자라면 위. 편집 칸 폭을 넘지 않는다
   const [pickPos, setPickPos] = useState<{ left: number; top: number; width: number; above: number } | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
+  // 428 — [기한] 날짜 고르기
+  const [dueOpen, setDueOpen] = useState(false);
+  const [dueValue, setDueValue] = useState(() => {
+    const d = new Date(Date.now() + 7 * 86400000);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  });
 
   const apply = (edit: Edit | null) => {
     const area = target.current;
@@ -237,6 +243,7 @@ export default function MdToolbar({ target }: { target: RefObject<HTMLTextAreaEl
       {btn("•", "글머리 목록 (-)", active.line === "bullet", () => line("bullet"))}
       {btn("1.", "번호 목록 (1.)", active.line === "number", () => line("number"))}
       {btn("☐", "할 일 목록 (- [ ])", active.line === "task", () => line("task"))}
+      {btn("기한", "할 일 기한 — 날짜를 고르면 줄 끝에 (~12/10) 을 답니다", dueOpen, () => setDueOpen((v) => !v), "md-due")}
       {btn("❝", "인용 (>)", active.line === "quote", () => line("quote"))}
       {btn("⇤", "내어쓰기 (Shift+Tab)", false, () => run((t, s, e) => shiftLines(t, s, e, false)))}
       {btn("⇥", "들여쓰기 (Tab)", false, () => run((t, s, e) => shiftLines(t, s, e, true)))}
@@ -247,6 +254,13 @@ export default function MdToolbar({ target }: { target: RefObject<HTMLTextAreaEl
         const fixed = repairLineBreaks(t);
         return fixed === null ? null : { from: 0, to: t.length, insert: fixed, selStart: 0, selEnd: 0 };
       }), "md-repair")}
+      {dueOpen && (
+        <span className="md-due-pop" role="group" aria-label="할 일 기한" data-testid="md-due-pop" onMouseDown={(event) => { if (!(event.target instanceof HTMLInputElement)) event.preventDefault(); }}>
+          <input type="date" aria-label="기한 날짜" value={dueValue} onChange={(event) => setDueValue(event.target.value)} />
+          <button type="button" className="ghost small" disabled={!dueValue} onClick={() => { run((t, s) => setDue(t, s, dueText(dueValue))); setDueOpen(false); }}>달기</button>
+          <button type="button" className="ghost small" onClick={() => { run((t, s) => setDue(t, s, "")); setDueOpen(false); }}>빼기</button>
+        </span>
+      )}
       {picks !== null && (
         <div className="md-picks" role="listbox" aria-label="과제 연결" data-testid="md-picks" ref={listRef}
           style={pickPos ? { left: pickPos.left, top: pickPos.top, width: pickPos.width } : undefined}

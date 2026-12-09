@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api } from "../api";
 import { listLink, personLink, projectLink } from "../nav";
+import { withoutDue } from "../mdEdit";
 import { isMember } from "../me";
 import { isReadonly } from "../readonly";
 import type { Meta, MyTask, MyWork, MyWorkProject } from "../types";
@@ -37,6 +38,7 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
   const feedbackTotal = work.feedback_open?.total ?? 0;
   const frozen = work.reactions?.frozen ?? [];
   const othersEntries = work.reactions?.entries ?? [];
+  const leaderChanges = work.reactions?.changes ?? [];
   // 보고 준비 — "보고 불필요" 가 아닌 진행중 · 검토중 과제. 마지막 보고 뒤 일지가 있으면 준비됨
   const reportable = work.projects.filter((item) => item.report && ACTIVE.includes(item.status));
   const unready = reportable.filter((item) => (item.report?.unreported_entries ?? 0) === 0);
@@ -46,7 +48,7 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
   const nextReportDays = work.next_report_date ? daysUntil(work.next_report_date) : null;
   const dueText = (days: number | null) =>
     days === null ? null : days < 0 ? `마감 ${-days}일 지남` : days === 0 ? "오늘 마감" : `D-${days}`;
-  const reactionCount = work.praises.filter((item) => item.new).length + memos.length + feedbackTotal + frozen.length + othersEntries.length;
+  const reactionCount = work.praises.filter((item) => item.new).length + memos.length + feedbackTotal + frozen.length + othersEntries.length + leaderChanges.length;
 
   async function check(task: MyTask) {
     if (!task.project_id) return;
@@ -141,7 +143,7 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
           <section className="card my-box" data-testid="my-box-tasks">
             <h3>남은 할 일 {tasksTotal}</h3>
             <p className="hint">
-              내 과제의 일지 · 개요에서 체크하지 않은 할 일입니다. 글에 날짜(12/10 · 12월 10일)가 있으면 기한으로 보고 앞에 둡니다.
+              내 과제의 일지 · 개요에서 체크하지 않은 할 일입니다. 서식 띠 [기한]으로 단 기한(~12/10) — 없으면 글 속 날짜 — 이 있으면 앞에 둡니다.
               {!viewerOnly && " 체크하면 그 일지에 바로 적힙니다."}
             </p>
             {taskError && <p className="form-error" role="alert">{taskError}</p>}
@@ -163,7 +165,7 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
                         title={canCheck ? "체크하면 그 일지(개요)의 이 줄에 [x] 로 적습니다" : `${task.author || "다른 사람"}이 쓴 일지의 할 일 — 그 사람이나 팀장이 체크합니다`}
                         onChange={() => void check(task)}
                       />
-                      <span className="my-task-text">{task.text}</span>
+                      <span className="my-task-text">{withoutDue(task.text)}</span>
                       <span className="grow" />
                       <a className="muted my-task-where" href={projectLink(task.project_id ?? "", task.entry_id ? { entry: task.entry_id } : undefined)}>
                         {task.project_title}{task.from_project ? ` · ${task.from_project}에서 넘어옴` : task.entry_id ? "" : " · 개요"}
@@ -206,7 +208,7 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
           {/* 426 C — 내 일에 온 반응: 인정 한 줄 · 메모 · 지시 · 확정된 보고 · 남이 쓴 일지 */}
           <section className="card my-box" data-testid="my-box-reactions">
             <h3>내 일에 온 반응</h3>
-            <p className="hint">최근 2주 — 팀장의 한 줄 · 질문 · 지시, 확정된 보고, 다른 사람이 내 과제에 쓴 일지. 인정 한 줄은 나와 팀장에게만 보입니다.</p>
+            <p className="hint">최근 2주 — 팀장의 한 줄 · 질문 · 지시, 확정된 보고, 팀장이 내 과제를 고친 것(상태 · 일정 · 개요 · 내 역할), 다른 사람이 쓴 일지. 인정 한 줄은 나와 팀장에게만 보입니다.</p>
             {reactionCount === 0 && work.praises.length === 0 && <p className="muted">새 반응이 없습니다.</p>}
             {work.praises.length > 0 && (
               <div className="my-praise">
@@ -253,13 +255,23 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
                 </ul>
               </>
             )}
-            {(frozen.length > 0 || othersEntries.length > 0) && (
+            {(frozen.length > 0 || othersEntries.length > 0 || leaderChanges.length > 0) && (
               <ul className="home-stale my-reactions" data-testid="my-reactions">
                 {frozen.map((item) => (
                   <li key={`r${item.id}`}>
                     <span className="tag tag-ok">보고 확정</span>
                     <a href={projectLink(item.project_id, { report: item.id })}>{item.project_title}</a>
                     <span className="muted">{item.report_date} 보고 · {item.frozen_at} 확정</span>
+                  </li>
+                ))}
+                {/* 427 — 팀장 쪽이 내 과제를 고친 것 */}
+                {leaderChanges.map((item) => (
+                  <li key={`c${item.project_id}-${item.action}-${item.date}`} data-testid="my-change">
+                    <span className="tag tag-warn">{item.action}</span>
+                    <a href={projectLink(item.project_id)}>{item.project_title}</a>
+                    <span className="muted">
+                      {item.detail ? `${item.detail} · ` : ""}{item.by || "팀장"} · {item.date}{item.count > 1 ? ` · ${item.count}번` : ""}
+                    </span>
                   </li>
                 ))}
                 {othersEntries.map((item) => (
