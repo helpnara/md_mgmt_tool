@@ -25,6 +25,7 @@ NOT_YOURS = "남이 쓴 진행일지는 고치거나 지울 수 없습니다 —
 NOT_OWNER = "담당 과제만 고칠 수 있습니다 — 이 과제의 담당자가 아닙니다."
 NOT_YOUR_ROW = "자기 줄만 고칠 수 있습니다 — 다른 사람의 역할 · 회고는 그 사람이나 팀장이 고칩니다."
 NOT_YOUR_EXPERIENCE = "자기 경험만 고칠 수 있습니다."
+REPORT_ATTACHMENT = "보고에 붙인 자료는 팀장이 다룹니다 — 팀원은 보기만 합니다."
 CONFIRMED_LOCKED = "확정한 경험은 팀장만 고칩니다 — 고칠 곳이 있으면 팀장에게 [구조화로 되돌림]을 부탁하세요."
 PROJECT_FIELDS_DENIED = "팀원은 과제 개요 본문만 고칠 수 있습니다 — 상태 · 일정 · 효과 · 담당자 같은 칸은 팀장이 고칩니다."
 
@@ -47,6 +48,8 @@ _RULES: list[tuple[str, re.Pattern[str], str]] = [
     ("DELETE", re.compile(r"^/api/entries/(?P<memo_entry>\d+)/memo/\d+$"), "답 지우기"),
     # 389 — 앞 단계에서 넘어온 할 일 닫기(체크 · 넘기지 않음) — **뒤 단계** 담당이면(원본이 앞 단계 파일이어도, 끝점이 앞 단계인지 본다)
     ("POST", re.compile(r"^/api/projects/(?P<project>[^/]+)/carried$"), "넘어온 할 일 닫기"),
+    # 431 — 팀원 PC 의 화면 오류도 오류 기록에(166) — 오류 문구만, 글 내용은 남기지 않는다. 쓰기 기록에는 남기지 않는다
+    ("POST", re.compile(r"^/api/errors/client$"), "화면 오류 기록"),
     # 426 — 홈 "이번 주 할 일" 체크 — 담당 과제의 개요 · 자기 일지 줄(남의 일지인지는 끝점이 본다)
     ("POST", re.compile(r"^/api/projects/(?P<project>[^/]+)/tasks/done$"), "할 일 체크"),
     # 390 — 진행일지를 다른 과제로 옮기기 · 다음 단계로 이어 쓰기 — 자기 일지 · 담당 과제(옮겨 갈 과제도 담당인지는 끝점이 본다)
@@ -138,13 +141,15 @@ def check(conn: sqlite3.Connection, user: User, method: str, path: str) -> Decis
             return Decision(True, action=action, record=False)  # 끝점이 자기 것인지 본다
         if "attachment" in groups:
             row = conn.execute(
-                "SELECT a.project_id, a.entry_id, e.author FROM attachment a LEFT JOIN entry e ON e.id = a.entry_id WHERE a.id = ?",
+                "SELECT a.project_id, a.entry_id, a.report_id, e.author FROM attachment a LEFT JOIN entry e ON e.id = a.entry_id WHERE a.id = ?",
                 (int(groups["attachment"]),),
             ).fetchone()
             if row is None:
                 return Decision(True, action=action)
             if not owns(conn, row["project_id"], user.name):
                 return Decision(False, NOT_OWNER)
+            if row["report_id"] is not None:  # 431 — 보고 자료는 팀장만(233 ④ 보고는 팀장)
+                return Decision(False, REPORT_ATTACHMENT)
             if row["entry_id"] is not None and (row["author"] or "") != user.name:
                 return Decision(False, NOT_YOURS)
             return Decision(True, action=action, project_id=row["project_id"], entry_id=row["entry_id"])

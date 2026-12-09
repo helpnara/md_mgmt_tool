@@ -92,7 +92,7 @@ def test_remote_meta_and_home_carry_no_employee_id_or_leave_details(shared):
     local.put("/api/people", json={"people": [{"name": "김퇴사", "employee_id": "E123", "account": "kim", "left_on": "2026-01-01", "left_reason": "퇴사"}]})
     local.post("/api/projects", json={"title": "남은 과제", "owners": ["김퇴사"], "status": "in_progress"})
     left = remote.get("/api/meta").json()["people_left"]
-    assert left == [{"name": "김퇴사", "left_reason": "퇴사", "left_on": "2026-01-01"}]
+    assert left == [{"name": "김퇴사"}]  # 431 — 바깥에는 이름만("떠남"), 사유 · 날짜는 빼고
     assert local.get("/api/meta").json()["people_left"][0]["employee_id"] == "E123"
     gaps = remote.get("/api/home").json()["this_week"]["owner_gaps"]
     assert gaps and all("left_reason" not in item and "left_on" not in item for item in gaps)

@@ -25,9 +25,10 @@ def _check(key: str) -> None:
 
 
 def _person(request: Request) -> str | None:
-    """팀원 PC 에서 온 요청이면 그 사람의 폴더 (TODO 233 R8). 팀장은 지금 자리 그대로."""
+    """팀원 PC 에서 온 요청이면 그 사람의 폴더 (TODO 233 R8). 431 — 팀장 PC 도 자기 이름 폴더(서버 PC 와 같은 글을 쓰다
+    서로 덮지 않게). 서버 PC(관리자)는 지금 자리 그대로."""
     user = who.of(request)
-    return user.name if user.role == who.MEMBER else None
+    return user.name if user.role in (who.MEMBER, who.LEADER) and user.name else None
 
 
 @router.get("")

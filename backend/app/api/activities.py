@@ -77,6 +77,17 @@ def summary(
                 continue
             item.update({"meetings": 0, "last_meeting": None, "meeting_days_since": None, "open_followups": 0,
                          "next_meeting": None, "meeting_due": False})
+        if user.role != who.MEMBER:
+            # 431 — 읽기 전용: 면담 표에만 있는 이름(명부에 없고 역량 기록도 없음)은 세우지 않는다 — 면담이 있다는 것조차
+            # 보이지 않게(191). 떠난 사유 · 날짜도 빼고 "떠남" 만(206 ⑫ 과 같은 규칙)
+            from ..services import settings as settings_service
+
+            known = set(settings_service.known_names())
+            with_activity = {row["person"] for row in conn.execute("SELECT DISTINCT person FROM activity")}
+            data["people"] = [item for item in data["people"] if item["name"] in known or item["name"] in with_activity]
+            for item in data["people"]:
+                item["left_on"] = None
+                item["left_reason"] = ""
     elif who.of(request).manages:
         # 292 C — 육성 목표(올해) 칸: 목표 수 · 시작한 수. 팀장 화면만(민감 자료)
         from ..services import team_plans

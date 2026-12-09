@@ -58,10 +58,14 @@ class SettingsUpdate(BaseModel):
 
 
 @router.get("")
-def read_settings() -> dict:
+def read_settings(request: Request) -> dict:
+    from .. import who
     from ..vault import versions
 
     stored = svc.load()
+    if who.of(request).role == who.LEADER:
+        # 431 — 팀장 PC 에는 서버 폴더 경로를 주지 않는다(247). 바꾸는 것도 이미 관리자만(ADMIN_SETTINGS_KEYS)
+        stored = {**stored, "backup_dir": "", "update_dir": ""}
     return {
         **stored,
         # 명부의 팀장 (TODO 235) — 있으면 작성자는 이 이름을 따라간다(설정의 작성자 칸은 쓰지 않는다)
@@ -82,6 +86,10 @@ def update_settings(payload: SettingsUpdate, request: Request, conn: sqlite3.Con
 
     if who.of(request).role == who.LEADER:
         stored = svc.load()
+        # 431 — 팀장 PC 는 경로를 빈 칸으로 받았다. 그대로 실어 보낸 빈 칸은 "안 바꿈" 으로 본다(지우지 않는다)
+        for key in ("backup_dir", "update_dir"):
+            if key in changes and not (changes[key] or "").strip():
+                changes.pop(key)
         if permissions.settings_change_denied(changes, stored):
             raise HTTPException(status_code=403, detail=permissions.ADMIN_ONLY_DETAIL)
     if "project_code" in changes:
@@ -105,7 +113,10 @@ def update_settings(payload: SettingsUpdate, request: Request, conn: sqlite3.Con
     # save() 안에서도 값을 검사한다(백업 개수·주기 등). 그 거절은 사용자 실수이지
     # 프로그램 고장이 아니므로 400 으로 돌려준다.
     try:
-        return svc.save(changes)
+        saved = svc.save(changes)
+        if who.of(request).role == who.LEADER:  # 431 — 저장 응답에도 경로는 주지 않는다
+            saved = {**saved, "backup_dir": "", "update_dir": ""}
+        return saved
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -251,10 +262,14 @@ def run_renumber(payload: RenumberRequest, conn: sqlite3.Connection = Depends(ge
 # ── 자동 백업 (바깥쪽 안전망) ─────────────────────────
 
 @router.get("/backup/status")
-def backup_status() -> dict:
+def backup_status(request: Request) -> dict:
+    from .. import who
     from ..services import backup as backup_svc
 
-    return backup_svc.status()
+    data = backup_svc.status()
+    if who.of(request).role == who.LEADER and data.get("directory"):
+        data = {**data, "directory": "(서버 PC 에서만 보입니다)"}  # 431 — 켜져 있는지는 그대로(enabled)
+    return data
 
 
 @router.post("/backup/run")

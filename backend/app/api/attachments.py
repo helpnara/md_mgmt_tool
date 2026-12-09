@@ -6,7 +6,7 @@ import sqlite3
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 
 from ..config import get_settings
@@ -180,6 +180,12 @@ def cleanup_orphan_attachments(project_id: str, conn: sqlite3.Connection = Depen
 
 @router.delete("/api/attachments/{attachment_id}", status_code=204)
 def delete_attachment(attachment_id: RowId, conn: sqlite3.Connection = Depends(get_db)) -> None:
+    # 431 — 확정한 보고의 자료는 누구도 지우지 못한다(그때 그 자료가 보고의 근거). 고치려면 [확정 해제] 먼저
+    frozen = conn.execute(
+        "SELECT 1 FROM attachment a JOIN report r ON r.id = a.report_id WHERE a.id = ? AND r.frozen_at IS NOT NULL",
+        (attachment_id,)).fetchone()
+    if frozen is not None:
+        raise HTTPException(status_code=409, detail="확정한 보고의 자료는 지울 수 없습니다 — 고치려면 보고를 [확정 해제] 하세요.")
     try:
         svc.delete_attachment(conn, attachment_id)
     except KeyError as exc:
@@ -190,9 +196,17 @@ def delete_attachment(attachment_id: RowId, conn: sqlite3.Connection = Depends(g
 
 @router.get("/files/{dir_name}/{rel_path:path}")
 def serve_project_file(
-    dir_name: str, rel_path: str, conn: sqlite3.Connection = Depends(get_db)
+    dir_name: str, rel_path: str, request: Request, conn: sqlite3.Connection = Depends(get_db)
 ) -> FileResponse:
-    """md 본문의 상대 경로 링크를 그대로 열기 위한 정적 서빙."""
+    """md 본문의 상대 경로 링크를 그대로 열기 위한 정적 서빙.
+
+    431 — 과제 폴더의 **원본 문서**(index.md · 진행일지 · 보고 .md)는 관리 쪽(관리자 · 팀장)만 연다. 머리 정보에
+    인정 한 줄(242 — 본인 · 팀장만) 같은 가린 칸이 그대로 있어, 팀원 · 읽기 전용에게는 API 가 가린 것이 여기로 새었다.
+    첨부(`assets/`)는 누구나 그대로."""
+    from .. import who
+
+    if rel_path.lower().endswith(".md") and not rel_path.replace("\\", "/").startswith("assets/") and not who.of(request).manages:
+        raise HTTPException(status_code=403, detail="과제 원본 문서는 서버 PC · 팀장 PC 에서만 엽니다 — 화면에서 보세요.")
     known = conn.execute("SELECT 1 FROM project WHERE dir_name = ?", (dir_name,)).fetchone()
     if known is None:
         raise HTTPException(status_code=404, detail="과제를 찾을 수 없습니다.")

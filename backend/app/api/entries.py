@@ -88,6 +88,11 @@ def create_entry(
     if user.role == who.MEMBER:
         # 팀원 PC 에서 쓴 진행일지의 작성자는 **그 사람** — 화면이 보낸 작성자 · 설정의 작성자(팀장)를 쓰지 않는다 (TODO 233 R9)
         data["author"] = user.name
+        # 431 — 새 일지에도 팀장 메모 줄을 꾸며 넣지 못한다
+        from ..services import entry_memos
+
+        if any(m["kind"] == "memo" for m in entry_memos.marks(data.get("body") or "")):
+            raise HTTPException(status_code=403, detail="팀장 메모 줄은 팀장만 남깁니다.")
     try:
         entry_id = svc.create_entry(conn, project_id, data)
     except KeyError as exc:
@@ -111,10 +116,17 @@ def get_entry(entry_id: RowId, conn: sqlite3.Connection = Depends(get_db)) -> di
 
 @router.patch("/api/entries/{entry_id}")
 def update_entry(
-    entry_id: RowId, payload: EntryUpdate, conn: sqlite3.Connection = Depends(get_db)
+    entry_id: RowId, payload: EntryUpdate, request: Request, conn: sqlite3.Connection = Depends(get_db)
 ) -> dict:
     changes = payload.changes()
-    current = conn.execute("SELECT project_id, updated_at FROM entry WHERE id = ?", (entry_id,)).fetchone()
+    current = conn.execute("SELECT project_id, updated_at, body FROM entry WHERE id = ?", (entry_id,)).fetchone()
+    # 431 — 팀원은 본문을 통째로 보내도 팀장 메모 줄(383 — 팀장 메모는 팀장만)을 지우거나 고치거나 새로 쓰지 못한다
+    if current is not None and "body" in changes and who.of(request).role == who.MEMBER:
+        from ..services import entry_memos
+
+        memo_lines = lambda body: [m for m in entry_memos.marks(body or "") if m["kind"] == "memo"]  # noqa: E731
+        if memo_lines(changes.get("body")) != memo_lines(current["body"]):
+            raise HTTPException(status_code=403, detail="팀장 메모 줄은 고치거나 지울 수 없습니다 — 답은 일지의 [답하기]로 남겨 주세요.")
     if current is not None:
         conflicts.check(payload.base_updated_at, current["updated_at"], current["project_id"], entry_id)
     try:

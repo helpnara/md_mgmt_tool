@@ -1,6 +1,7 @@
 import TitleIcon from "./TitleIcon";
 import { Paperclip } from "lucide-react";
 import { api } from "../api";
+import { isManager } from "../me";
 import { attempt, notifyError } from "../notify";
 import { formatBytes } from "../upload";
 import AttachmentList from "./AttachmentList";
@@ -61,7 +62,8 @@ export default function ProjectFilesCard({ v }: { v: DetailView }) {
         {showFiles && (
           <AttachmentList
             attachments={files.items}
-            onDelete={async (attachment) => {
+            // 431 — 모아 보기의 [삭제]는 팀장 쪽만. 팀원은 자기 일지 · 개요 편집기 안에서 자기 첨부를 지운다(남의 일지 · 보고 자료는 403)
+            onDelete={!isManager() ? undefined : async (attachment) => {
               if (!window.confirm(`${attachment.orig_name} 을(를) 삭제 보관함으로 옮길까요?`)) return;
               if (!(await attempt(() => api.deleteAttachment(attachment.id)))) return;
               load();

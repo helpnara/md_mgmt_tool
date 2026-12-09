@@ -23,7 +23,7 @@ router = APIRouter(prefix="/api", tags=["meta"])
 
 
 @router.get("/health")
-def health(conn: sqlite3.Connection = Depends(get_db)) -> dict:
+def health(request: Request, conn: sqlite3.Connection = Depends(get_db)) -> dict:
     from ..services import attachments as attachments_service
     from ..services import workspace
     from ..vault import versions
@@ -40,7 +40,19 @@ def health(conn: sqlite3.Connection = Depends(get_db)) -> dict:
         "attachments_count": count,
         # 큰 작업 파일(백업 · 되살리기) 자리와 그 드라이브의 남은 자리 (TODO 267)
         "workspace": workspace.status(),
-    }
+    } | _hide_server_paths(request)
+
+
+def _hide_server_paths(request: Request) -> dict:
+    """431 — 팀장 PC 에는 서버 폴더 경로를 주지 않는다(247 — 데이터 위치 · 백업 폴더는 관리자만)."""
+    from .. import who
+
+    if who.of(request).role != who.LEADER:
+        return {}
+    from ..services import workspace
+
+    work = workspace.status()
+    return {"vault": "", "workspace": {**work, "work_dir": ""}}
 
 
 @router.get("/meta")
@@ -54,8 +66,10 @@ def meta(request: Request, response: Response, conn: sqlite3.Connection = Depend
         body["share"] = None
         # TODO 206 ⑫ — 명부(/api/people)는 막았는데 메타의 떠난 사람 목록이 사번 · 계정을 그대로 들고 있었다.
         # 바깥에는 화면의 "떠남" 딱지에 필요한 것(이름 · 사유 · 날짜)만.
+        # 431 — 팀원 PC 는 지금처럼 사유 · 날짜까지, 바깥(읽기 전용)은 이름만("떠남" 딱지) — 홈(206 ⑫)과 같은 규칙
+        member = who.of(request).role == who.MEMBER
         body["people_left"] = [
-            {"name": person.get("name"), "left_reason": person.get("left_reason"), "left_on": person.get("left_on")}
+            {"name": person.get("name"), **({"left_reason": person.get("left_reason"), "left_on": person.get("left_on")} if member else {})}
             for person in body.get("people_left") or []
         ]
     elif who.of(request).role == who.LEADER:
