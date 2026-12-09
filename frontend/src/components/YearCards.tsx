@@ -1,3 +1,5 @@
+import TitleIcon from "./TitleIcon";
+import { Contact, Mail } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api";
@@ -183,7 +185,7 @@ export default function YearCards() {
     <div className="yearcards" data-testid="yearcards">
       <div className="card yc-head">
         <div className="card-head">
-          <h2>
+          <h2><TitleIcon icon={Mail} />
             <select aria-label="해" value={year} onChange={(e) => setYear(e.target.value)} className="year-pick">
               {years.map((y) => <option key={y} value={y}>{y}년</option>)}
             </select>
@@ -225,7 +227,7 @@ export default function YearCards() {
         </ul>
         {card && preview && (
           <div className="card yc-edit" data-testid="yc-edit">
-            <h3>{card.name} 님의 카드</h3>
+            <h3><TitleIcon icon={Contact} />{card.name} 님의 카드</h3>
             <label>한 줄 제목 <span className="muted">(선택 — 비우면 "{year}년, 고마웠어요")</span>
               <input value={draft.headline} maxLength={40} placeholder={`${year}년, 고마웠어요`} onChange={(e) => setDraft({ ...draft, headline: e.target.value })} />
             </label>

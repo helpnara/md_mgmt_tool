@@ -1,9 +1,10 @@
+import TitleIcon from "./TitleIcon";
 import { useCallback, useEffect, useRef, useState } from "react";
 import SortHeader from "./SortHeader";
 import { useLocalSort } from "../localSort";
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { ChartColumn, Compass, FolderTree, Layers, ListChecks, Tags, TrendingUp, Users } from "lucide-react";
+import { ChartColumn, Compass, FolderTree, Layers, ListChecks, Megaphone, Tags, TrendingUp, Users } from "lucide-react";
 import IconTitle from "./IconTitle";
 import { api } from "../api";
 import { attempt, notifyError, notifyInfo } from "../notify";
@@ -1408,7 +1409,7 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
   const upcomingItems = week.team_upcoming?.items ?? [];
   const teamNews = (upcomingItems.length > 0 || doneMonth.length > 0) ? (
     <div className="card my-team-news" data-testid="my-team-news">
-      <h2>팀 소식</h2>
+      <h2><TitleIcon icon={Megaphone} />팀 소식</h2>
       <div className="my-cols">
         <div className="my-col">
           <p className="hint"><b>다가오는 팀 일정</b> 앞으로 {week.team_upcoming?.days ?? 30}일 안의 교육 · 행사, 지금 진행 중인 것.</p>

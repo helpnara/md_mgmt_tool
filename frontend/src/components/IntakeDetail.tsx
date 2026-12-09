@@ -1,3 +1,5 @@
+import TitleIcon from "./TitleIcon";
+import { FileText } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { PencilBadge, useEditGate, usePresenceList } from "../presence";
@@ -408,7 +410,7 @@ export default function IntakeDetail({ intakeId, meta, back, onMetaChange, openD
       {/* ── 요청 내용 ─────────────────────────────────────────────── */}
       <div className="card intake-body">
         <div className="card-head">
-          <h2>
+          <h2><TitleIcon icon={FileText} />
             요청 내용
             {!editingBody && hasDraft(`intake:${intake.id}`) && (
               <span className="draft-waiting" title="저장하지 않은 요청 내용이 남아 있습니다 — [수정] 을 누르면 되살아납니다">

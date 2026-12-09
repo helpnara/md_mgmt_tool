@@ -1,3 +1,5 @@
+import TitleIcon from "./TitleIcon";
+import { CircleDashed, Lightbulb, Network, ShieldAlert, ThumbsUp, TrendingUp } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -87,7 +89,7 @@ export default function TeamSkills({ meta }: { meta: Meta }) {
     <div className="team-skills" data-testid="team-skills">
       <div className="card ts-headcard">
         <div className="card-head">
-          <h2>팀 역량 · 기술 스택</h2>
+          <h2><TitleIcon icon={Network} />팀 역량 · 기술 스택</h2>
           <div className="person-tools ts-tools">
             <label className="inline-label">범위
               <select aria-label="기간" value={period} onChange={(e) => setPeriod(e.target.value as Data["period"])}>
@@ -202,7 +204,7 @@ function Body({ data, show, interactive, meta, onTargets, withEvidence, plans = 
         extra={interactive && data.snapshot_compare ? <SnapshotCompareLine cmp={data.snapshot_compare} chip={chip} show={show} /> : undefined} />
       <div className="ts-qgrid">
         <section className="card ts-q" data-testid="ts-q-strength">
-          <div className="ts-q-head"><span className="ts-tag good">강점</span><h3>우리 팀이 잘하는 것</h3></div>
+          <div className="ts-q-head"><span className="ts-tag good">강점</span><h3><TitleIcon icon={ThumbsUp} />우리 팀이 잘하는 것</h3></div>
           <p className="ts-answer">{s.skills[0] ? <>가장 두터운 역량은 <b>{s.skills[0].name}</b> — {s.skills[0].holders}명 · 경험 {s.skills[0].experiences}건</> : "아직 셀 역량이 없습니다."}</p>
           <ul className="ts-bars">
             {s.skills.map((x) => (
@@ -216,7 +218,7 @@ function Body({ data, show, interactive, meta, onTargets, withEvidence, plans = 
         </section>
 
         <section className="card ts-q" data-testid="ts-q-weak">
-          <div className="ts-q-head"><span className="ts-tag warn">약점</span><h3>약하거나 비어 있는 것</h3></div>
+          <div className="ts-q-head"><span className="ts-tag warn">약점</span><h3><TitleIcon icon={CircleDashed} />약하거나 비어 있는 것</h3></div>
           <p className="ts-answer">
             {w.empty.length > 0 ? <>아무도 경험이 없는 묶음 <b>{w.empty.length}개</b></> : w.low[0] ? <>가장 얇은 묶음은 <b>{w.low[0].group}</b> — {w.low[0].experiences}건</> : "고르게 채워져 있습니다."}
             {w.gaps.length > 0 && <> · 목표 모자람 <b>{w.gaps.length}</b></>}
@@ -249,7 +251,7 @@ function Body({ data, show, interactive, meta, onTargets, withEvidence, plans = 
         </section>
 
         <section className="card ts-q" data-testid="ts-q-risk">
-          <div className="ts-q-head"><span className="ts-tag warn">위험</span><h3>누가 빠지면 끊기나</h3></div>
+          <div className="ts-q-head"><span className="ts-tag warn">위험</span><h3><TitleIcon icon={ShieldAlert} />누가 빠지면 끊기나</h3></div>
           {interactive && (
             <label className="inline-label ts-leave-pick">이 사람이 떠나면
               <select aria-label="떠나면 무엇을 잃나" value={leaving} onChange={(e) => setLeaving(e.target.value)}>
@@ -308,7 +310,7 @@ function Body({ data, show, interactive, meta, onTargets, withEvidence, plans = 
         </section>
 
         <section className="card ts-q" data-testid="ts-q-growth">
-          <div className="ts-q-head"><span className="ts-tag good">성장</span><h3>누가 넓어졌나 <span className="muted">본인 지난해와만</span></h3></div>
+          <div className="ts-q-head"><span className="ts-tag good">성장</span><h3><TitleIcon icon={TrendingUp} />누가 넓어졌나 <span className="muted">본인 지난해와만</span></h3></div>
           <p className="ts-answer">올해 새 역량 · 기술을 쓴 사람 <b>{grown.length}</b> / {data.growth.length}명</p>
           <table className="grid ts-compact ts-growth">
             <tbody>
@@ -324,7 +326,7 @@ function Body({ data, show, interactive, meta, onTargets, withEvidence, plans = 
         </section>
 
         <section className="card ts-q" data-testid="ts-q-actions">
-          <div className="ts-q-head"><span className="ts-tag">할 일</span><h3>그래서 무엇을 하나 <span className="muted">제안 — 규칙으로 만듦</span></h3></div>
+          <div className="ts-q-head"><span className="ts-tag">할 일</span><h3><TitleIcon icon={Lightbulb} />그래서 무엇을 하나 <span className="muted">제안 — 규칙으로 만듦</span></h3></div>
           {data.actions.length === 0 ? <p className="muted">지금 제안할 일이 없습니다.</p> : (
             <ul className="ts-actions">
               {data.actions.map((a, i) => <li key={i}><span className="ts-tag small">{a.kind}</span> {text(a.text)}</li>)}

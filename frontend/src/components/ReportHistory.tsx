@@ -1,3 +1,5 @@
+import TitleIcon from "./TitleIcon";
+import { Search } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import type { Meta, ReportHistoryItem } from "../types";
@@ -98,7 +100,7 @@ export default function ReportHistory({ meta, query }: Props) {
       </div>
       <div className="card">
         <div className="card-head">
-          <h2>찾을 조건</h2>
+          <h2><TitleIcon icon={Search} />찾을 조건</h2>
           {items && (
             <span className="hint">
               {total !== null && total > items.length

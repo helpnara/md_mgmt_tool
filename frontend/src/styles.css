@@ -4116,3 +4116,8 @@ a.button-link.small, .button-link.ghost.small { border-color: var(--border-stron
 .my-home .my-project:first-child { border-top: 0; }
 .my-home .my-project.stale { background: var(--warning-50); border-radius: var(--radius-sm); padding: 8px; }
 .my-projects { gap: 0; }
+
+/* ── 430 카드 제목 아이콘 — 제목 구조를 그대로 둔 채 맨 앞에 칸 하나(IconTitle 252 와 같은 모양, 조금 작게) ── */
+.title-icon { width: 32px; height: 32px; margin-right: 10px; vertical-align: middle; position: relative; top: -1px; }
+h3 > .title-icon { width: 28px; height: 28px; margin-right: 8px; }
+.ts-q-head .title-icon { margin-right: 6px; }

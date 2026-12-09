@@ -1,3 +1,5 @@
+import TitleIcon from "./TitleIcon";
+import { Archive, GraduationCap, Hexagon, Repeat, Target } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import Modal from "./Modal";
 import { api, isForbidden } from "../api";
@@ -56,7 +58,7 @@ export function SnapshotBar({ items, year, onSaved }: { items: SnapshotItem[]; y
       {open && (
         <Modal label={`${open.year} 팀 역량 기록`} onClose={() => setOpen(null)} className="ts-snapshot-view" testId="ts-snapshot-view">
             <div className="card-head">
-              <h3>{open.year}년 팀 역량 기록 <span className="muted">{open.saved_at.replace("T", " ").slice(0, 16)}{open.auto ? " · 저절로" : ""}</span></h3>
+              <h3><TitleIcon icon={Archive} />{open.year}년 팀 역량 기록 <span className="muted">{open.saved_at.replace("T", " ").slice(0, 16)}{open.auto ? " · 저절로" : ""}</span></h3>
               <button type="button" className="ghost small" onClick={() => setOpen(null)}>닫기</button>
             </div>
             <div className="markdown-body" dangerouslySetInnerHTML={{ __html: renderMarkdown(open.body) }} />
@@ -205,7 +207,7 @@ export function SuccessionCard({ data, people, leader, show, seed, onSeedUsed, o
   return (
     <section className="card ts-section" data-testid="ts-succession">
       <div className="card-head">
-        <h3>승계 · 짝 계획 <span className="muted">진행 {data.counts["진행"] ?? 0} · 됨 {data.counts["됨"] ?? 0}{data.overdue ? ` · 기한 지남 ${data.overdue}` : ""}</span></h3>
+        <h3><TitleIcon icon={Repeat} />승계 · 짝 계획 <span className="muted">진행 {data.counts["진행"] ?? 0} · 됨 {data.counts["됨"] ?? 0}{data.overdue ? ` · 기한 지남 ${data.overdue}` : ""}</span></h3>
         <button type="button" className={form ? "ghost on" : "ghost"} onClick={() => { setForm(form ? null : blank); setCandidates([]); }}>새 계획</button>
       </div>
       <p className="hint">혼자만 가진 것 · 떠나면 잃는 것을 <b>누가 언제까지</b> 배울지 적습니다. 위험 카드의 <b>[계획으로]</b>에서 시작하면 채워져 있습니다.
@@ -301,7 +303,7 @@ export function GrowthCard({ person, readonly }: { person: string; readonly: boo
   return (
     <div className="card wide growth-card" data-testid="growth-card">
       <div className="card-head">
-        <h3>{data.year} 육성 목표 <span className="muted">{data.goals.length ? `${data.goals.length}개 중 ${data.started}개 시작` : "아직 없음"}</span></h3>
+        <h3><TitleIcon icon={Target} />{data.year} 육성 목표 <span className="muted">{data.goals.length ? `${data.goals.length}개 중 ${data.started}개 시작` : "아직 없음"}</span></h3>
         {!readonly && !editing && <button type="button" className="ghost small" onClick={() => setDraft(data.goals.length ? data.goals.map((g) => ({ ...g })) : [{ skill: "", way: "과제", note: "", mark: "" }])}>{data.goals.length ? "고치기" : "목표 적기"}</button>}
       </div>
       <p className="hint">
@@ -438,7 +440,7 @@ export function EducationCard({ show }: { show: (n: string) => string }) {
   const late = data.effect.flatMap((e) => e.waiting.filter((w) => w.late).map((w) => ({ ...w, skill: e.skill })));
   return (
     <section className="card ts-section" data-testid="ts-education">
-      <div className="card-head"><h3>교육 수요 · 효과 <span className="muted">교육 뒤 {Math.round(data.days / 30)}개월 안에 그 역량 경험이 생겼나</span></h3></div>
+      <div className="card-head"><h3><TitleIcon icon={GraduationCap} />교육 수요 · 효과 <span className="muted">교육 뒤 {Math.round(data.days / 30)}개월 안에 그 역량 경험이 생겼나</span></h3></div>
       <p className="hint">개인 역량 강화 활동 기록의 <b>관련 역량</b>으로 셉니다. 경험(구조화 · 확정)에 그 역량이 생기면 "쓰임" — 수준 · 평가가 아닙니다.
         {data.unlinked > 0 && <> 관련 역량이 빈 교육 <b>{data.unlinked}건</b>은 세지 않았습니다(팀원역량 → [기록]에서 채움).</>}</p>
       <div className="ts-half">
@@ -503,7 +505,7 @@ export function PersonShapeCard({ person }: { person: string }) {
   return (
     <div className="card person-shape" data-testid="person-shape">
       <div className="card-head">
-        <h3>{person} — 역량 모양 <span className="muted">축 {data.spread}개에 걸침 · 역량 {data.total_skills}가지</span></h3>
+        <h3><TitleIcon icon={Hexagon} />{person} — 역량 모양 <span className="muted">축 {data.spread}개에 걸침 · 역량 {data.total_skills}가지</span></h3>
         <select aria-label="모양 범위" value={period} onChange={(e) => setPeriod(e.target.value as "3y" | "all")}>
           <option value="3y">최근 3년</option><option value="all">전체</option>
         </select>

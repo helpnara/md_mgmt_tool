@@ -1,3 +1,5 @@
+import TitleIcon from "./TitleIcon";
+import { Map as MapIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { api } from "../api";
@@ -110,7 +112,7 @@ export default function SkillTimelineMap({ show, interactive, left, extra }: {
   return (
     <section className="card ts-map-card" data-testid="ts-map">
       <div className="card-head">
-        <h2>역량 · 기술 맵 <span className="muted ts-map-sub">— 언제 생겨서 지금 얼마나 단단한가</span></h2>
+        <h2><TitleIcon icon={MapIcon} />역량 · 기술 맵 <span className="muted ts-map-sub">— 언제 생겨서 지금 얼마나 단단한가</span></h2>
         {interactive && (
           <div className="ts-map-tools">
             <div className="ts-map-range" role="group" aria-label="맵 기간" data-testid="ts-map-range">

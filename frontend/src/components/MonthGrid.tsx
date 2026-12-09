@@ -1,3 +1,5 @@
+import TitleIcon from "./TitleIcon";
+import { CalendarDays } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import type { MonthGrid as GridData } from "../types";
@@ -128,7 +130,7 @@ export default function MonthGrid({ year, from = "", to = "" }: Props) {
   return (
     <div className="card month-card wide">
         <div className="card-head">
-          <h2>
+          <h2><TitleIcon icon={CalendarDays} />
             과제별 보고 — {year}년
             <span className="hint"> · 확정된 보고 {grid.reports.length}건</span>
             {(from || to) && (

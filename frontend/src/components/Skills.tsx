@@ -1,3 +1,5 @@
+import TitleIcon from "./TitleIcon";
+import { BookOpen, CalendarCheck, Sigma, UserSearch, Users } from "lucide-react";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import SortHeader from "./SortHeader";
 import { useLocalSort } from "../localSort";
@@ -552,7 +554,7 @@ export default function Skills({ meta, query }: { meta: Meta; query: string }) {
       <div className={quiet.length > 0 ? "skills-top two" : "skills-top"}>
       {/* ── 팀 합계 ─────────────────────────────────────────────────── */}
       <div className="card">
-        <h2>{year === ALL_YEARS ? "전체" : `${year}년`} 합계</h2>
+        <h2><TitleIcon icon={Sigma} />{year === ALL_YEARS ? "전체" : `${year}년`} 합계</h2>
         <div className="home-stats">
           {/* "기록 11건" 은 **참여 연인원**이다. 한 교육에 세 명이 가면 기록도 세 건이라
               (TODO 74), 그대로 두면 "올해 교육을 열한 번 보냈다"로 읽힌다.
@@ -596,7 +598,7 @@ export default function Skills({ meta, query }: { meta: Meta; query: string }) {
       {/* ── 면담에서 먼저 꺼낼 줄 ───────────────────────────────────── */}
       {quiet.length > 0 && (
         <div className="card skills-quiet">
-          <h2>면담에서 먼저 볼 사람</h2>
+          <h2><TitleIcon icon={UserSearch} />면담에서 먼저 볼 사람</h2>
           <Explain
             id="skills-quiet"
             lead={
@@ -636,7 +638,7 @@ export default function Skills({ meta, query }: { meta: Meta; query: string }) {
 
       {/* ── 사람별 ─────────────────────────────────────────────────── */}
       <div className="card wide">
-        <h2>사람별</h2>
+        <h2><TitleIcon icon={Users} />사람별</h2>
         {/* 명부가 비어 있으면 머리행만 있는 빈 표가 남는다 — 무엇을 해야 하는지
             알려 주지 않는 화면이다 (TODO 84). 이름이 먼저라는 것을 적어 준다. */}
         {summary.people.length === 0 && (
@@ -848,7 +850,7 @@ export default function Skills({ meta, query }: { meta: Meta; query: string }) {
       {sidePerson && (
         <div className="card skills-meet-side">
           <div className="card-head">
-            <h2>
+            <h2><TitleIcon icon={BookOpen} />
               역량 기록 <span className="hint">· {sidePerson} · 보기만</span>
             </h2>
             <button type="button" className="ghost small" onClick={() => setTab("records")}>기록 탭에서 모두 ▸</button>
@@ -886,7 +888,7 @@ export default function Skills({ meta, query }: { meta: Meta; query: string }) {
       {tab === "records" && (
       <div className="card wide skills-records">
         <div className="card-head">
-          <h2>
+          <h2><TitleIcon icon={CalendarCheck} />
             활동 {allEvents}건
             <span className="hint"> · 참여 기록 {rows.length}건</span>
             {person && <span className="hint"> · {person}</span>}

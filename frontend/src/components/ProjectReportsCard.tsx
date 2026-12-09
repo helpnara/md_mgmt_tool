@@ -1,3 +1,5 @@
+import TitleIcon from "./TitleIcon";
+import { History } from "lucide-react";
 import { api } from "../api";
 import { filesBase, renderMarkdown } from "../markdown";
 import { projectLink } from "../nav";
@@ -20,7 +22,7 @@ export default function ProjectReportsCard({ v }: { v: DetailView }) {
       {/* 보고는 팀장의 일 (TODO 233 ④) — 팀원이 담당 과제를 고칠 때도 이 칸은 읽기 전용 그대로 */}
       <div className="card reports-card readonly-zone" id="detail-reports">
         <div className="card-head">
-          <h2>
+          <h2><TitleIcon icon={History} />
             보고 이력 {reports.length}건
             {project.last_reported_at && (
               <span className="muted"> · 마지막 보고 {formatDate(project.last_reported_at)}</span>

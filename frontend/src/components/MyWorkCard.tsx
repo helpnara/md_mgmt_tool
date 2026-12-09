@@ -1,3 +1,5 @@
+import TitleIcon from "./TitleIcon";
+import { CalendarClock, Flag, FolderKanban, ListChecks, MessageSquare } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api } from "../api";
 import { listLink, personLink, projectLink } from "../nav";
@@ -92,7 +94,7 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
       <div className="my-cols">
         <div className="my-col">
           <section className="card my-box" data-testid="my-box-projects">
-            <h3>내 진행 과제 {work.projects.length}건</h3>
+            <h3><TitleIcon icon={FolderKanban} />내 진행 과제 {work.projects.length}건</h3>
             <p className="hint">
               지금 담당인 끝나지 않은 과제. 진행중인데 일지가 {work.stale_days}일 넘게 없으면 알려 드립니다.
               {/* 337 — 팀장이 보고 초안을 쓰기 전에 일지를 채울 수 있게 */}
@@ -141,7 +143,7 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
 
           {/* 426 A — 이번 주 할 일: 내 과제들의 체크 안 한 할 일을 한데, 기한 있는 것 먼저 */}
           <section className="card my-box" data-testid="my-box-tasks">
-            <h3>남은 할 일 {tasksTotal}</h3>
+            <h3><TitleIcon icon={ListChecks} />남은 할 일 {tasksTotal}</h3>
             <p className="hint">
               내 과제의 일지 · 개요에서 체크하지 않은 할 일입니다. 서식 띠 [기한]으로 단 기한(~12/10) — 없으면 글 속 날짜 — 이 있으면 앞에 둡니다.
               {!viewerOnly && " 체크하면 그 일지에 바로 적힙니다."}
@@ -184,7 +186,7 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
           {/* 426 B — 보고 준비: 다음 보고일 전에 일지가 필요한 과제 */}
           {reportable.length > 0 && (
             <section className="card my-box" data-testid="my-box-report">
-              <h3>보고 준비{work.next_report_date ? ` — ${nextReportText(work.next_report_date)} 보고` : ""}</h3>
+              <h3><TitleIcon icon={CalendarClock} />보고 준비{work.next_report_date ? ` — ${nextReportText(work.next_report_date)} 보고` : ""}</h3>
               <p className="hint">팀장이 보고 초안을 쓰기 전에, 지난 보고 뒤 한 일을 일지로 남겨 주세요.</p>
               <ul className="my-report-ready">
                 {[...unready, ...reportable.filter((item) => !unready.includes(item))].map((item) => {
@@ -207,7 +209,7 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
 
           {/* 426 C — 내 일에 온 반응: 인정 한 줄 · 메모 · 지시 · 확정된 보고 · 남이 쓴 일지 */}
           <section className="card my-box" data-testid="my-box-reactions">
-            <h3>내 일에 온 반응</h3>
+            <h3><TitleIcon icon={MessageSquare} />내 일에 온 반응</h3>
             <p className="hint">최근 2주 — 팀장의 한 줄 · 질문 · 지시, 확정된 보고, 팀장이 내 과제를 고친 것(상태 · 일정 · 개요 · 내 역할), 다른 사람이 쓴 일지. 인정 한 줄은 나와 팀장에게만 보입니다.</p>
             {reactionCount === 0 && work.praises.length === 0 && <p className="muted">새 반응이 없습니다.</p>}
             {work.praises.length > 0 && (
@@ -287,7 +289,7 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
 
           {((work.recent_done?.length ?? 0) > 0 || work.retro_due.length > 0) && (
             <section className="card my-box" data-testid="my-box-done">
-              <h3>마친 과제</h3>
+              <h3><TitleIcon icon={Flag} />마친 과제</h3>
               {/* 최근 마친 내 과제 (TODO 244 A4) — 끝난 지 30일 안 */}
               {(work.recent_done?.length ?? 0) > 0 && (
                 <>

@@ -1,3 +1,5 @@
+import TitleIcon from "./TitleIcon";
+import { MessagesSquare } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import type { Meeting, MeetingFollowup, MeetingListing, Meta } from "../types";
@@ -106,7 +108,7 @@ export default function MeetingPanel({ meta, person, people, onChanged, onPickPe
     <div className="card wide meeting-panel">
       {linking && <FollowupPlanDialog meeting={linking.meeting} index={linking.index} onClose={() => setLinking(null)} onDone={changed} />}
       <div className="card-head">
-        <h2>
+        <h2><TitleIcon icon={MessagesSquare} />
           면담 기록
           {person ? <span className="hint"> · {person} · {items.length}건</span> : <span className="hint"> · 팀 전체의 하기로 한 것</span>}
         </h2>

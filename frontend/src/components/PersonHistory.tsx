@@ -1,3 +1,5 @@
+import TitleIcon from "./TitleIcon";
+import { Briefcase, Calendar, GraduationCap } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { copyText, COPY_FAILED } from "../clipboard";
@@ -365,7 +367,7 @@ export default function PersonHistory({ meta, name, back }: { meta: Meta; name: 
 
       <div className="card person-projects">
         <div className="card-head">
-          <h2>맡은 과제 {shown.length}건</h2>
+          <h2><TitleIcon icon={Briefcase} />맡은 과제 {shown.length}건</h2>
           <div className="person-tools">
             <label className="inline-label">
               맡기 시작한 해
@@ -412,7 +414,7 @@ export default function PersonHistory({ meta, name, back }: { meta: Meta; name: 
         ) : (
           groups.map((group) => (
             <div key={group.year} className="person-year">
-              <h3>{group.year}</h3>
+              <h3><TitleIcon icon={Calendar} />{group.year}</h3>
               <ul className="person-project-list">
                 {group.items.map((item) => {
                   const effect = item.no_effect ? null : effectText(item.effect_expected, item.effect_verified);
@@ -525,7 +527,7 @@ export default function PersonHistory({ meta, name, back }: { meta: Meta; name: 
 
 
       <div className="card person-activities">
-        <h2>개인 역량 강화 활동 {data.activities.length}건</h2>
+        <h2><TitleIcon icon={GraduationCap} />개인 역량 강화 활동 {data.activities.length}건</h2>
         {data.activities.length === 0 ? (
           <p className="muted">팀원역량에 적은 기록이 없습니다.</p>
         ) : (

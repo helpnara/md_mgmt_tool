@@ -1,3 +1,5 @@
+import TitleIcon from "./TitleIcon";
+import { ClipboardList, Paperclip } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { EditingNow, PencilBadge, useEditGate, usePresenceList } from "../presence";
@@ -171,7 +173,7 @@ export function AttachPanel({
   return (
     <div className={heading === "h3" ? "attachment-panel" : undefined}>
       <div className="card-head">
-        <Title>첨부 ({items.length})</Title>
+        <Title><TitleIcon icon={Paperclip} />첨부 ({items.length})</Title>
         {editable && (
           <div className="attach-actions">
             <span className="hint">이미지는 Ctrl+V, 파일은 끌어다 놓아도 됩니다.</span>
@@ -538,7 +540,7 @@ export function Logs({
   return (
     <div className="intake-logs">
       <div className="card-head timeline-head">
-        <h2>검토기록 ({intake.log_count}건)</h2>
+        <h2><TitleIcon icon={ClipboardList} />검토기록 ({intake.log_count}건)</h2>
         {intake.in_pool && !adding && (
           <div className="timeline-actions">
             {/* 쓰다 만 새 검토기록이 남아 있다 — [기록 추가] 를 누르면 되살아난다 (TODO 211 ③) */}

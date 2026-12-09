@@ -1,3 +1,5 @@
+import TitleIcon from "./TitleIcon";
+import { ChartColumn, NotebookPen, Target } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { experienceLink, personLink, screenLink } from "../nav";
@@ -26,7 +28,7 @@ export default function MyGrowthCard() {
   return (
     <div className="my-growth" data-testid="my-growth">
       <section className="card my-box" data-testid="my-growth-numbers">
-        <h3>{data.year}년 나의 숫자</h3>
+        <h3><TitleIcon icon={ChartColumn} />{data.year}년 나의 숫자</h3>
         <p className="hint">올해 내가 한 일 — 연말 회고 카드 · <a href={personLink(data.name)}>내 이력</a>과 같은 셈입니다. 다른 사람과 견주지 않습니다.</p>
         <div className="my-numbers">
           {tiles.map(([label, value]) => (
@@ -41,7 +43,7 @@ export default function MyGrowthCard() {
       <div className="my-cols">
         <div className="my-col">
           <section className="card my-box" data-testid="my-growth-goals">
-            <h3>올해 육성 목표</h3>
+            <h3><TitleIcon icon={Target} />올해 육성 목표</h3>
             <p className="hint">면담에서 팀장과 정한 목표입니다. 그 역량이 붙은 경험을 구조화 · 확정하면 "시작함" 으로 바뀝니다.</p>
             {data.goals.length === 0 ? (
               <p className="muted">올해 육성 목표가 아직 없습니다 — 다음 면담에서 팀장과 정합니다.</p>
@@ -84,7 +86,7 @@ export default function MyGrowthCard() {
         </div>
         <div className="my-col">
           <section className="card my-box" data-testid="my-growth-tidy">
-            <h3>경험 정리 할 것 {data.tidy_total}</h3>
+            <h3><TitleIcon icon={NotebookPen} />경험 정리 할 것 {data.tidy_total}</h3>
             <p className="hint">
               초안 {data.tidy_counts["초안"]} · 구조화 {data.tidy_counts["구조화"]} — 구조화 · 확정이 되어야 역량으로 셉니다. 확정은 팀장이 합니다.
             </p>

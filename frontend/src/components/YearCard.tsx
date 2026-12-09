@@ -1,3 +1,5 @@
+import TitleIcon from "./TitleIcon";
+import { CalendarRange } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { copyText, COPY_FAILED } from "../clipboard";
@@ -53,7 +55,7 @@ export default function YearCard({ name, years }: { name: string; years: string[
   return (
     <div className="card year-card" data-year-card>
       <div className="card-head">
-        <h2>
+        <h2><TitleIcon icon={CalendarRange} />
           <select value={year} onChange={(event) => setYear(event.target.value)} aria-label="나의 한 해 — 해 고르기" className="year-pick">
             {choices.map((item) => (
               <option key={item} value={item}>
