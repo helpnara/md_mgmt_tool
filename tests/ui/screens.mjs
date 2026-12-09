@@ -9128,6 +9128,9 @@ async function main() {
     await limit.press("Control+s");
     for (let i = 0; i < 40 && (await api.get("/api/settings")).attach_max_mb !== 2500; i += 1) await page.waitForTimeout(200);
     equal((await api.get("/api/settings")).attach_max_mb, 2500, "Ctrl+S 로 첨부 최대 크기 저장");
+    // 첫 저장의 응답이 카드에 다 그려진 뒤에 되돌린다(그 전에 치면 저장 중인 카드가 받아 주지 않는다)
+    await card.getByText("저장했습니다").first().waitFor({ timeout: 8000 });
+    await page.waitForTimeout(400);
     await limit.fill("2048");
     await limit.press("Control+s");
     for (let i = 0; i < 40 && (await api.get("/api/settings")).attach_max_mb !== 2048; i += 1) await page.waitForTimeout(200);
