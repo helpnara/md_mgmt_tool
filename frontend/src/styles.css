@@ -4121,3 +4121,18 @@ a.button-link.small, .button-link.ghost.small { border-color: var(--border-stron
 .title-icon { width: 32px; height: 32px; margin-right: 10px; vertical-align: middle; position: relative; top: -1px; }
 h3 > .title-icon { width: 28px; height: 28px; margin-right: 8px; }
 .ts-q-head .title-icon { margin-right: 6px; }
+
+/* ── 432 팀 공지 띠 — 탭 바로 위. 경고(노랑) · 위험(빨강)과 겹치지 않는 "특별" 계열(--ai) ───────────── */
+.notice-band { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--ai-300); border-left: 4px solid var(--ai-500); border-radius: var(--radius);
+  background: var(--ai-50); display: flex; flex-direction: column; gap: 6px; }
+.notice-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: var(--fs-sm); }
+.notice-line + .notice-line { border-top: 1px solid var(--ai-300); padding-top: 6px; }
+.notice-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: var(--radius);
+  background: var(--ai-500); color: var(--neutral-0); flex: none; }
+.notice-title { color: var(--ai-600); font-size: var(--fs-md); }
+.notice-memo { color: var(--text); }
+.notice-until { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+.notice-line .grow { flex: 1; }
+.notice-add { align-self: flex-start; font-size: var(--fs-xs); }
+.notice-empty { margin: 0 0 10px; display: flex; gap: 10px; align-items: center; font-size: var(--fs-xs); }
+.team-events .tag { background: var(--ai-50); color: var(--ai-600); }

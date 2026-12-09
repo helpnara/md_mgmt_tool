@@ -1,6 +1,6 @@
 import type { PresenceHolder, PresencePerson, NeedSuggest, Candidates, EducationView, PersonShape, EditDiff, Growth, GrowthGoal, Snapshot, SnapshotItem, Succession, SuccessionPlan, TeamReminders, ModeStatus, UpdateStatus, UpdateCheck, UpdateJob, TeamSkills, SkillMap, TeamSkillTarget, YearCard, YearCardListing, YearCardLines, ToolDictionary, RestoreJob, RunningTask, DemotePlan, Roadmap, Meeting, MeetingListing, Activity, ActivitySummary, AppSettings, BackupStatus, Dashboard, Home, MonthGrid, DocumentVersion, Entry, ErrorEntry, LinkFixReport, Meta, OpenDraft, Project, RenumberPlan, Report, ReportCandidate, ReportDiff, ReportHistoryItem, SearchResults, SpreadsheetPreview, Person, ProjectTypeRow, TrashItem, YearFix, FolderListing, Intake, IntakeDetail, IntakeListing, PromotionPlan, Partner, Experience, ExperienceListing, ExperiencePrompt, ExperienceResponseFile, ImportDecision, ImportPreview, SkillDictionary, UnknownTag, TagDecision, TagProposal, ExportOptions, ExportResult, ExportLogRow, AnonymizeCandidates, BackupJob, BackupEstimate, OpenTask, IntakeStats, MemberRequestItem, RestoreProjectItem, AccessStats, AccessLogRow } from "./types";
 import type { Attachment } from "./upload";
-import type { Contribution, EditItem, Health, Me, MyGrowth, MyWork, PersonHistory, RestoreResult, RetroDue, Visitor, YearReview } from "./types";
+import type { Contribution, EditItem, Health, Me, MyGrowth, MyWork, PersonHistory, TeamNotice, TeamNoticesActive, RestoreResult, RetroDue, Visitor, YearReview } from "./types";
 import { notifyError, notifyInfo } from "./notify";
 import { isManager } from "./me";
 
@@ -411,6 +411,12 @@ export const api = {
   myWork: () => request<MyWork>("/api/projects/my-work"),
   /** 426 — 팀원 홈 [나의 성장] 탭 */
   myGrowth: () => request<MyGrowth>("/api/projects/my-growth"),
+  /** 432 — 팀 전체 일정 · 공지 */
+  notices: () => request<{ items: TeamNotice[] } & TeamNoticesActive>("/api/notices"),
+  createNotice: (body: Partial<TeamNotice>) => request<TeamNotice>("/api/notices", { method: "POST", body: JSON.stringify(body) }),
+  updateNotice: (id: string, body: Partial<TeamNotice>) =>
+    request<TeamNotice>(`/api/notices/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deleteNotice: (id: string) => request<void>(`/api/notices/${encodeURIComponent(id)}`, { method: "DELETE" }),
   /** 426 — 홈 "이번 주 할 일" 한 줄 체크(줄 번호 · 글이 지금 파일과 같을 때만) */
   taskDone: (projectId: string, body: { entry_id: number | null; line: number; text: string }) =>
     request<{ ok: boolean }>(`/api/projects/${encodeURIComponent(projectId)}/tasks/done`, { method: "POST", body: JSON.stringify(body) }),

@@ -5,6 +5,7 @@ import sqlite3
 from fastapi import APIRouter, Depends, Query, Request
 
 from ..deps import get_db
+from .. import who
 from ..services import home as svc
 
 router = APIRouter(prefix="/api", tags=["home"])
@@ -24,6 +25,9 @@ def home(
         # TODO 206 ⑫ — 읽기 전용 공유에는 떠난 담당자의 사유 · 날짜를 주지 않는다 (명부 끝점은 막혀 있다).
         # 화면은 사유가 없으면 "떠남" 으로 그린다.
         gaps = data.get("this_week", {}).get("owner_gaps") or []
+        # 432 — 팀 일정 · 공지는 팀 안의 것: 팀원 PC 는 보고, 바깥(읽기 전용)에는 주지 않는다
+        if who.of(request).role != who.MEMBER:
+            data["this_week"]["team_notices"] = {"notices": [], "events": []}
         data["this_week"]["owner_gaps"] = [
             {key: value for key, value in item.items() if key not in ("left_reason", "left_on")} for item in gaps
         ]

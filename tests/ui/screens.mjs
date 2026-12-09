@@ -6188,6 +6188,21 @@ async function main() {
         await member.waitForTimeout(600);
         equal(await member.locator(".home-year").count(), 0, "팀원 [할 일] 에는 기준 연도가 없다");
       });
+      await check("팀 공지 띠 — 팀원 홈 어느 탭에서나 탭 위에 · 팀 일정은 팀 소식에 · 팀원은 보기만 (432)", async () => {
+        const today = new Date(); const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        const soon = new Date(today.getTime() + 5 * 86400000);
+        await call("POST", "/api/notices", { kind: "공지", title: "공지 시험 432", date: iso(today), memo: "자료 제출" });
+        await call("POST", "/api/notices", { kind: "일정", title: "팀 워크숍 432", date: iso(soon) });
+        for (const hash of ["#/", "#/?tab=growth", "#/?tab=status"]) {
+          await member.goto(`${outside}/${hash}`); await member.reload(); await member.waitForTimeout(1200);
+          const band = member.locator("[data-testid=notice-band]");
+          expect((await band.innerText()).includes("공지 시험 432"), `${hash} 공지 띠`);
+          const bandBox = await band.boundingBox(); const tabsBox = await member.locator(".home-tabs").boundingBox();
+          expect(bandBox && tabsBox && bandBox.y < tabsBox.y, `${hash} 띠가 탭 위`);
+          equal(await band.getByRole("button", { name: "고치기" }).count(), 0, "팀원은 고치기 없음");
+        }
+        expect((await member.locator("[data-testid=my-team-news] [data-testid=team-events]").innerText()).includes("팀 워크숍 432"), "팀 소식에 팀 일정");
+      });
       await check("팀원 PC 의 내 이력 — 자기 과제 줄에 [적기]/[고치기] 가 보이고 그 자리에서 저장된다 (243 B4)", async () => {
         await member.goto(`${outside}/#/person/${encodeURIComponent("가팀원")}`); await member.reload(); await member.waitForTimeout(1200);
         const item = member.locator(".person-project", { hasText: "둘이 하는 과제" });

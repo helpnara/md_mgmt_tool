@@ -27,6 +27,7 @@ from datetime import date as date_cls
 
 from .. import clock
 from ..config import CLASSIFICATION_KEYS, CLASSIFIED_TYPE, FINISHED_STATUSES, STATUS_KEYS, STATUSES
+from . import team_notices as team_notices_service
 from . import activities as activities_service
 from . import intakes as intakes_service
 from . import period as period_service
@@ -631,6 +632,8 @@ def summary(conn: sqlite3.Connection, year: str | None = None, period: str | Non
             # 다가오는 팀원 일정 · 지난 예정 확인 (TODO 221) — 역량 기록의 예정
             "team_upcoming": activities_service.upcoming(conn),
             "team_missed": activities_service.missed_plans(conn),
+            # 432 — 팀 전체 일정 · 공지(공지 띠 · 다가오는 일정에 함께). 읽기 전용 공유는 api 가 비운다
+            "team_notices": team_notices_service.active(),
             # 426 — 이번 달 마친 팀 과제(팀원 홈 [팀 현황] 맨 위 "팀 소식")
             "team_done_month": [
                 {"id": row["id"], "title": row["title"], "completed_at": row["completed_at"],

@@ -40,6 +40,7 @@ KIND_LABELS = {
     "experience": "경험",  # TODO 257
     "intake": "접수",
     "intake_log": "접수 검토기록",
+    "notice": "팀 일정 · 공지",  # TODO 432
 }
 
 

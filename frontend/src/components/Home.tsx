@@ -8,7 +8,7 @@ import { ChartColumn, Compass, FolderTree, Layers, ListChecks, Megaphone, Tags, 
 import IconTitle from "./IconTitle";
 import { api } from "../api";
 import { attempt, notifyError, notifyInfo } from "../notify";
-import type { ActivityBrief, BackupStatus, EditDiff, EditItem, TeamReminders, Home as HomeData, RetroDue, HomeSlice, Meta, StatusInfo } from "../types";
+import type { TeamNotice, ActivityBrief, BackupStatus, EditDiff, EditItem, TeamReminders, Home as HomeData, RetroDue, HomeSlice, Meta, StatusInfo } from "../types";
 import { listLink, personLink, projectLink, screenLink, useAddressBar } from "../nav";
 import { cellEffect, DASH, effectNumber, sinceText, sumBy, useLatest } from "../util";
 import LoadError from "./LoadError";
@@ -21,6 +21,7 @@ import ViewTabs from "./ViewTabs";
 import Explain from "./Explain";
 import MyWorkCard from "./MyWorkCard";
 import MyGrowthCard from "./MyGrowthCard";
+import TeamNoticeBand, { NoticeDialog } from "./TeamNoticeBand";
 import { changeLinkParams, DiffLines, diffCounts, itemDiffQuery, loadSeen, saveSeen } from "./EditChanges";
 import { getMe, isManager, isMember } from "../me";
 import { isReadonly } from "../readonly";
@@ -343,6 +344,7 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
   const [, redraw] = useState(0);
   useEffect(() => redraw((n) => n + 1), [tab]);
   const [allMembers, setAllMembers] = useState(false);
+  const [editingEvent, setEditingEvent] = useState<TeamNotice | null>(null);
   // 357 (C9) — 팀원별 표 정렬(화면 안에서, 브라우저에 기억)
   const memberSort = useLocalSort<HomeData["members"][number]>("home-members", {
     name: (m) => m.name, total: (m) => m.total, expected: (m) => m.effect_expected, verified: (m) => m.effect_verified,
@@ -523,7 +525,9 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
   const statClass = (count: number, alert = "") => ["home-stat go", count ? alert : "zero-stat"].filter(Boolean).join(" ");
 
   // ── [할 일] 탭 — 매일 여는 이유 (TODO 232 ①) ─────────────────────────────
-  const scheduleSide = (week.team_upcoming?.items.length ?? 0) > 0 || (week.team_missed?.length ?? 0) > 0 || teamEdits.length > 0
+  // 432 — 팀 전체 일정(사람 없음)도 "다가오는 일정" 에 함께
+  const teamEvents = week.team_notices?.events ?? [];
+  const scheduleSide = teamEvents.length > 0 || (week.team_upcoming?.items.length ?? 0) > 0 || (week.team_missed?.length ?? 0) > 0 || teamEdits.length > 0
     || Boolean(teamReminders && (teamReminders.snapshot_due || teamReminders.overdue.length > 0));
   const reportSide = retroDue.length > 0 || drafts.length > 0 || week.drafts > 0 || week.stale.length > 0 || week.owner_gaps_total > 0 || week.plans.length > 0 || (week.feedback_open?.total ?? 0) > 0 || (week.open_tasks?.total ?? 0) > 0 || (week.hold_review?.total ?? 0) > 0 || (week.member_requests?.length ?? 0) > 0;
   const todo = (
@@ -573,6 +577,13 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
       {/* 379 — 단 이름: 무엇을 보는 쪽인지 */}
       <h3 className="wk-col-title">팀 · 사람</h3>
       {/* 다가오는 팀원 일정 · 지난 예정 확인 (TODO 221) — 팀원 역량에 예정으로 적은 개인 역량 강화 활동. 30일 안 모두(232 ⑦ 그대로) */}
+      {teamEvents.length > 0 && (
+        <section className="wk-box wk-info" data-tone={"info"} data-testid="home-team-events">
+          <p className="hint"><b>다가오는 팀 일정</b> 사람 없이 팀 전체에 적은 일정입니다(30일 안 · 진행 중).</p>
+          <TeamEventList events={teamEvents} onEdit={isManager() && !isReadonly() ? setEditingEvent : undefined} />
+        </section>
+      )}
+      {editingEvent && <NoticeDialog initial={editingEvent} onClose={() => setEditingEvent(null)} onDone={() => { setEditingEvent(null); load(); }} />}
       {(week.team_upcoming?.items.length ?? 0) > 0 && (
         <section className="wk-box wk-info" data-tone={"info"}>
           <p className="hint">
@@ -1407,13 +1418,14 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
   // 426 E — 팀원 홈 [팀 현황] 맨 위 "팀 소식": 다가오는 팀 일정(팀장 홈과 같은 자료) · 이번 달 마친 팀 과제
   const doneMonth = week.team_done_month ?? [];
   const upcomingItems = week.team_upcoming?.items ?? [];
-  const teamNews = (upcomingItems.length > 0 || doneMonth.length > 0) ? (
+  const teamNews = (upcomingItems.length > 0 || doneMonth.length > 0 || teamEvents.length > 0) ? (
     <div className="card my-team-news" data-testid="my-team-news">
       <h2><TitleIcon icon={Megaphone} />팀 소식</h2>
       <div className="my-cols">
         <div className="my-col">
-          <p className="hint"><b>다가오는 팀 일정</b> 앞으로 {week.team_upcoming?.days ?? 30}일 안의 교육 · 행사, 지금 진행 중인 것.</p>
-          {upcomingItems.length === 0 ? <p className="muted">다가오는 일정이 없습니다.</p> : (
+          <p className="hint"><b>다가오는 팀 일정</b> 앞으로 {week.team_upcoming?.days ?? 30}일 안의 팀 일정 · 교육 · 행사, 지금 진행 중인 것.</p>
+          {teamEvents.length > 0 && <TeamEventList events={teamEvents} />}
+          {upcomingItems.length === 0 ? (teamEvents.length === 0 && <p className="muted">다가오는 일정이 없습니다.</p>) : (
             <ul className="home-stale home-upcoming">
               {upcomingItems.slice(0, 8).map((item) => (
                 <li key={item.id}>
@@ -1500,6 +1512,8 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
       </div>
 
       {/* 화면 안 탭 (TODO 232 ①) — 매일 보는 것과 보고 때 보는 것을 가른다 */}
+      {/* 432 — 팀 공지 띠: 탭 바로 위, 어느 탭에서나 같은 자리 */}
+      <TeamNoticeBand notices={data.this_week.team_notices?.notices ?? []} onChanged={load} />
       <ViewTabs
         label="홈 보기"
         className="home-tabs"
@@ -1537,4 +1551,25 @@ function groupBriefs(items: ActivityBrief[]): ActivityBrief[][] {
     else groups.set(key, [item]);
   }
   return [...groups.values()];
+}
+
+
+/** 432 — 팀 전체 일정 줄(남은 날 딱지 · 날짜 · 제목 · 메모). 팀장 쪽은 [고치기] */
+function TeamEventList({ events, onEdit }: { events: TeamNotice[]; onEdit?: (item: TeamNotice) => void }) {
+  return (
+    <ul className="home-stale team-events" data-testid="team-events">
+      {events.map((item) => (
+        <li key={item.id}>
+          <span className={item.ongoing ? "left-chip left-now" : (item.days_left ?? 99) <= 7 ? "left-chip left-soon" : "left-chip"}>
+            {item.ongoing ? "진행 중" : item.days_left === 0 ? "오늘" : `D-${item.days_left}`}
+          </span>
+          <span className="due">{item.date}{item.end_date && item.end_date !== item.date ? ` ~ ${item.end_date.slice(5)}` : ""}</span>
+          <span className="tag">팀</span>
+          <b>{item.title}</b>
+          {item.memo && <span className="muted">{item.memo}</span>}
+          {onEdit && <button type="button" className="ghost small" onClick={() => onEdit(item)}>고치기</button>}
+        </li>
+      ))}
+    </ul>
+  );
 }

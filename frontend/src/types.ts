@@ -829,6 +829,8 @@ export interface Home {
     team_missed?: ActivityBrief[];
     /** 426 — 이번 달 마친 팀 과제(팀원 홈 [팀 현황] 의 팀 소식) */
     team_done_month?: { id: string; title: string; completed_at: string; owners: string[] }[];
+    /** 432 — 팀 전체 일정 · 공지(읽기 전용 공유에는 빈 것) */
+    team_notices?: TeamNoticesActive;
   };
   team: HomeTeam;
   /** 최근 몇 해를 나란히. 왼쪽이 과거다. */
@@ -2192,3 +2194,19 @@ export interface MyGrowth {
   tidy_total: number;
   tidy_counts: { "초안": number; "구조화": number };
 }
+
+// ── TODO 432 — 팀 전체 일정 · 공지 ──────────────────────────────────────────
+export interface TeamNotice {
+  id: string;
+  kind: "공지" | "일정";
+  title: string;
+  memo: string;
+  date: string;
+  end_date: string | null;
+  author?: string;
+  /** 지금 띄울 것에만 — 공지는 게시 끝 날, 일정은 끝 날 */
+  until?: string;
+  days_left?: number;
+  ongoing?: boolean;
+}
+export interface TeamNoticesActive { notices: TeamNotice[]; events: TeamNotice[] }

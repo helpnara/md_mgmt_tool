@@ -15,7 +15,7 @@ import anyio
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import deps
-from .api import (access, presence, growth, mode, team_skills, update, yearcards, activities, attachments, dashboard, drafts, edits, entries, errors, experiences, export, folders, home, intakes,
+from .api import (access, notices, presence, growth, mode, team_skills, update, yearcards, activities, attachments, dashboard, drafts, edits, entries, errors, experiences, export, folders, home, intakes,
                   linkfix, meetings, meta, people, person_history, projects, reports, restore, roadmap, search,
                   settings, trash, versions)
 from . import mimefix, permissions, readcache, share, who
@@ -575,6 +575,7 @@ app.include_router(team_skills.router)  # 팀 역량 · 기술 스택 (TODO 284)
 app.include_router(growth.router)  # 개인 육성 목표 (TODO 292 C)
 app.include_router(mode.router)  # 체험 · 내 자료 (TODO 295)
 app.include_router(update.router)  # 업데이트 (TODO 298)
+app.include_router(notices.router)  # 팀 전체 일정 · 공지 (TODO 432)
 
 if FRONTEND_DIST.exists():
     @app.get("/assets/{name}")
