@@ -2431,6 +2431,9 @@ Nuvemshop *Nimbus* 디자인 시스템(MIT)의 **값만** 가져왔다 — 부�
 * **424** — `GET /api/growth/suggest`(권할 역량 · 까닭, 많아야 8개)는 [목표 적기] 를 열 때만. 팀 "가진 사람" 은 `person_skill_counts` 로 사람마다 한 번, `need_gaps(conn, have)` 에 넘겨 다시 훑지 않는다.
 * **425** — 편집기의 Ctrl+S 는 그 편집기의 [저장] 단추와 같은 함수(진행일지 `saveAndClose` — 저장하고 닫기). 보고만 [저장]이 열린 채라 Ctrl+S 도 열린 채.
 * **426** — 팀원 홈은 탭 셋([할 일] · [나의 성장] · [팀 현황]). [할 일] = `MyWorkCard`(숫자 띠 → 상자 `goToBox` · 두 단), [나의 성장] = `MyGrowthCard`(탭을 열 때만 `my-growth`), [팀 현황] 맨 위 팀 소식(`this_week.team_upcoming` · `team_done_month`). 할 일 체크는 `open_tasks.close_own`(389 `_close_line` 공용). 팀원 PC 도 `body.readonly` 라 홈 체크는 `isMember()` 로 연다.
+* **427** — 팀장 쪽 과제 PATCH 는 끝점이 `request.state.edit_actions`(개요 수정 · 일정 변경 · 과제 정보 수정)를 남기고 미들웨어 `_record_edit` 가 나눠 기록, 담당과 역할은 `target`. 팀원 홈 반응 `reactions.changes` = 쓰기 기록(`edits.by_others`) + 상태변경 진행일지.
+* **428** — 할 일 기한 표시 `(~…)` 가 있으면 그것만(`open_tasks.DUE_MARK`), 없으면 글 속 날짜. 서식 띠 [기한] = `mdEdit.setDue`, 읽기 화면은 `markdown.ts` 가 `.task-due` 딱지로.
+* **429** — 디자인 한 시스템: `main h1` 24 굵게 · 카드 제목 16 · 링크 `--accent-strong` · 표 머리 12/600 옅은 바탕 · 딱지 · 칩은 둥근 알약 · 목록 줄은 가는 선(강조 줄만 옅은 바탕) — `styles.css` 끝 "429" 묶음.
 * **316** — 많아질 때: 과제목록 표 머리 고정(넓은 화면, `--header-h` 아래) · 100줄씩(합계 · 표 복사는 전체) · 보고대상 30줄 · 로드맵 살펴볼 것 10건 · 보고이력 기본 "보고 있는 과제만". **315** — 로드맵 [3년 · 5년 · 전체], 10년 넘으면 처음 최근 5년 · 한 해 걸러 글자.
 * **318** — 부드러운 잠금: [수정] 앞에서 `GET /api/presence/lock` — 먼저 연 창(10분 입력 없음이면 제외)이 있으면 읽기 모드 안내 · [그래도 고치기] · 풀리면 "이제 고칠 수 있습니다". 개요 · 진행일지 · 요청 내용 · 검토기록. 409 는 그대로.
 * **314** — 메뉴 "과제접수". **313** — 돌아가기 이름 = 메뉴 이름(붙여 씀).

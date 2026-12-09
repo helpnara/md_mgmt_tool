@@ -3936,6 +3936,25 @@ async function main() {
     equal(await page.locator(".body-editor").count(), 0, "요청 내용 편집기가 Ctrl+S 뒤에도 열려 있다");
   });
 
+  await check("서식 띠 [기한] — 커서 줄 끝에 (~월/일) 을 달고 읽기 화면에 기한 딱지 (428)", async () => {
+    await go(`#/projects/${seeded.projectB}`);
+    await page.getByRole("button", { name: "기록 추가" }).click();
+    await page.waitForTimeout(500);
+    const box = page.locator(".entry-editor textarea").first();
+    await box.fill("- [ ] 기한 시험 428");
+    await box.press("End");
+    await page.locator(".entry-editor .md-toolbar").getByRole("button", { name: /할 일 기한/ }).click();
+    const pop = page.locator("[data-testid=md-due-pop]");
+    await pop.locator('input[type="date"]').fill("2026-12-24");
+    await pop.getByRole("button", { name: "달기" }).click();
+    const value = await box.inputValue();
+    expect(/- \[ \] 기한 시험 428 \(~(12\/24|2026-12-24)\)/.test(value), `기한 표시: ${value}`);
+    await box.press("Control+s");
+    await page.waitForTimeout(1200);
+    const entry = page.locator(".timeline .entry", { hasText: "기한 시험 428" }).first();
+    expect((await entry.locator(".task-due").innerText()).startsWith("~"), "읽기 화면 기한 딱지");
+  });
+
   await check("진행일지 Ctrl+S 는 [저장] 단추처럼 저장하고 닫는다 (425)", async () => {
     await go(`#/projects/${seeded.projectB}`);
     await page.getByRole("button", { name: "기록 추가" }).click();
