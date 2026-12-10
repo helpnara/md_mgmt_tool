@@ -419,7 +419,8 @@ function ChangeDiff({ params }: { params: Record<string, string> }) {
           {error ? <p className="error">{error}</p> : !diff ? <p className="muted">불러오는 중…</p> : (
             <>
               <p className="hint">{diffCounts(diff)}</p>
-              {diff.lines.length > 0 && <DiffLines lines={diff.lines} limit={12} />}
+              {/* 서식을 통째로 바꾸면 앞줄이 모두 지운 줄이라 더한 줄이 잘렸다 — 펼치면 다 보이고 상자 안에서 굴린다 */}
+              {diff.lines.length > 0 && <DiffLines lines={diff.lines} />}
             </>
           )}
         </div>

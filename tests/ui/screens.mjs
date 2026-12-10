@@ -3954,6 +3954,7 @@ async function main() {
     const dlg = page.locator("[data-testid=notice-list-dialog]");
     await dlg.waitFor({ timeout: 5000 });
     const row = dlg.locator("[data-testid=notice-row]", { hasText: "예약 공지 434" });
+    await row.first().waitFor({ timeout: 8000 });   // 창이 열린 뒤 목록을 불러온다
     equal(await row.count(), 1, "예약 공지가 목록에");
     expect((await dlg.innerText()).includes("예정"), "예정 묶음");
     await row.getByRole("button", { name: "고치기" }).click();
