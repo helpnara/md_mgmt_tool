@@ -4147,9 +4147,26 @@ h3 > .title-icon { width: 28px; height: 28px; margin-right: 8px; }
 
 /* ── 437 기한 — 확정(진함) · 추정(흐림) ───────────────────────────────────── */
 .due-guess { opacity: 0.6; font-style: italic; }
-button.due-guess { border: 1px dashed var(--border-strong); border-radius: var(--radius-pill); background: transparent; padding: 0 8px; min-height: 22px; cursor: pointer; }
+/* 단추 기본 글자색이 흰색이라 바탕을 비우면 글자가 안 보였다 — 글자색을 기한 색으로 */
+button.due-guess { border: 1px dashed var(--border-strong); border-radius: var(--radius-pill); background: var(--neutral-0); color: var(--muted-strong);
+  padding: 0 8px; min-height: 22px; font-size: var(--fs-xs); font-weight: 600; cursor: pointer; opacity: 1; }
+button.due-guess.due-warn { color: var(--warn); border-color: var(--warn); }
+button.due-guess.due-danger { color: var(--danger); border-color: var(--danger); }
+button.due-guess:hover { background: var(--neutral-50); }
 .due-guess-actions { display: inline-flex; gap: 6px; flex-basis: 100%; justify-content: flex-end; }
 .task-due-none { margin-left: 6px; font-size: var(--fs-xs); color: var(--muted); }
 .notice-more { align-self: flex-start; font-size: var(--fs-xs); }
-.notice-find { display: flex; gap: 8px; margin: 8px 0; }
-.notice-find input { flex: 1; min-width: 0; }
+/* 438 — 창을 넓히고(목록 줄이 460px 에 눌렸다) 찾기 칸은 넓게 · 해 고르기는 글자 폭만큼, 이름표를 붙여 한 줄에 */
+.name-dialog.notice-list-dialog { max-width: 760px; }
+.notice-find { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; margin: 4px 0 8px; }
+.notice-find input[type="search"] { width: 100%; min-width: 0; height: 36px; }
+.notice-find .notice-year { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: var(--fs-sm); color: var(--muted); }
+.notice-find .notice-year select { width: auto; height: 36px; }
+@media (max-width: 560px) { .notice-find { grid-template-columns: minmax(0, 1fr); } }
+/* 438 — 창 안 이름표는 기본이 세로(글 위 · 칸 아래)라 "지난 것" 이 고르기 위로 올라갔다 → 가로 한 줄 */
+.notice-list-dialog .notice-find label.notice-year { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; margin: 0; }
+.notice-list-dialog .notice-find label.notice-year select { margin: 0; }
+/* 줄 단추는 오른쪽 끝에 모은다 */
+.notice-list-dialog .notice-row-actions { margin-left: auto; display: inline-flex; gap: 6px; flex: none; }
+.notice-list-dialog li { align-items: center; }
+@media (max-width: 560px) { .notice-list-dialog .notice-find label.notice-year { justify-self: start; } }

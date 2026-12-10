@@ -151,12 +151,13 @@ function NoticeListDialog({ onClose, onChanged, onEdit }: { onClose: () => void;
       <span className="due">{item.date}{item.kind === "공지" || (item.end_date && item.end_date !== item.date) ? ` ~ ${windowEnd(item).slice(5)}` : ""}</span>
       <b>{item.title}</b>
       {item.memo && <span className="muted">{item.memo}</span>}
-      <span className="grow" />
-      <button type="button" className="ghost small" onClick={() => onEdit(item)}>고치기</button>
-      <button type="button" className="ghost small" onClick={async () => {
-        if (!window.confirm(`${item.kind} "${item.title}" 를 내릴까요? 삭제 보관함으로 옮깁니다.`)) return;
-        if (await attempt(() => api.deleteNotice(item.id))) { void load(0); onChanged(); }
-      }}>내리기</button>
+      <span className="notice-row-actions">
+        <button type="button" className="ghost small" onClick={() => onEdit(item)}>고치기</button>
+        <button type="button" className="ghost small" onClick={async () => {
+          if (!window.confirm(`${item.kind} "${item.title}" 를 내릴까요? 삭제 보관함으로 옮깁니다.`)) return;
+          if (await attempt(() => api.deleteNotice(item.id))) { void load(0); onChanged(); }
+        }}>내리기</button>
+      </span>
     </li>
   );
   return (
@@ -165,10 +166,12 @@ function NoticeListDialog({ onClose, onChanged, onEdit }: { onClose: () => void;
       <p className="hint">띠에는 게시 기간 안의 공지만 섭니다. 예약해 둔 공지 · 먼 일정 · 지난 것은 여기서 고치거나 내립니다.</p>
       <div className="notice-find">
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="찾기 — 제목 · 메모" aria-label="공지 · 일정 찾기" data-testid="notice-find" />
-        <select value={year} onChange={(e) => { setYear(e.target.value); setShowPast(true); }} aria-label="지난 것의 해">
-          <option value="">지난 것 — 모든 해</option>
-          {years.map((y) => <option key={y} value={y}>{y}년</option>)}
-        </select>
+        <label className="notice-year">지난 것
+          <select value={year} onChange={(e) => { setYear(e.target.value); setShowPast(true); }} aria-label="지난 것의 해">
+            <option value="">모든 해</option>
+            {years.map((y) => <option key={y} value={y}>{y}년</option>)}
+          </select>
+        </label>
       </div>
       {error && <p className="error">{error}</p>}
       {current === null ? <p className="muted">불러오는 중…</p> : (
