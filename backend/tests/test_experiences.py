@@ -175,7 +175,8 @@ def test_member_sees_only_own_and_cannot_write_viewer_blocked(team):  # noqa: F8
     owner, member, viewer = team["owner"], team["member"], team["viewer"]
     owner.post("/api/experiences", json={"person": "가팀원", "title": "내 것"})
     owner.post("/api/experiences", json={"person": "나팀원", "title": "남의 것"})
-    mine = member.get("/api/experiences", params={"person": "나팀원"}).json()   # 남을 물어도 자기 것만
+    assert member.get("/api/experiences", params={"person": "나팀원"}).status_code == 403   # 436 — 남을 물으면 막는다
+    mine = member.get("/api/experiences", params={"person": "가팀원"}).json()
     assert mine["person"] == "가팀원" and [item["title"] for item in mine["items"]] == ["내 것"]
     assert member.get("/api/experiences/E-001").status_code == 200
     assert member.get("/api/experiences/E-002").status_code == 403

@@ -16,6 +16,9 @@ def get_growth(request: Request, person: str = "", year: str = ""):
     if not user.manages:
         if user.role != who.MEMBER or not user.name:
             raise HTTPException(status_code=403, detail="육성 목표는 팀장과 본인만 봅니다.")
+        # 436 — 남의 것을 물으면 자기 것으로 바꿔 주지 않고 막는다(화면이 막는 것에만 기대지 않게)
+        if person and person.strip() != user.name:
+            raise HTTPException(status_code=403, detail="육성 목표는 팀장과 본인만 봅니다.")
         person = user.name                     # 팀원 PC — 자기 것만
     if not person:
         raise HTTPException(status_code=400, detail="사람을 고르세요.")
@@ -52,6 +55,9 @@ def shape(request: Request, person: str = "", period: str = "3y"):
     user = who.of(request)
     if not user.manages:
         if user.role != who.MEMBER or not user.name:
+            raise HTTPException(status_code=403, detail="사람 모양은 팀장과 본인만 봅니다.")
+        # 436 — 남의 것을 물으면 자기 것으로 바꿔 주지 않고 막는다(화면이 막는 것에만 기대지 않게)
+        if person and person.strip() != user.name:
             raise HTTPException(status_code=403, detail="사람 모양은 팀장과 본인만 봅니다.")
         person = user.name
     if not person:

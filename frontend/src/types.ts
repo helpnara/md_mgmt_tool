@@ -357,6 +357,8 @@ export interface Person {
   ips?: string[];
   /** 과제 담당 말고 이 이름이 적힌 기록 수 — 면담 · 교육 · 경험 · 접수 리더 · 담당과 역할 (TODO 275) */
   records?: number;
+  /** 433 — 다른 기록의 곳별 수(면담 · 역량 활동 · 경험 · 접수 리더 · 유관부서 · 담당과 역할) */
+  records_by?: Record<string, number>;
   /** 화면에서 이름 칸을 고쳤으면 옛 이름 — 서버가 계정 · PC 주소를 물려준다 (TODO 275) */
   former?: string;
 }
@@ -2177,7 +2179,9 @@ export interface MyWork {
     frozen: { id: number; project_id: string; project_title: string; report_date: string; frozen_at: string }[];
     entries: { id: number; project_id: string; project_title: string; title: string; date: string; author: string }[];
     /** 427 — 팀장 쪽이 내 과제를 고친 것(상태 변경 · 일정 변경 · 개요 수정 · 담당과 역할 수정) */
-    changes?: { project_id: string; project_title: string; action: string; date: string; by: string; detail: string; count: number }[];
+    changes?: { project_id: string; project_title: string; action: string; date: string; by: string; detail: string; count: number;
+      /** 435 — "개요 수정" 의 바뀐 줄 보기 열쇠 */
+      diff?: Record<string, string> }[];
   };
 }
 export interface MyGrowth {

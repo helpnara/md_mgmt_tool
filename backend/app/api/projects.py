@@ -514,9 +514,12 @@ class RequestClose(BaseModel):
 
 
 @router.get("/requests/pending")
-def pending_requests(conn: sqlite3.Connection = Depends(get_db)) -> dict:
-    """365 (D7) — 답하지 않은 팀원의 완료 · 보류 요청. 팀장 홈이 쓴다."""
+def pending_requests(request: Request, conn: sqlite3.Connection = Depends(get_db)) -> dict:
+    """365 (D7) — 답하지 않은 팀원의 완료 · 보류 요청. 팀장 홈이 쓴다. 436 — 팀장 쪽만(팀원 · 읽기 전용 403)."""
     from ..services import member_requests
+
+    if not who.of(request).manages:
+        raise HTTPException(status_code=403, detail="팀장 홈의 자료입니다.")
 
     return {"items": member_requests.pending(conn)}
 
@@ -568,6 +571,21 @@ def my_growth(request: Request, conn: sqlite3.Connection = Depends(get_db)) -> d
         return {"name": "", "year": "", "numbers": {}, "new_skills": [], "goals": [], "followups": [], "followups_total": 0,
                 "next_meeting": None, "tidy": [], "tidy_total": 0, "tidy_counts": {"초안": 0, "구조화": 0}}
     return my_work_service.my_growth(conn, name)
+
+
+@router.get("/my-work/diff")
+def my_work_diff(request: Request, project: str, since: str = "", person: str = "", base: str = "",
+                 first_at: str = "", last_at: str = "", conn: sqlite3.Connection = Depends(get_db)) -> dict:
+    """435 — 팀원 홈 반응의 "개요 수정" 을 누르면 바뀐 줄(305 의 보관본 ↔ 지금). 팀원은 **자기 담당 과제의 개요만**
+    (`/api/edits` 는 팀원에게 막혀 있다 — 이 끝점은 그 좁은 한 길)."""
+    from ..services import edit_diff
+
+    user = who.of(request)
+    if not user.manages:
+        mine = conn.execute("SELECT 1 FROM project_owner WHERE project_id = ? AND name = ?", (project, user.name)).fetchone()
+        if user.role != who.MEMBER or mine is None:
+            raise HTTPException(status_code=403, detail="자기 담당 과제의 바뀐 곳만 봅니다.")
+    return edit_diff.diff(conn, project, None, "개요 수정", since, person, first_at, last_at, base)
 
 
 @router.get("/title-check")

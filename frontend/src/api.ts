@@ -411,6 +411,8 @@ export const api = {
   myWork: () => request<MyWork>("/api/projects/my-work"),
   /** 426 — 팀원 홈 [나의 성장] 탭 */
   myGrowth: () => request<MyGrowth>("/api/projects/my-growth"),
+  /** 435 — 팀원 홈 반응 "개요 수정" 의 바뀐 줄 */
+  myWorkDiff: (params: Record<string, string>) => request<EditDiff>(`/api/projects/my-work/diff?${new URLSearchParams(params).toString()}`),
   /** 432 — 팀 전체 일정 · 공지 */
   notices: () => request<{ items: TeamNotice[] } & TeamNoticesActive>("/api/notices"),
   createNotice: (body: Partial<TeamNotice>) => request<TeamNotice>("/api/notices", { method: "POST", body: JSON.stringify(body) }),
@@ -474,7 +476,7 @@ export const api = {
     ),
   /** 이 보고를 AI 에게 넘길 글. **서버가 AI 를 부르지는 않는다** (TODO 71). */
   aiPrompt: (reportId: number) => request<{ text: string }>(`/api/reports/${reportId}/ai-prompt`),
-  people: () => request<{ people: Person[]; unregistered: { name: string; used: number }[] }>("/api/people"),
+  people: () => request<{ people: Person[]; unregistered: { name: string; used: number; records?: number; records_by?: Record<string, number> }[] }>("/api/people"),
   // 오늘 바깥에서 접속한 주소 (TODO 233)
   peopleVisitors: () => request<{ items: Visitor[] }>("/api/people/visitors"),
   // 지금 누구인가 (TODO 233)

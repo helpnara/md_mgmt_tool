@@ -3936,6 +3936,31 @@ async function main() {
     equal(await page.locator(".body-editor").count(), 0, "요청 내용 편집기가 Ctrl+S 뒤에도 열려 있다");
   });
 
+  await check("명부에 없는 이름 — 다른 기록을 곳별로 · 접수 리더만이면 다른 부서 안내 (433)", async () => {
+    await api.post("/api/intakes", { title: "곳별 시험 433", leader: "바깥부서433", leader_team: "품질팀" });
+    await go("#/settings");
+    const row = page.locator("[data-testid=unregistered] li", { hasText: "바깥부서433" });
+    await row.waitFor({ timeout: 8000 });
+    expect((await row.locator("[data-testid=records-by]").innerText()).includes("접수 리더 1"), "곳별 수");
+    equal(await row.locator("[data-testid=outsider-hint]").count(), 1, "다른 부서 안내");
+  });
+
+  await check("모든 공지 · 일정 — 예약 공지 · 지난 것까지 보고 고친다 (434)", async () => {
+    const d = new Date(Date.now() + 40 * 86400000);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    await api.post("/api/notices", { kind: "공지", title: "예약 공지 434", date: iso });
+    await go("#/");
+    await page.locator("[data-testid=notice-all]").first().click();
+    const dlg = page.locator("[data-testid=notice-list-dialog]");
+    await dlg.waitFor({ timeout: 5000 });
+    const row = dlg.locator("[data-testid=notice-row]", { hasText: "예약 공지 434" });
+    equal(await row.count(), 1, "예약 공지가 목록에");
+    expect((await dlg.innerText()).includes("예정"), "예정 묶음");
+    await row.getByRole("button", { name: "고치기" }).click();
+    await page.locator("[data-testid=notice-dialog]").waitFor({ timeout: 5000 });
+    await page.locator("[data-testid=notice-dialog]").getByRole("button", { name: "취소" }).click();
+  });
+
   await check("서식 띠 [기한] — 커서 줄 끝에 (~월/일) 을 달고 읽기 화면에 기한 딱지 (428)", async () => {
     await go(`#/projects/${seeded.projectB}`);
     await page.getByRole("button", { name: "기록 추가" }).click();
@@ -6202,6 +6227,15 @@ async function main() {
           equal(await band.getByRole("button", { name: "고치기" }).count(), 0, "팀원은 고치기 없음");
         }
         expect((await member.locator("[data-testid=my-team-news] [data-testid=team-events]").innerText()).includes("팀 워크숍 432"), "팀 소식에 팀 일정");
+      });
+      await check("팀원 홈 반응 — 팀장이 고친 개요의 [바뀐 곳 보기] (435)", async () => {
+        const both = (await call("GET", "/api/projects")).find((item) => item.title === "둘이 하는 과제");
+        await call("PATCH", `/api/projects/${both.id}`, { body: "## 배경\n\n팀장이 435 에 더한 줄" });
+        await member.goto(`${outside}/#/`); await member.reload(); await member.waitForTimeout(1400);
+        const line = member.locator("[data-testid=my-change]", { hasText: "개요 수정" }).first();
+        await line.locator("[data-testid=my-change-diff]").click();
+        await line.locator("[data-testid=edit-diff]").waitFor({ timeout: 8000 });
+        expect((await line.locator("[data-testid=edit-diff]").innerText()).includes("팀장이 435 에 더한 줄"), "바뀐 줄");
       });
       await check("팀원 PC 의 내 이력 — 자기 과제 줄에 [적기]/[고치기] 가 보이고 그 자리에서 저장된다 (243 B4)", async () => {
         await member.goto(`${outside}/#/person/${encodeURIComponent("가팀원")}`); await member.reload(); await member.waitForTimeout(1200);

@@ -46,8 +46,9 @@ def test_growth_goals_progress_and_member_reads_own(team):  # noqa: F811
     got = owner.get("/api/growth", params={"person": "가팀원", "year": year}).json()
     first = got["goals"][0]
     assert first["started"] and first["experiences"] == 1 and first["confirmed"] == 1 and got["started"] == 1
-    # 팀원 — 자기 것만 보고(다른 사람을 물어도 자기 것), 고치지 못한다
-    mine = member.get("/api/growth", params={"person": "나팀원"}).json()
+    # 팀원 — 자기 것만 보고(436 — 다른 사람을 물으면 403), 고치지 못한다
+    assert member.get("/api/growth", params={"person": "나팀원"}).status_code == 403
+    mine = member.get("/api/growth", params={"person": "가팀원"}).json()
     assert mine["person"] == "가팀원" and len(mine["goals"]) == 2
     assert member.put(f"/api/growth/가팀원/{year}", json={"goals": []}).status_code == 403
     assert viewer.get("/api/growth", params={"person": "가팀원"}).status_code == 403
@@ -140,7 +141,8 @@ def test_person_shape_own_only(team):  # noqa: F811
     assert shape["업무"]["experiences"] == 1 and shape["기술"]["skills"] == 1 and shape["리더십"]["skills"] == 0   # 최근 3년
     every = {a["axis"]: a for a in owner.get("/api/growth/shape", params={"person": "가팀원", "period": "all"}).json()["axes"]}
     assert every["리더십"]["skills"] == 1
-    assert member.get("/api/growth/shape", params={"person": "나팀원"}).json()["person"] == "가팀원"
+    assert member.get("/api/growth/shape", params={"person": "나팀원"}).status_code == 403   # 436
+    assert member.get("/api/growth/shape", params={"person": "가팀원"}).json()["person"] == "가팀원"
     assert viewer.get("/api/growth/shape", params={"person": "가팀원"}).status_code == 403
 
 

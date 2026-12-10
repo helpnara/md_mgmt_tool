@@ -4,9 +4,10 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api } from "../api";
 import { listLink, personLink, projectLink } from "../nav";
 import { withoutDue } from "../mdEdit";
+import { DiffLines, diffCounts } from "./EditChanges";
 import { isMember } from "../me";
 import { isReadonly } from "../readonly";
-import type { Meta, MyTask, MyWork, MyWorkProject } from "../types";
+import type { EditDiff, Meta, MyTask, MyWork, MyWorkProject } from "../types";
 import StatusBadge from "./StatusBadge";
 
 /**
@@ -274,6 +275,8 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
                     <span className="muted">
                       {item.detail ? `${item.detail} · ` : ""}{item.by || "팀장"} · {item.date}{item.count > 1 ? ` · ${item.count}번` : ""}
                     </span>
+                    {/* 435 — 개요 수정은 바뀐 줄을 그 자리에서 */}
+                    {item.diff && <ChangeDiff params={item.diff} />}
                   </li>
                 ))}
                 {othersEntries.map((item) => (
@@ -397,4 +400,30 @@ function reportStateText(report: MyWorkProject["report"]): string {
   const after = report.unreported_entries > 0 ? ` · 보고 뒤 일지 ${report.unreported_entries}건` : " · 보고 뒤 일지 없음";
   if (report.never_reported) return `아직 보고 안 함${after}`;
   return `마지막 보고 ${report.days_since_report ?? "?"}일 전${after}`;
+}
+
+
+/** 435 — [바뀐 곳 보기] 를 누르면 그때 한 번 불러 펼친다(팀장 홈 "팀원이 고친 것" 의 반대 방향) */
+function ChangeDiff({ params }: { params: Record<string, string> }) {
+  const [open, setOpen] = useState(false);
+  const [diff, setDiff] = useState<EditDiff | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      <button type="button" className="link-button my-change-toggle" data-testid="my-change-diff" onClick={() => {
+        setOpen((v) => !v);
+        if (!diff && !error) api.myWorkDiff(params).then(setDiff).catch((err: Error) => setError(err.message));
+      }}>{open ? "접기" : "바뀐 곳 보기"}</button>
+      {open && (
+        <div className="my-change-diff">
+          {error ? <p className="error">{error}</p> : !diff ? <p className="muted">불러오는 중…</p> : (
+            <>
+              <p className="hint">{diffCounts(diff)}</p>
+              {diff.lines.length > 0 && <DiffLines lines={diff.lines} limit={12} />}
+            </>
+          )}
+        </div>
+      )}
+    </>
+  );
 }

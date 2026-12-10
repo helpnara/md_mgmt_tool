@@ -47,16 +47,20 @@ def overview(conn: sqlite3.Connection) -> dict[str, Any]:
     from .activities import split_people
 
     records: dict[str, int] = {}
-    for sql in ("SELECT person AS name, COUNT(*) AS n FROM meeting GROUP BY person",
-                "SELECT person AS name, COUNT(*) AS n FROM activity GROUP BY person",
-                "SELECT person AS name, COUNT(*) AS n FROM experience GROUP BY person",
-                "SELECT leader AS name, COUNT(*) AS n FROM intake WHERE leader IS NOT NULL AND leader != '' GROUP BY leader",
-                "SELECT person AS name, COUNT(*) AS n FROM project_partner WHERE person != '' GROUP BY person",
-                "SELECT name, COUNT(*) AS n FROM project_contribution WHERE derived = 0 GROUP BY name"):
+    # 433 — 곳별 수도 함께(합계는 그대로). 화면이 "접수 리더 2 · 유관부서 1" 처럼 나눠 보인다
+    records_by: dict[str, dict[str, int]] = {}
+    for place, sql in (("면담", "SELECT person AS name, COUNT(*) AS n FROM meeting GROUP BY person"),
+                       ("역량 활동", "SELECT person AS name, COUNT(*) AS n FROM activity GROUP BY person"),
+                       ("경험", "SELECT person AS name, COUNT(*) AS n FROM experience GROUP BY person"),
+                       ("접수 리더", "SELECT leader AS name, COUNT(*) AS n FROM intake WHERE leader IS NOT NULL AND leader != '' GROUP BY leader"),
+                       ("유관부서", "SELECT person AS name, COUNT(*) AS n FROM project_partner WHERE person != '' GROUP BY person"),
+                       ("담당과 역할", "SELECT name, COUNT(*) AS n FROM project_contribution WHERE derived = 0 GROUP BY name")):
         try:
             for row in conn.execute(sql):
                 for name in split_people(row["name"]):
                     records[name] = records.get(name, 0) + row["n"]
+                    by = records_by.setdefault(name, {})
+                    by[place] = by.get(place, 0) + row["n"]
         except sqlite3.Error:
             continue
     split_used: dict[str, int] = {}
@@ -72,14 +76,16 @@ def overview(conn: sqlite3.Connection) -> dict[str, Any]:
                 "used": used.get(person["name"], 0),
                 "unfinished": unfinished.get(person["name"], 0),
                 "records": records.get(person["name"], 0),
+                "records_by": records_by.get(person["name"], {}),
             }
             for person in registered
         ],
         # 명부에 없는데 과제에 쓰이고 있는 이름. 오타이거나, 명부에 넣어야 할 사람이다.
         # 275 — 과제 담당이 아니라 면담 · 교육 · 경험 · 접수에만 남은 이름도(used 0, records n)
         "unregistered": [
-            {"name": name, "used": count, "records": records.get(name, 0)} for name, count in used.items() if name not in names
-        ] + [{"name": name, "used": 0, "records": n} for name, n in sorted(others.items())],
+            {"name": name, "used": count, "records": records.get(name, 0), "records_by": records_by.get(name, {})}
+            for name, count in used.items() if name not in names
+        ] + [{"name": name, "used": 0, "records": n, "records_by": records_by.get(name, {})} for name, n in sorted(others.items())],
     }
 
 

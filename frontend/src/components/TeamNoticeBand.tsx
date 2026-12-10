@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CalendarDays, Megaphone } from "lucide-react";
 import { api } from "../api";
 import { isManager } from "../me";
@@ -14,6 +14,7 @@ import Modal from "./Modal";
 export default function TeamNoticeBand({ notices, onChanged }: { notices: TeamNotice[]; onChanged: () => void }) {
   const manager = isManager();
   const [editing, setEditing] = useState<Partial<TeamNotice> | null>(null);
+  const [showAll, setShowAll] = useState(false);
   if (!notices.length && !manager) return null;
   return (
     <>
@@ -37,14 +38,21 @@ export default function TeamNoticeBand({ notices, onChanged }: { notices: TeamNo
               )}
             </div>
           ))}
-          {manager && <button type="button" className="link-button notice-add" onClick={() => setEditing({ kind: "공지" })}>+ 공지 · 일정 적기</button>}
+          {manager && (
+            <span className="notice-tools">
+              <button type="button" className="link-button notice-add" onClick={() => setEditing({ kind: "공지" })}>+ 공지 · 일정 적기</button>
+              <button type="button" className="link-button notice-add" onClick={() => setShowAll(true)} data-testid="notice-all">모든 공지 · 일정</button>
+            </span>
+          )}
         </section>
       ) : (
         <p className="notice-empty">
           <span className="muted">띄운 공지가 없습니다 — 팀원 홈 맨 위에 보입니다.</span>
           <button type="button" className="link-button" onClick={() => setEditing({ kind: "공지" })} data-testid="notice-add">+ 공지 · 일정 적기</button>
+          <button type="button" className="link-button" onClick={() => setShowAll(true)} data-testid="notice-all">모든 공지 · 일정</button>
         </p>
       )}
+      {showAll && <NoticeListDialog onClose={() => setShowAll(false)} onChanged={onChanged} onEdit={(item) => { setShowAll(false); setEditing(item); }} />}
       {editing && <NoticeDialog initial={editing} onClose={() => setEditing(null)} onDone={() => { setEditing(null); onChanged(); }} />}
     </>
   );
@@ -99,4 +107,71 @@ export function NoticeDialog({ initial, onClose, onDone }: { initial: Partial<Te
 function shortDay(iso: string): string {
   const [, m, d] = iso.split("-").map(Number);
   return `${m}/${d}`;
+}
+
+
+/**
+ * 434 — 모든 공지 · 일정(팀장 쪽). 띠에는 게시 기간 안의 공지만 서서, 시작일을 앞날로 적은 예약 공지 · 30일 넘게 남은 일정 ·
+ * 지난 것은 볼 곳도 고칠 곳도 없었다. 예정 · 게시 중(진행 중) · 지난 것으로 나눠 줄마다 [고치기] · [내리기].
+ */
+function NoticeListDialog({ onClose, onChanged, onEdit }: { onClose: () => void; onChanged: () => void; onEdit: (item: TeamNotice) => void }) {
+  const [items, setItems] = useState<TeamNotice[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = () => api.notices().then((data) => setItems(data.items)).catch((err: Error) => setError(err.message));
+  useEffect(() => { void load(); }, []);
+  const today = todayIso();
+  const groups: [string, TeamNotice[]][] = [["게시 중 · 진행 중", []], ["예정", []], ["지난 것", []]];
+  for (const item of items ?? []) {
+    const end = windowEnd(item);
+    if (item.date > today) groups[1][1].push(item);
+    else if (end < today) groups[2][1].push(item);
+    else groups[0][1].push(item);
+  }
+  groups[2][1].reverse();
+  return (
+    <Modal label="모든 공지 · 일정" onClose={onClose} className="name-dialog notice-list-dialog" testId="notice-list-dialog">
+      <h2>모든 공지 · 일정</h2>
+      <p className="hint">띠에는 게시 기간 안의 공지만 섭니다. 예약해 둔 공지 · 먼 일정 · 지난 것은 여기서 고치거나 내립니다.</p>
+      {error && <p className="error">{error}</p>}
+      {items === null ? <p className="muted">불러오는 중…</p> : items.length === 0 ? <p className="muted">적은 공지 · 일정이 없습니다.</p> : groups.map(([label, list]) => list.length > 0 && (
+        <section key={label} className="notice-group">
+          <h3>{label} {list.length}</h3>
+          <ul className="home-stale">
+            {list.map((item) => (
+              <li key={item.id} data-testid="notice-row">
+                <span className={item.kind === "공지" ? "tag notice-kind" : "tag"}>{item.kind}</span>
+                <span className="due">{item.date}{item.kind === "공지" || (item.end_date && item.end_date !== item.date) ? ` ~ ${windowEnd(item).slice(5)}` : ""}</span>
+                <b>{item.title}</b>
+                {item.memo && <span className="muted">{item.memo}</span>}
+                <span className="grow" />
+                <button type="button" className="ghost small" onClick={() => onEdit(item)}>고치기</button>
+                <button type="button" className="ghost small" onClick={async () => {
+                  if (!window.confirm(`${item.kind} "${item.title}" 를 내릴까요? 삭제 보관함으로 옮깁니다.`)) return;
+                  if (await attempt(() => api.deleteNotice(item.id))) { void load(); onChanged(); }
+                }}>내리기</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      <div className="form-actions"><span className="grow" /><button type="button" className="ghost" onClick={onClose}>닫기</button></div>
+    </Modal>
+  );
+}
+
+/** 공지는 끝 날(비우면 시작 + 14일), 일정은 끝 날(비우면 그날) — 서버(`team_notices._with_window`)와 같은 셈 */
+function windowEnd(item: TeamNotice): string {
+  if (item.end_date) return item.end_date;
+  if (item.kind === "일정") return item.date;
+  const d = new Date(`${item.date}T00:00:00`);
+  d.setDate(d.getDate() + 14);
+  return isoOf(d);
+}
+
+function isoOf(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function todayIso(): string {
+  return isoOf(new Date());
 }

@@ -138,6 +138,9 @@ def _name(value: str) -> str:
 def list_experiences(request: Request, person: str = Query(..., min_length=1, max_length=40),
                      conn: sqlite3.Connection = Depends(get_db)) -> dict:
     user = who.of(request)
+    if user.role == who.MEMBER and _name(person) != user.name:
+        # 436 — 남의 경험을 물으면 자기 것으로 바꿔 주지 않고 막는다
+        raise HTTPException(status_code=403, detail="자기 경험만 봅니다.")
     name = user.name if user.role == who.MEMBER else _name(person)
     return {"person": name, **svc.listing(conn, name)}
 

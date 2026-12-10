@@ -169,7 +169,9 @@ def changes(conn: sqlite3.Connection, name: str, project_ids: list[str]) -> list
     rows: list[dict[str, Any]] = []
     for item in edits.by_others(project_ids, name, REACTION_DAYS, CHANGE_ACTIONS):
         rows.append({"project_id": item["project_id"], "action": item["action"], "date": str(item.get("at", ""))[:10],
-                     "by": item.get("name") or "", "detail": ""})
+                     "by": item.get("name") or "", "detail": "",
+                     # 435 — 바뀐 줄 보기의 열쇠(305 와 같은 것): 이 쓰기의 시각 · 고치기 전 보관본
+                     "at": item.get("at", ""), "real": item.get("real") or "", "base": item.get("base") or ""})
     marks = ",".join("?" * len(project_ids))
     for row in conn.execute(
             f"SELECT e.project_id, e.date, e.title, e.author FROM entry e JOIN entry_tag et ON et.entry_id = e.id JOIN tag t ON t.id = et.tag_id"
@@ -181,8 +183,19 @@ def changes(conn: sqlite3.Connection, name: str, project_ids: list[str]) -> list
         key = (row["project_id"], row["action"], row["date"])
         if key in grouped:
             grouped[key]["count"] += 1
+            # 새 것부터 오므로 묶이는 것은 더 이른 쓰기 — 바뀐 줄은 그 첫 쓰기 직전 보관본부터
+            if row.get("at"):
+                grouped[key]["diff"] = {**grouped[key].get("diff", {}), "since": row["real"] or row["at"], "base": row["base"], "first_at": row["at"]}
             continue
         grouped[key] = {**row, "project_title": titles.get(row["project_id"], ""), "count": 1}
+        if row["action"] == "개요 수정" and row.get("at"):
+            grouped[key]["diff"] = {"project": row["project_id"], "action": "개요 수정", "person": row["by"],
+                                    "since": row["real"] or row["at"], "base": row["base"], "first_at": row["at"], "last_at": row["at"]}
+    for row in grouped.values():
+        for key in ("at", "real", "base"):
+            row.pop(key, None)
+        if row["action"] != "개요 수정":
+            row.pop("diff", None)
     out = sorted(grouped.values(), key=lambda r: (r["date"], r["project_id"]), reverse=True)
     return out[:REACTION_LIMIT * 2]
 

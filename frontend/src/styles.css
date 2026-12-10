@@ -4136,3 +4136,11 @@ h3 > .title-icon { width: 28px; height: 28px; margin-right: 8px; }
 .notice-add { align-self: flex-start; font-size: var(--fs-xs); }
 .notice-empty { margin: 0 0 10px; display: flex; gap: 10px; align-items: center; font-size: var(--fs-xs); }
 .team-events .tag { background: var(--ai-50); color: var(--ai-600); }
+
+/* ── 433 · 434 ─────────────────────────────────────────────────────────────── */
+.unregistered-who .outsider-hint { font-style: italic; }
+.notice-tools { display: inline-flex; gap: 14px; align-self: flex-start; }
+.notice-group h3 { margin: 12px 0 4px; font-size: var(--fs-sm); }
+.notice-list-dialog .tag.notice-kind { background: var(--ai-50); color: var(--ai-600); }
+.my-change-toggle { font-size: var(--fs-xs); }
+.my-change-diff { flex-basis: 100%; margin: 4px 0 2px; }
