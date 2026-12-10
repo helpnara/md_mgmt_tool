@@ -157,3 +157,22 @@ def delete(notice_id: str) -> None:
     target = paths.unique_path(settings.trash_dir, f"{path.stem}-{datetime.now():%Y%m%d%H%M%S}", ".md")
     paths.move(path, target)
     trash_service.record("notice", label=f"{item['kind']} · {item['date']} {item['title']}", moved_to=target, origin=path, project_id=None)
+
+
+def split(q: str = "", year: str = "", offset: int = 0, limit: int = 20) -> dict[str, Any]:
+    """438 — 지금 · 예정(모두)과 지난 것(새 것부터, 해 · 찾기 · 쪽 나눔)을 나눠 준다. 여러 해 쌓여도 창이 가볍게."""
+    today = clock.today()
+    current, past = [], []
+    for item in listing():
+        item = _with_window(item, today)
+        (past if item["until"] < today.isoformat() else current).append(item)
+    years = sorted({i["date"][:4] for i in past}, reverse=True)
+    words = [w for w in (q or "").lower().split() if w]
+    if words:
+        match = lambda i: all(w in f"{i['title']} {i['memo']}".lower() for w in words)  # noqa: E731
+        current = [i for i in current if match(i)]
+        past = [i for i in past if match(i)]
+    if year:
+        past = [i for i in past if i["date"].startswith(year)]
+    past.sort(key=lambda i: (i["until"], i["id"]), reverse=True)
+    return {"items": current, "past": past[offset:offset + limit], "past_total": len(past), "past_years": years}

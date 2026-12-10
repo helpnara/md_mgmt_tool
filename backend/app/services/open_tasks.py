@@ -26,15 +26,84 @@ _DUE_PATTERNS = (
 # 428 — 기한 표시 `(~12/10)` · `(~2026-12-10)` · `(~12월 10일)` — 서식 띠 [기한] 이 넣는다. 있으면 이것만 본다
 DUE_MARK = re.compile(r"\(~\s*([^)]+?)\s*\)")
 
+# 437 — 팀 표기(괄호 안, 앞에 ~ 가 붙기도): (12/13) · (12/초) · (12/중) · (12/말) · (12월) · (26.12월) · (27년).
+# 기한은 그 기간의 **끝 날**까지 — 초순 10일 · 중순 20일 · 말/월 말일 · 해 12월 31일.
+PAREN = re.compile(r"\(\s*~?\s*([^()]{1,20}?)\s*\)")
+NO_DUE = "기한 없음"   # [기한 아님] 이 줄 끝에 남기는 표시 — 글 속 날짜를 기한으로 읽지 않는다
+_TEAM_FORMS = (
+    ("ymd", re.compile(r"^(?P<y>20\d\d)[-./](?P<m>\d{1,2})[-./](?P<d>\d{1,2})$")),
+    ("md", re.compile(r"^(?P<m>\d{1,2})/(?P<d>\d{1,2})$")),
+    ("mdk", re.compile(r"^(?P<m>\d{1,2})월\s*(?P<d>\d{1,2})일$")),
+    ("part", re.compile(r"^(?P<m>\d{1,2})/(?P<p>초|중|말)$")),
+    ("ym", re.compile(r"^(?P<y>\d{2})\.\s*(?P<m>\d{1,2})월$")),
+    ("m", re.compile(r"^(?P<m>\d{1,2})월$")),
+    ("y", re.compile(r"^(?P<y>\d{2}|20\d\d)년$")),
+)
+
+
+def _month_end(year: int, month: int) -> "date":
+    from datetime import date as date_cls, timedelta
+
+    first_next = date_cls(year + (month == 12), 1 if month == 12 else month + 1, 1)
+    return first_next - timedelta(days=1)
+
+
+def _team_due(inner: str, today: "date") -> tuple[str, str] | None:
+    """괄호 안 한 덩이를 팀 표기로 읽는다 → (기한 ISO, 딱지 글). 아니면 None."""
+    from datetime import date as date_cls
+
+    inner = inner.strip()
+    for kind, pattern in _TEAM_FORMS:
+        m = pattern.match(inner)
+        if not m:
+            continue
+        g = m.groupdict()
+        try:
+            if kind == "y":
+                year = int(g["y"]) + (2000 if len(g["y"]) == 2 else 0)
+                return date_cls(year, 12, 31).isoformat(), inner
+            month = int(g["m"])
+            if not 1 <= month <= 12:
+                return None
+            explicit = g.get("y")
+            year = (int(explicit) + (2000 if len(explicit) == 2 else 0)) if explicit else today.year
+            if kind in ("ymd", "md", "mdk"):
+                day = date_cls(year, month, int(g["d"]))
+            elif kind == "part":
+                day = date_cls(year, month, 10) if g["p"] == "초" else date_cls(year, month, 20) if g["p"] == "중" else _month_end(year, month)
+            else:   # "m" · "ym"
+                day = _month_end(year, month)
+        except ValueError:
+            return None
+        if not explicit and (today - day).days > 183:
+            try:
+                day = day.replace(year=day.year + 1) if kind in ("ymd", "md", "mdk") or day.day <= 28 else _month_end(day.year + 1, day.month)
+            except ValueError:
+                return None
+        return day.isoformat(), inner
+    return None
+
+
+def due_info(text: str, today: "date") -> dict | None:
+    """437 — 기한 · 확정인가 · 딱지. 괄호 안 팀 표기(앞 ~ 포함)가 있으면 **확정**(첫 것), `(기한 없음)` 이면 기한 없음,
+    아니면 옛 글처럼 글 속 날짜를 **추정**으로."""
+    for found in PAREN.finditer(text):
+        inner = found.group(1)
+        if inner.strip() == NO_DUE:
+            return None
+        team = _team_due(inner, today)
+        if team:
+            return {"due": team[0], "certain": True, "label": team[1]}
+    guess = _date_in(text, today)
+    if guess:
+        return {"due": guess, "certain": False, "label": f"{int(guess[5:7])}/{int(guess[8:10])}"}
+    return None
+
 
 def due_in(text: str, today: "date") -> str | None:
-    """426 — 할 일 글 속 날짜(2026-12-10 · 12/10 · 12월 10일)를 기한으로 읽는다. 해가 없으면 올해 —
-    반년 넘게 지난 날이면 내년으로 본다(12월에 적은 "1/5").
-    428 — 줄에 기한 표시 `(~…)` 가 있으면 **그것만** 읽는다(글 속 다른 날짜 · "3/4 분기" 는 보지 않는다). 없으면 옛 글처럼 글 속 날짜."""
-    marked = DUE_MARK.search(text)
-    if marked:
-        return _date_in(marked.group(1), today)
-    return _date_in(text, today)
+    """426 · 428 · 437 — 기한 ISO 만(확정 · 추정 구분 없이)."""
+    info = due_info(text, today)
+    return info["due"] if info else None
 
 
 def _date_in(text: str, today: "date") -> str | None:
@@ -82,7 +151,10 @@ def project_tasks(conn: sqlite3.Connection, project_id: str) -> list[dict[str, A
     today = clock.today()
     items = _project_tasks(conn, project_id)
     for item in items:
-        item["due"] = due_in(item["text"], today)
+        info = due_info(item["text"], today)
+        item["due"] = info["due"] if info else None
+        item["due_certain"] = bool(info and info["certain"])
+        item["due_label"] = info["label"] if info else ""
     return items
 
 
@@ -211,6 +283,30 @@ def close_own(conn: sqlite3.Connection, project_id: str, entry_id: int | None, l
     _close_line(conn, project_id, entry_id, line, text, "done")
 
 
+def mark_due(conn: sqlite3.Connection, project_id: str, entry_id: int | None, line: int, text: str, action: str,
+             member: str | None = None, today: "date | None" = None) -> None:
+    """437 — 추정 기한을 [기한으로 확정](그 날짜를 팀 표기 괄호로 줄 끝에) · [기한 아님](`(기한 없음)`)으로 정한다.
+    줄 번호 · 글이 지금 파일과 같을 때만, 팀원은 개요 · 자기 일지 줄만(close_own 과 같은 규칙)."""
+    from .. import clock
+
+    if action not in ("confirm", "none"):
+        raise ValueError("confirm 또는 none 만 됩니다.")
+    if entry_id is not None:
+        row = conn.execute("SELECT project_id, author FROM entry WHERE id = ?", (entry_id,)).fetchone()
+        if row is None or row["project_id"] != project_id:
+            raise CarriedChanged("그 일지를 찾지 못했습니다 — 다시 불러와 주세요.")
+        if member is not None and (row["author"] or "") != member:
+            raise PermissionError("남이 쓴 진행일지의 할 일은 그 사람이나 팀장이 정합니다.")
+    info = due_info(text, today or clock.today())
+    if action == "confirm":
+        if not info:
+            raise ValueError("이 줄에서 날짜를 찾지 못했습니다.")
+        mark = f" ({int(info['due'][5:7])}/{int(info['due'][8:10])})"
+    else:
+        mark = f" ({NO_DUE})"
+    _close_line(conn, project_id, entry_id, line, text, "suffix:" + mark)
+
+
 def _close_line(conn: sqlite3.Connection, source_project: str, entry_id: int | None, line: int, text: str, action: str) -> None:
     """한 과제(개요 또는 진행일지) 파일의 할 일 한 줄을 닫는다 — 389 · 426 이 함께 쓴다."""
     from .. import clock
@@ -233,6 +329,13 @@ def _close_line(conn: sqlite3.Connection, source_project: str, entry_id: int | N
     found = OPEN_TASK.match(lines[line])
     if not found or found.group(1).strip() != text.strip():
         raise CarriedChanged("다른 곳에서 먼저 고쳤습니다 — 다시 불러와 주세요.")
+    if action.startswith("suffix:"):   # 437 — 체크하지 않고 줄 끝에 표시만 단다
+        lines[line] = lines[line].rstrip() + action[len("suffix:"):]
+        doc.body = "\n".join(lines)
+        md.save(path, doc)
+        index_project(conn, directory)
+        conn.commit()
+        return
     done = lines[line].replace("[ ]", "[x]", 1)
     if action == "drop":
         today = clock.today().isoformat()

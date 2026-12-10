@@ -414,11 +414,18 @@ export const api = {
   /** 435 — 팀원 홈 반응 "개요 수정" 의 바뀐 줄 */
   myWorkDiff: (params: Record<string, string>) => request<EditDiff>(`/api/projects/my-work/diff?${new URLSearchParams(params).toString()}`),
   /** 432 — 팀 전체 일정 · 공지 */
-  notices: () => request<{ items: TeamNotice[] } & TeamNoticesActive>("/api/notices"),
+  /** 438 — 게시 중 · 예정(`items`) + 지난 것을 나눠(`past` · `past_total` · `past_years`), 찾기 · 해 */
+  notices: (params: { q?: string; year?: string; offset?: number; limit?: number } = {}) => {
+    const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)]));
+    return request<{ items: TeamNotice[]; past: TeamNotice[]; past_total: number; past_years: string[] } & TeamNoticesActive>(`/api/notices${query.toString() ? `?${query}` : ""}`);
+  },
   createNotice: (body: Partial<TeamNotice>) => request<TeamNotice>("/api/notices", { method: "POST", body: JSON.stringify(body) }),
   updateNotice: (id: string, body: Partial<TeamNotice>) =>
     request<TeamNotice>(`/api/notices/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) }),
   deleteNotice: (id: string) => request<void>(`/api/notices/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  /** 437 — 추정 기한을 확정(줄 끝에 팀 표기) · 기한 아님(`(기한 없음)`) */
+  taskDue: (projectId: string, body: { entry_id: number | null; line: number; text: string; action: "confirm" | "none" }) =>
+    request<{ ok: boolean }>(`/api/projects/${encodeURIComponent(projectId)}/tasks/due`, { method: "POST", body: JSON.stringify(body) }),
   /** 426 — 홈 "이번 주 할 일" 한 줄 체크(줄 번호 · 글이 지금 파일과 같을 때만) */
   taskDone: (projectId: string, body: { entry_id: number | null; line: number; text: string }) =>
     request<{ ok: boolean }>(`/api/projects/${encodeURIComponent(projectId)}/tasks/done`, { method: "POST", body: JSON.stringify(body) }),

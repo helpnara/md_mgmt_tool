@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Body, HTTPException, Request
+from fastapi import APIRouter, Body, HTTPException, Query, Request
 
 from .. import who
 from ..services import settings as settings_service
@@ -20,9 +20,11 @@ def _manager(request: Request) -> who.User:
 
 
 @router.get("")
-def list_notices() -> dict:
-    """모두(관리 화면) + 지금 띄울 것(홈 공지 띠 · 팀 소식)."""
-    return {"items": svc.listing(), **svc.active()}
+def list_notices(q: str = Query("", max_length=60), year: str = Query("", pattern=r"^(\d{4})?$"),
+                 offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100)) -> dict:
+    """지금 띄울 것(홈 공지 띠 · 팀 소식) + 438 — 게시 중 · 예정은 모두(`items`), 지난 것은 새 것부터 나눠(`past` ·
+    `past_total` · `past_years`). 찾기(`q`, 제목 · 메모) · 해(`year`, 지난 것)."""
+    return {**svc.split(q, year, offset, limit), **svc.active()}
 
 
 @router.post("", status_code=201)

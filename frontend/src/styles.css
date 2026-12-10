@@ -4144,3 +4144,12 @@ h3 > .title-icon { width: 28px; height: 28px; margin-right: 8px; }
 .notice-list-dialog .tag.notice-kind { background: var(--ai-50); color: var(--ai-600); }
 .my-change-toggle { font-size: var(--fs-xs); }
 .my-change-diff { flex-basis: 100%; margin: 4px 0 2px; max-height: 280px; overflow: auto; }
+
+/* ── 437 기한 — 확정(진함) · 추정(흐림) ───────────────────────────────────── */
+.due-guess { opacity: 0.6; font-style: italic; }
+button.due-guess { border: 1px dashed var(--border-strong); border-radius: var(--radius-pill); background: transparent; padding: 0 8px; min-height: 22px; cursor: pointer; }
+.due-guess-actions { display: inline-flex; gap: 6px; flex-basis: 100%; justify-content: flex-end; }
+.task-due-none { margin-left: 6px; font-size: var(--fs-xs); color: var(--muted); }
+.notice-more { align-self: flex-start; font-size: var(--fs-xs); }
+.notice-find { display: flex; gap: 8px; margin: 8px 0; }
+.notice-find input { flex: 1; min-width: 0; }

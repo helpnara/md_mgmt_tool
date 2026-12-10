@@ -3945,6 +3945,34 @@ async function main() {
     equal(await row.locator("[data-testid=outsider-hint]").count(), 1, "다른 부서 안내");
   });
 
+  await check("공지가 쌓일 때 — 띠는 3건 + n건 더 · 지난 것은 접혀 20건씩 · 찾기 (438)", async () => {
+    const t = new Date(); const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    for (let i = 0; i < 5; i += 1) await api.post("/api/notices", { kind: "공지", title: `띠 공지 438-${i}`, date: iso(t) });
+    for (let i = 0; i < 23; i += 1) await api.post("/api/notices", { kind: "공지", title: `지난 공지 438-${String(i).padStart(2, "0")}`, date: iso(new Date(t.getTime() - (60 + i) * 86400000)) });
+    await go("#/");
+    const band = page.locator("[data-testid=notice-band]");
+    await band.waitFor({ timeout: 8000 });
+    equal(await band.locator("[data-testid=notice-line]").count(), 3, "띠 3건");
+    await band.locator("[data-testid=notice-more]").click();
+    expect(await band.locator("[data-testid=notice-line]").count() >= 5, "펼치면 모두");
+    await page.locator("[data-testid=notice-all]").first().click();
+    const dlg = page.locator("[data-testid=notice-list-dialog]");
+    await dlg.waitFor({ timeout: 5000 });
+    await dlg.locator("[data-testid=notice-past-toggle]").waitFor({ timeout: 5000 });
+    equal(await dlg.locator("[data-testid=notice-past]").count(), 0, "지난 것은 접혀 있다");
+    await dlg.locator("[data-testid=notice-past-toggle]").click();
+    await dlg.locator("[data-testid=notice-past] li").first().waitFor({ timeout: 5000 });
+    equal(await dlg.locator("[data-testid=notice-past] li").count(), 20, "20건씩");
+    await dlg.locator("[data-testid=notice-past-more]").click();
+    for (let i = 0; i < 20 && (await dlg.locator("[data-testid=notice-past] li").count()) <= 20; i += 1) await page.waitForTimeout(200);
+    expect(await dlg.locator("[data-testid=notice-past] li").count() > 20, "더 보기");
+    await dlg.locator("[data-testid=notice-find]").fill("438-07");
+    await page.waitForTimeout(900);
+    const found = await dlg.locator("[data-testid=notice-past] li").allInnerTexts();
+    expect(found.length === 1 && found[0].includes("지난 공지 438-07"), `찾기: ${found.join(" | ")}`);
+    await dlg.getByRole("button", { name: "닫기" }).click();
+  });
+
   await check("모든 공지 · 일정 — 예약 공지 · 지난 것까지 보고 고친다 (434)", async () => {
     const d = new Date(Date.now() + 40 * 86400000);
     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -3974,7 +4002,7 @@ async function main() {
     await pop.locator('input[type="date"]').fill("2026-12-24");
     await pop.getByRole("button", { name: "달기" }).click();
     const value = await box.inputValue();
-    expect(/- \[ \] 기한 시험 428 \(~(12\/24|2026-12-24)\)/.test(value), `기한 표시: ${value}`);
+    expect(/- \[ \] 기한 시험 428 \((12\/24|2026-12-24)\)/.test(value), `기한 표시(437 팀 표기): ${value}`);
     await box.press("Control+s");
     await page.waitForTimeout(1200);
     const entry = page.locator(".timeline .entry", { hasText: "기한 시험 428" }).first();
@@ -6228,6 +6256,20 @@ async function main() {
           equal(await band.getByRole("button", { name: "고치기" }).count(), 0, "팀원은 고치기 없음");
         }
         expect((await member.locator("[data-testid=my-team-news] [data-testid=team-events]").innerText()).includes("팀 워크숍 432"), "팀 소식에 팀 일정");
+      });
+      await check("팀원 홈 남은 할 일 — 팀 표기는 확정, 글 속 날짜는 추정 → [기한으로 확정] (437)", async () => {
+        const both = (await call("GET", "/api/projects")).find((item) => item.title === "둘이 하는 과제");
+        await call("POST", `/api/projects/${both.id}/entries`, { title: "기한 437", author: "가팀원", body: "- [ ] 팀 표기 437 (12/말)\n- [ ] 추정 437 회의 12/20" });
+        await member.goto(`${outside}/#/`); await member.reload(); await member.waitForTimeout(1400);
+        const tasks = member.locator("[data-testid=my-tasks]");
+        const team = tasks.locator("li", { hasText: "팀 표기 437" });
+        expect(!(await team.innerText()).includes("추정"), `팀 표기는 확정: ${await team.innerText()}`);
+        expect(!(await team.innerText()).includes("(12/말)"), "목록에서는 표기 글자 빼고 딱지로");
+        const guess = tasks.locator("li", { hasText: "추정 437" });
+        await guess.locator("[data-testid=due-guess]").click();
+        await guess.getByRole("button", { name: /기한으로 확정/ }).click();
+        await member.waitForTimeout(1200);
+        expect(!(await tasks.locator("li", { hasText: "추정 437" }).innerText()).includes("추정 ·") && !(await tasks.locator("li", { hasText: "추정 437" }).innerText()).includes("· 추정"), "확정 뒤 추정 표시 없음");
       });
       await check("팀원 홈 반응 — 팀장이 고친 개요의 [바뀐 곳 보기] (435)", async () => {
         const both = (await call("GET", "/api/projects")).find((item) => item.title === "둘이 하는 과제");

@@ -558,7 +558,9 @@ export default function ProjectHeaderCards({ v }: { v: DetailView }) {
                   <button type="button" className="linkish" onClick={() => overviewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}>☐ {withoutDue(task.text)}</button>
                 )}
                 {/* 428 — 기한 딱지 */}
-                {task.due && <span className="task-due" title="기한">~{task.due.slice(5).replace("-", "/")}</span>}
+                {task.due && (task.due_certain
+                  ? <span className="task-due" title={`기한 ${task.due}`}>~{task.due_label || task.due.slice(5).replace("-", "/")}</span>
+                  : <span className="task-due due-guess" title="글 속 날짜로 짐작한 기한 — 홈에서 확정할 수 있습니다">~{task.due_label} · 추정</span>)}
               </li>
             ))}
           </ul>

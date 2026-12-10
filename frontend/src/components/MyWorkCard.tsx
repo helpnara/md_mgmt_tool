@@ -24,6 +24,7 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
   const [error, setError] = useState<string | null>(null);
   const [taskError, setTaskError] = useState<string | null>(null);
   const [busyTask, setBusyTask] = useState<string | null>(null);
+  const [guessOpen, setGuessOpen] = useState<string | null>(null);
   const load = useCallback(() => {
     api.myWork().then(setWork).catch((err: Error) => setError(err.message));
   }, []);
@@ -52,6 +53,21 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
   const dueText = (days: number | null) =>
     days === null ? null : days < 0 ? `마감 ${-days}일 지남` : days === 0 ? "오늘 마감" : `D-${days}`;
   const reactionCount = work.praises.filter((item) => item.new).length + memos.length + feedbackTotal + frozen.length + othersEntries.length + leaderChanges.length;
+
+  async function markDue(task: MyTask, action: "confirm" | "none") {
+    if (!task.project_id) return;
+    setBusyTask(taskKey(task));
+    setTaskError(null);
+    try {
+      await api.taskDue(task.from_project ?? task.project_id, { entry_id: task.entry_id, line: task.line, text: task.text, action });
+      setGuessOpen(null);
+      load();
+    } catch (err) {
+      setTaskError((err as Error).message);
+    } finally {
+      setBusyTask(null);
+    }
+  }
 
   async function check(task: MyTask) {
     if (!task.project_id) return;
@@ -173,7 +189,22 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
                       <a className="muted my-task-where" href={projectLink(task.project_id ?? "", task.entry_id ? { entry: task.entry_id } : undefined)}>
                         {task.project_title}{task.from_project ? ` · ${task.from_project}에서 넘어옴` : task.entry_id ? "" : " · 개요"}
                       </a>
-                      <span className={dueClass(task.days_left)}>{dueLabel(task)}</span>
+                      {/* 437 — 추정(글 속 날짜만) 기한은 흐린 딱지, 누르면 [기한으로 확정] · [기한 아님] */}
+                      {task.due && !task.due_certain && canCheck && !task.from_project ? (
+                        <button type="button" className={`${dueClass(task.days_left)} due-guess`} data-testid="due-guess"
+                          title="글 속 날짜를 기한으로 짐작했습니다 — 눌러서 확정하거나 기한이 아니라고 정합니다"
+                          onClick={() => setGuessOpen(guessOpen === key ? null : key)}>{dueLabel(task)} · 추정</button>
+                      ) : (
+                        <span className={`${dueClass(task.days_left)}${task.due && !task.due_certain ? " due-guess" : ""}`}>
+                          {dueLabel(task)}{task.due && !task.due_certain ? " · 추정" : ""}
+                        </span>
+                      )}
+                      {guessOpen === key && (
+                        <span className="due-guess-actions">
+                          <button type="button" className="ghost small" disabled={busyTask !== null} onClick={() => void markDue(task, "confirm")}>기한으로 확정 ({task.due_label})</button>
+                          <button type="button" className="ghost small" disabled={busyTask !== null} onClick={() => void markDue(task, "none")}>기한 아님</button>
+                        </span>
+                      )}
                     </li>
                   );
                 })}

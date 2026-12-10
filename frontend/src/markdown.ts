@@ -58,12 +58,13 @@ renderer.core.ruler.after("inline", "task_items", (state) => {
     for (let k = 0; k < kids.length; k += 1) {
       const t = kids[k];
       if (t.type !== "text") continue;
-      const m = t.content.match(/\s*\(~\s*([^)]+?)\s*\)/);
+      // 437 — 팀 표기(괄호 안, 앞 ~ 포함)만 딱지로. (기한 없음) 은 흐린 글로
+      const m = t.content.match(/\s*\(\s*~?\s*(\d{1,2}\/\d{1,2}|\d{1,2}\/(?:초|중|말)|\d{2}\.\s*\d{1,2}월|\d{1,2}월\s*\d{1,2}일|\d{1,2}월|\d{2}년|20\d\d년|20\d\d[-./]\d{1,2}[-./]\d{1,2}|기한 없음)\s*\)/);
       if (!m || m.index === undefined) continue;
       const after = t.content.slice(m.index + m[0].length);
       t.content = t.content.slice(0, m.index);
       const chip = new state.Token("html_inline", "", 0);
-      chip.content = ` <span class="task-due" title="기한">~${escapeHtml(m[1])}</span>`;
+      chip.content = m[1] === "기한 없음" ? ` <span class="task-due-none">(기한 없음)</span>` : ` <span class="task-due" title="기한">~${escapeHtml(m[1])}</span>`;
       const rest = new state.Token("text", "", 0);
       rest.content = after;
       kids.splice(k + 1, 0, chip, rest);

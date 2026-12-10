@@ -52,6 +52,8 @@ _RULES: list[tuple[str, re.Pattern[str], str]] = [
     ("POST", re.compile(r"^/api/errors/client$"), "화면 오류 기록"),
     # 426 — 홈 "이번 주 할 일" 체크 — 담당 과제의 개요 · 자기 일지 줄(남의 일지인지는 끝점이 본다)
     ("POST", re.compile(r"^/api/projects/(?P<project>[^/]+)/tasks/done$"), "할 일 체크"),
+    # 437 — 추정 기한 확정 · 기한 아님(같은 규칙 — 개요 · 자기 일지 줄)
+    ("POST", re.compile(r"^/api/projects/(?P<project>[^/]+)/tasks/due$"), "할 일 기한 정하기"),
     # 390 — 진행일지를 다른 과제로 옮기기 · 다음 단계로 이어 쓰기 — 자기 일지 · 담당 과제(옮겨 갈 과제도 담당인지는 끝점이 본다)
     ("POST", re.compile(r"^/api/entries/(?P<entry>\d+)/move$"), "진행일지 옮기기"),
     ("POST", re.compile(r"^/api/entries/(?P<entry>\d+)/continue$"), "진행일지 이어 쓰기"),

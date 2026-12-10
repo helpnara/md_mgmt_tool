@@ -2110,6 +2110,8 @@ export interface OpenTask {
   text: string;
   /** 428 — 기한(표시 `(~12/10)` 또는 글 속 날짜). 없으면 null */
   due?: string | null;
+  due_certain?: boolean;
+  due_label?: string;
 }
 export interface MyWorkProject {
   /** 345 — 이 과제의 남은 할 일 수 */
@@ -2171,6 +2173,9 @@ export interface MyTask extends OpenTask {
   author: string;
   /** 여기서 바로 체크해도 되는 줄(개요 · 내가 쓴 일지 · 넘어온 것) */
   can_check: boolean;
+  /** 437 — 괄호 안 팀 표기면 true(확정), 글 속 날짜만이면 false(추정) */
+  due_certain?: boolean;
+  due_label?: string;
 }
 export interface MyWork {
   tasks?: MyTask[];

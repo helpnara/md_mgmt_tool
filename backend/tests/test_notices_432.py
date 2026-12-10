@@ -17,7 +17,7 @@ def test_notices_crud_window_and_roles(team):  # noqa: F811
     data = member.get("/api/notices").json()
     assert [n["title"] for n in data["notices"]] == ["연말 성과 공유회 안내"] and data["notices"][0]["until"] == "2026-11-01"
     assert [e["title"] for e in data["events"]] == ["팀 워크숍"] and data["events"][0]["days_left"] == 8
-    assert len(data["items"]) == 4
+    assert len(data["items"]) == 3 and data["past_total"] == 1 and [p["title"] for p in data["past"]] == ["지난 공지"]   # 438
     # 홈에도 — 팀원 PC 는 보이고 읽기 전용에는 비어 있다
     assert member.get("/api/home").json()["this_week"]["team_notices"]["notices"][0]["id"] == nid
     assert viewer.get("/api/home").json()["this_week"]["team_notices"] == {"notices": [], "events": []}

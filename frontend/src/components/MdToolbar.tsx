@@ -243,7 +243,7 @@ export default function MdToolbar({ target }: { target: RefObject<HTMLTextAreaEl
       {btn("•", "글머리 목록 (-)", active.line === "bullet", () => line("bullet"))}
       {btn("1.", "번호 목록 (1.)", active.line === "number", () => line("number"))}
       {btn("☐", "할 일 목록 (- [ ])", active.line === "task", () => line("task"))}
-      {btn("기한", "할 일 기한 — 날짜를 고르면 줄 끝에 (~12/10) 을 답니다", dueOpen, () => setDueOpen((v) => !v), "md-due")}
+      {btn("기한", "할 일 기한 — 날짜를 고르면 줄 끝에 (12/10) · (12/말) 처럼 팀 표기로 답니다", dueOpen, () => setDueOpen((v) => !v), "md-due")}
       {btn("❝", "인용 (>)", active.line === "quote", () => line("quote"))}
       {btn("⇤", "내어쓰기 (Shift+Tab)", false, () => run((t, s, e) => shiftLines(t, s, e, false)))}
       {btn("⇥", "들여쓰기 (Tab)", false, () => run((t, s, e) => shiftLines(t, s, e, true)))}
@@ -258,6 +258,14 @@ export default function MdToolbar({ target }: { target: RefObject<HTMLTextAreaEl
         <span className="md-due-pop" role="group" aria-label="할 일 기한" data-testid="md-due-pop" onMouseDown={(event) => { if (!(event.target instanceof HTMLInputElement)) event.preventDefault(); }}>
           <input type="date" aria-label="기한 날짜" value={dueValue} onChange={(event) => setDueValue(event.target.value)} />
           <button type="button" className="ghost small" disabled={!dueValue} onClick={() => { run((t, s) => setDue(t, s, dueText(dueValue))); setDueOpen(false); }}>달기</button>
+          {/* 437 — 팀 표기: 고른 날짜의 달 초순 · 중순 · 말 */}
+          {(["초", "중", "말"] as const).map((part) => (
+            <button key={part} type="button" className="ghost small" disabled={!dueValue}
+              title={`(${Number(dueValue.slice(5, 7))}/${part}) — ${part === "초" ? "10일" : part === "중" ? "20일" : "말일"}까지`}
+              onClick={() => { run((t, s) => setDue(t, s, `${Number(dueValue.slice(5, 7))}/${part}`)); setDueOpen(false); }}>
+              {part === "초" ? "초순" : part === "중" ? "중순" : "이달 말"}
+            </button>
+          ))}
           <button type="button" className="ghost small" onClick={() => { run((t, s) => setDue(t, s, "")); setDueOpen(false); }}>빼기</button>
         </span>
       )}

@@ -722,6 +722,36 @@ def task_done(project_id: str, payload: TaskDone, request: Request, conn: sqlite
     return {"ok": True}
 
 
+class TaskDue(BaseModel):
+    entry_id: int | None = None
+    line: int
+    text: str
+    action: str  # confirm · none
+
+
+@router.post("/{project_id}/tasks/due")
+def task_due(project_id: str, payload: TaskDue, request: Request, conn: sqlite3.Connection = Depends(get_db)) -> dict:
+    """437 — 추정 기한을 [기한으로 확정] · [기한 아님]. 줄 끝에 팀 표기 `(12/13)` · `(기한 없음)` 을 단다."""
+    from ..services import open_tasks
+    from ..vault.paths import FileInUseError
+
+    if conn.execute("SELECT 1 FROM project WHERE id = ?", (project_id,)).fetchone() is None:
+        raise HTTPException(status_code=404, detail="과제를 찾을 수 없습니다.")
+    user = who.of(request)
+    try:
+        open_tasks.mark_due(conn, project_id, payload.entry_id, payload.line, payload.text, payload.action,
+                            member=user.name if user.role == who.MEMBER else None)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except open_tasks.CarriedChanged as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except FileInUseError as exc:
+        raise HTTPException(status_code=423, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True}
+
+
 class CarriedClose(BaseModel):
     source_project: str
     entry_id: int | None = None

@@ -126,10 +126,13 @@ def my_tasks(conn: sqlite3.Connection, name: str, project_ids: list[str], today:
         authors = {row["id"]: row["author"] or "" for row in conn.execute(f"SELECT id, author FROM entry WHERE id IN ({marks})", entry_ids)}
     out = []
     for item in items:
-        due = open_tasks.due_in(item["text"], today)
+        info = open_tasks.due_info(item["text"], today)
+        due = info["due"] if info else None
         carried = bool(item.get("from_project"))
         out.append({
             **item, "due": due, "days_left": (date.fromisoformat(due) - today).days if due else None,
+            # 437 — 괄호 안 팀 표기면 확정, 글 속 날짜만이면 추정(흐린 딱지 · 확정하기)
+            "due_certain": bool(info and info["certain"]), "due_label": info["label"] if info else "",
             "author": authors.get(item["entry_id"], "") if item.get("entry_id") else "",
             "can_check": carried or not item.get("entry_id") or authors.get(item["entry_id"], "") == name,
         })

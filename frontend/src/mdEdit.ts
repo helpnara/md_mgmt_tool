@@ -272,8 +272,9 @@ export function linkProject(text: string, caret: number, id: string, title: stri
 
 
 // ── 428 할 일 기한 `(~12/10)` ─────────────────────────────────────────────────
-/** 기한 표시 — 서버(`open_tasks.DUE_MARK`)와 같은 모양. 있으면 이것만 기한으로 읽는다 */
-export const DUE_MARK = /\s*\(~\s*([^)]+?)\s*\)/;
+/** 기한 표시 — 437 팀 표기(괄호 안, 앞에 ~ 가 붙기도): (12/13) · (12/초) · (12/중) · (12/말) · (12월) · (26.12월) · (27년)
+ *  · (2026-12-13) · (12월 13일), 그리고 [기한 아님] 의 (기한 없음). 서버 `open_tasks._TEAM_FORMS` 와 같은 모양 */
+export const DUE_MARK = /\s*\(\s*~?\s*(\d{1,2}\/\d{1,2}|\d{1,2}\/(?:초|중|말)|\d{2}\.\s*\d{1,2}월|\d{1,2}월\s*\d{1,2}일|\d{1,2}월|\d{2}년|20\d\d년|20\d\d[-./]\d{1,2}[-./]\d{1,2}|기한 없음)\s*\)/;
 
 /** "2026-12-10" → 올해면 "12/10", 다른 해면 "2026-12-10" */
 export function dueText(iso: string, today = new Date()): string {
@@ -292,11 +293,11 @@ export function setDue(text: string, caret: number, due: string): Edit {
     const m = ln.match(/^(\s*)([-*+]\s|\d+[.)]\s)?(.*)$/)!;
     ln = `${m[1]}- [ ] ${m[3]}`;
   }
-  const out = due ? `${ln.replace(/\s+$/, "")} (~${due})` : ln.replace(/\s+$/, "");
+  const out = due ? `${ln.replace(/\s+$/, "")} (${due})` : ln.replace(/\s+$/, "");   // 437 — 팀 표기 그대로(앞 ~ 없이)
   return { from: a, to: b, insert: out, selStart: a + out.length, selEnd: a + out.length };
 }
 
-/** 할 일 글에서 기한 표시를 뺀 것(홈 · 목록에서 기한은 딱지로 따로 보인다) */
+/** 할 일 글에서 기한 표시를 뺀 것(홈 · 목록에서 기한은 딱지로 따로 보인다) — 팀 표기 · (기한 없음) 모두 */
 export function withoutDue(text: string): string {
   return text.replace(DUE_MARK, "").trim();
 }
