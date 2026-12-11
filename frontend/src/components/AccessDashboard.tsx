@@ -63,9 +63,11 @@ export default function AccessDashboard() {
   }, [range, custom]);
   const params = useMemo(() => ({ from: period.from, to: period.to, person, role }), [period, person, role]);
 
+  const [loadedAt, setLoadedAt] = useState<Date | null>(null);
   const load = useCallback(() => {
     setError(null);
-    api.accessStats(params).then(setStats).catch((err: Error) => setError(err.message));
+    // 447 — 받아온 시각을 남겨 "마지막 고침" 으로 보인다
+    api.accessStats(params).then((data) => { setStats(data); setLoadedAt(new Date()); }).catch((err: Error) => setError(err.message));
   }, [params]);
   useEffect(load, [load]);
   // 지금 접속 중 — 1분마다(탭이 보일 때만)
@@ -119,6 +121,7 @@ export default function AccessDashboard() {
         <span className="ax-live" data-testid="ax-live" title={stats?.live.who.join(", ") || undefined}>
           <span className={stats?.live.count ? "ax-dot" : "ax-dot off"} />
           지금 접속 중 {stats?.live.count ?? 0}명 · 1분마다 새로 고침
+          {loadedAt && <span className="ax-loaded" data-testid="ax-loaded"> · 마지막 고침 {stamp(loadedAt)}</span>}
         </span>
       </div>
       {error && <InlineRetry what="접속 현황" message={error} onRetry={load} />}
@@ -435,4 +438,11 @@ function SpeedLines({ daily }: { daily: AccessStats["daily"] }) {
       {daily.map((d, i) => <rect key={`h${d.date}`} x={L + i * step - step / 2} y={T} width={step} height={H - B - T} fill="transparent"><title>{`${d.date} · p50 ${d.p50 ?? "-"} ms · p95 ${d.p95 ?? "-"} ms`}</title></rect>)}
     </svg></div>
   );
+}
+
+
+/** 447 — "12/11 14:05:32" (이 PC 의 시각) */
+function stamp(d: Date): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${d.getMonth() + 1}/${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
 }

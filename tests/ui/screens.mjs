@@ -9150,6 +9150,8 @@ async function main() {
     const board = page.locator("[data-testid=access-dashboard]");
     await board.locator("[data-testid=ax-kpis]").waitFor({ timeout: 15000 });
     equal(await board.locator(".ax-kpi").count(), 6, "숫자 칸 여섯");
+    // 447 — "1분마다 새로 고침" 끝에 마지막 고침 일시
+    expect(/마지막 고침 \d{1,2}\/\d{1,2} \d{2}:\d{2}:\d{2}/.test(await board.locator("[data-testid=ax-loaded]").innerText()), "마지막 고침 일시");
     equal(await board.locator("[data-testid=ax-security] li").count(), 5, "보안 규칙 다섯");
     expect(await board.locator("[data-testid=ax-log]").isVisible(), "접속 기록 표");
     expect((await board.locator("[data-testid=ax-csv]").getAttribute("href")).startsWith("/api/access-stats/log.csv"), "CSV 링크");
