@@ -4182,8 +4182,9 @@ button.due-guess:hover { background: var(--neutral-50); }
  * 예전에는 이 규칙이 그것을 덮어, 키가 늘어난 카드(연도별 추이 · 설정 짝 카드)에서 띠가 카드 가운데에 떴다 */
 :where(.card:not(.entry)) > :where(p.hint, p.explain, .ts-map-legend, .card-foot):last-child { margin-top: 16px; }
 /* 높이를 짝에 맞추는(세로 flex) 카드는 띠를 카드 바닥으로 밀고, 내용과 띠 사이 간격은 앞 요소가 갖는다 */
-:is(.settings-grid > .card, .settings-stack > .card, .home-top > .card, .home-slices > .card) > :is(p.hint, p.explain, .ts-map-legend, .card-foot):last-child:not(:first-child) { margin-top: auto; }
-:is(.settings-grid > .card, .settings-stack > .card, .home-top > .card, .home-slices > .card) > :has(+ :is(p.hint, p.explain, .ts-map-legend, .card-foot):last-child) { margin-bottom: 16px; }
+.person-year-row > .card.year-card { display: flex; flex-direction: column; }
+:is(.settings-grid > .card, .settings-stack > .card, .home-top > .card, .home-slices > .card, .person-year-row > .card.year-card) > :is(p.hint, p.explain, .ts-map-legend, .card-foot):last-child:not(:first-child) { margin-top: auto; }
+:is(.settings-grid > .card, .settings-stack > .card, .home-top > .card, .home-slices > .card, .person-year-row > .card.year-card) > :has(+ :is(p.hint, p.explain, .ts-map-legend, .card-foot):last-child) { margin-bottom: 16px; }
 .card:not(.entry) > .form-actions:last-child:not(:first-child):not(:is(h2, h3, .card-head, .card-title-row, .icon-title) + *) {
   padding-top: 14px; border-top: 1px solid var(--border); }   /* margin-top 은 건드리지 않는다 — 설정의 짝 카드는 auto 로 [저장] 을 바닥에 맞춘다(249) */
 /* 거르기 줄(고르기 · 체크 · 칩) 다음에 내용이 오면 가는 선 — 쓰는 곳에 붙이는 이름 */
