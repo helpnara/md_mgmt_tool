@@ -266,7 +266,7 @@ export default function Skills({ meta, query }: { meta: Meta; query: string }) {
     setTab(to);
   };
 
-  /** 한 활동 한 줄 (TODO 232 E) — 주관 · 장소 · 시간 · 비용을 제목 줄 끝에 작게 붙여 한 줄로 */
+  /** 한 활동 = 작은 카드 하나 (TODO 449 — 232 E 의 한 줄을 카드로). 고칠 때는 카드가 가로 전체로 넓어진다 */
   const eventRow = (group: Activity[], planned: boolean) => {
     const first = group[0];
     const shared = group.length > 1;
@@ -278,7 +278,7 @@ export default function Skills({ meta, query }: { meta: Meta; query: string }) {
       first.cost !== null ? won(first.cost) : null,
     ].filter(Boolean);
     return (
-      <li key={first.event_key} className={planned ? "activity-planned" : undefined}>
+      <li key={first.event_key} className={[planned ? "activity-planned" : "", group.some((item) => item.id === editingId) ? "activity-editing" : ""].filter(Boolean).join(" ") || undefined}>
         <div className="activity-head">
           {/* 예정은 남은 날 띠지 — 홈의 다가오는 팀원 일정과 같은 모양 (TODO 226) */}
           {left !== null && (
@@ -291,24 +291,6 @@ export default function Skills({ meta, query }: { meta: Meta; query: string }) {
           )}
           <span className="activity-date">{period(first)}</span>
           <span className="tag">{kindLabel(first.kind)}</span>
-          <strong className="activity-title">{first.title}</strong>
-          {/* 292 E — 관련 역량 */}
-          {(first.skills ?? []).map((name) => <span key={name} className="tag need-skill-tag" title="관련 역량">{name}</span>)}
-          {/* 한 행사에 여러 명이면 이름을 나란히 세운다. 줄이 사람 수만큼
-              늘어나면 "올해 몇 번 갔나"를 눈으로 셀 수 없다 (TODO 85). */}
-          {group.map((item) => (
-            <span key={item.id} className="activity-person">
-              {item.person}
-              <LeftTag name={item.person} />
-            </span>
-          ))}
-          {shared && <span className="hint activity-count">{group.length}명</span>}
-          {details.length > 0 && <span className="activity-meta-inline">{details.join(" · ")}</span>}
-          {first.link && (
-            <span className="activity-link" title={`수료증·자료 위치 — ${first.link}`}>
-              {first.link}
-            </span>
-          )}
           <span className="grow" />
           {/* 줄에는 [수정]만 — [삭제]는 고치는 자리 안에 있다 (TODO 232 ⑤) */}
           {!shared && (
@@ -323,9 +305,39 @@ export default function Skills({ meta, query }: { meta: Meta; query: string }) {
             </button>
           )}
         </div>
+        {/* 449 — 작은 카드: 제목 → 사람 → 관련 역량 → 주관 · 장소 · 시간 · 비용 · 자료 */}
+        <strong className="activity-title">{first.title}</strong>
+        {/* 한 행사에 여러 명이면 이름을 나란히 세운다 (TODO 85). */}
+        {!shared && (
+          <div className="activity-who">
+            {group.map((item) => (
+              <span key={item.id} className="activity-person">
+                {item.person}
+                <LeftTag name={item.person} />
+              </span>
+            ))}
+          </div>
+        )}
+        {(first.skills ?? []).length > 0 && (
+          <div className="activity-skills">
+            {/* 292 E — 관련 역량 */}
+            {(first.skills ?? []).map((name) => <span key={name} className="tag need-skill-tag" title="관련 역량">{name}</span>)}
+          </div>
+        )}
+        {(details.length > 0 || first.link) && (
+          <div className="activity-meta-line">
+            {details.length > 0 && <span className="activity-meta-inline">{details.join(" · ")}</span>}
+            {first.link && (
+              <span className="activity-link" title={`수료증·자료 위치 — ${first.link}`}>
+                {first.link}
+              </span>
+            )}
+          </div>
+        )}
         {/* 고치고 지우는 일은 **사람마다** 따로다 — 한 사람만 빠졌을 수도 있다. */}
         {shared && (
           <div className="activity-people">
+            <span className="hint activity-count">{group.length}명</span>
             {group.map((item) => (
               <span key={item.id} className="activity-person-row">
                 <b>{item.person}</b>

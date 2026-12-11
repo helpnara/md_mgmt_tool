@@ -4217,3 +4217,34 @@ mark { background: var(--warning-150, var(--warning-100)); color: var(--text); }
   animation: loading-spin 0.8s linear infinite; flex: none; }
 @keyframes loading-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .loading-line::before { animation: none; } }
+
+/* 449 — 활동 기록은 작은 카드를 달별로 격자에(설정 › 명부에 없는 이름 상자와 같은 모양).
+   429 의 "목록 줄은 가는 선" 규칙의 예외: 항목 하나에 칸이 여럿인 기록은 카드가 더 잘 읽힌다 */
+.activity-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; align-items: stretch; }
+.activity-list > li, .activity-list > li:first-child {
+  display: flex; flex-direction: column; gap: 4px; min-width: 0;
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--neutral-50); }
+.activity-list > li.activity-planned { border-style: dashed; background: var(--neutral-0); }
+.activity-list > li.activity-planned .activity-title { font-style: normal; }
+.activity-list > li.activity-editing { grid-column: 1 / -1; background: var(--neutral-0); border-color: var(--primary-500); }
+.activity-list > li.activity-month, .activity-list > li.activity-month:first-child {
+  grid-column: 1 / -1; display: block; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: none;
+  padding: 10px 2px 4px; margin-top: 6px; font-size: var(--fs-xs); font-weight: 600; color: var(--text); }
+.activity-list > li.activity-month:first-child { margin-top: 0; padding-top: 2px; }
+.activity-list .activity-head { gap: 6px; }
+.activity-list .activity-title { font-size: var(--fs-sm); line-height: 1.4; overflow-wrap: anywhere; }
+.activity-who, .activity-skills { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.activity-meta-line { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: var(--fs-xs); color: var(--muted-strong); min-width: 0; }
+.activity-meta-line .activity-link { max-width: 100%; font-size: var(--fs-xs); color: var(--muted-strong); }
+.activity-list .activity-people { margin-top: 2px; gap: 6px; align-items: center; }
+.activity-list .activity-takeaway { margin-top: 2px; }
+.activity-list .activity-files { margin-top: 2px; }
+.activity-list .activity-file a { max-width: 220px; }
+
+/* 사람 이력 › 개인 역량 강화 활동도 같은 작은 카드 */
+.person-activity-list { gap: 8px; }
+.person-activity-list > li, .person-activity-list > li:first-child {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0;
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--neutral-50); }
+.person-activity-list > li > b { flex-basis: 100%; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.person-activity-list > li .act-chips { flex-basis: 100%; }

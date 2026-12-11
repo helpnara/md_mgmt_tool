@@ -606,7 +606,7 @@ async function main() {
     await go("#/skills?tab=records");
     const row = page.locator(".activity-list > li").filter({ hasText: "스마트제조 박람회" });
     equal(await row.count(), 1, "화면에 선 행사 줄 수");
-    equal(await row.locator(".activity-person").count(), 3, "그 줄에 붙은 사람 수");
+    equal(await row.locator(":is(.activity-person, .activity-person-row)").count(), 3, "그 카드에 붙은 사람 수");
     // 고치고 지우는 일은 사람마다 따로다.
     equal(await row.locator(".activity-person-row").count(), 3, "사람마다 붙는 수정·삭제");
   });
@@ -634,13 +634,13 @@ async function main() {
   await check("사람을 누르면 그 사람의 기록만 남는다", async () => {
     await go("#/skills?tab=records");
     // 행사 줄은 접히므로 사람 칩 수(= 참여 기록 수)로 본다.
-    const before = await page.locator(".activity-list .activity-person").count();
+    const before = await page.locator(".activity-list :is(.activity-person, .activity-person-row)").count();
     // 사람별 표의 이름을 누르면 [기록] 탭으로 그 사람의 기록이 선다 (TODO 232 ②)
     await go("#/skills?tab=people");
     await page.locator(".skills-table tbody .linkish").first().click();
     await page.waitForTimeout(800);
     expect(page.url().includes("tab=records"), `기록 탭으로 가지 않았습니다: ${page.url()}`);
-    const after = await page.locator(".activity-list .activity-person").count();
+    const after = await page.locator(".activity-list :is(.activity-person, .activity-person-row)").count();
     expect(after > 0 && after < before, `걸러지지 않았습니다 (전체 ${before}, 거른 뒤 ${after})`);
     expect(page.url().includes("person="), `조건이 주소에 없습니다: ${page.url()}`);
   });
@@ -677,7 +677,7 @@ async function main() {
     );
     const rows = page.locator(".activity-list > li").filter({ hasText: "둘이 같이 간 교육" });
     equal(await rows.count(), 1, "화면에 선 행사 줄 수");
-    equal(await rows.locator(".activity-person").count(), 2, "그 줄에 붙은 사람 수");
+    equal(await rows.locator(":is(.activity-person, .activity-person-row)").count(), 2, "그 카드에 붙은 사람 수");
     // 사람별 표에 "권경락, 김현우" 같은 없는 사람이 생기면 안 된다.
     await go("#/skills?tab=people");
     const table = await page.locator(".skills-table").innerText();
@@ -1593,7 +1593,7 @@ async function main() {
     // 앞선 시험들이 남긴 행사도 함께 서 있으므로, **이 행사 하나**만 골라서 본다.
     const row = page.locator(".activity-list > li").filter({ hasText: "InterBattery 2026" });
     equal(await row.count(), 1, "화면에 선 행사 줄 수");
-    equal(await row.locator(".activity-person").count(), 3, "그 줄에 붙은 사람 수");
+    equal(await row.locator(":is(.activity-person, .activity-person-row)").count(), 3, "그 줄에 붙은 사람 수");
     equal(await row.locator(".activity-person-row").count(), 3, "사람마다 붙는 수정·삭제");
     // 제목은 행사 수와 참여 기록 수를 **따로** 적는다. 둘이 같으면 잘못 센 것이다.
     const heading = await page.locator(".card-head h2").last().innerText();
@@ -6061,8 +6061,13 @@ async function main() {
         const sectionTops = await page.evaluate(() => [".activity-planned-section", ".activity-past-section"].map((s) => document.querySelector(s).getBoundingClientRect().top));
         expect(sectionTops[0] < sectionTops[1], "예정이 위");
         equal((await page.locator(".activity-planned-section li", { hasText: `가까운 예정 ${stamp}` }).locator(".left-chip").innerText()).trim(), "D-3", "남은 날 띠지");
-        // 한 줄 — 주관이 제목 줄 안에
-        expect((await page.locator(".activity-past-section li", { hasText: `최근 기록 ${stamp}` }).locator(".activity-head").innerText()).includes("시험 주관"), "주관이 제목 줄에");
+        // 449 — 작은 카드: 주관은 카드 안 흐린 줄에, 카드는 격자로 · 달 머리줄은 가로 전체
+        const card = page.locator(".activity-past-section li", { hasText: `최근 기록 ${stamp}` });
+        expect((await card.locator(".activity-meta-line").innerText()).includes("시험 주관"), "주관이 카드 안 줄에");
+        const grid = await page.evaluate(() => { const ul = document.querySelector(".activity-past-section .activity-list"); const month = ul.querySelector("li.activity-month"); const item = ul.querySelector("li:not(.activity-month)"); return { display: getComputedStyle(ul).display, monthW: Math.round(month.getBoundingClientRect().width), ulW: Math.round(ul.getBoundingClientRect().width), itemW: Math.round(item.getBoundingClientRect().width), border: getComputedStyle(item).borderTopStyle }; });
+        equal(grid.display, "grid", "활동 목록은 격자");
+        expect(Math.abs(grid.monthW - grid.ulW) <= 1, "달 머리줄은 가로 전체");
+        expect(grid.itemW < grid.ulW / 1.5 && grid.border === "solid", "활동은 테두리 있는 작은 카드");
         // 옛 주소(탭 없이 예정만) 는 [기록] 으로
         await go(`#/skills?when=planned&person=${encodeURIComponent(person)}&year=all`);
         await page.waitForTimeout(700);
