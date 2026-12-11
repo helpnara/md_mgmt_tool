@@ -231,7 +231,7 @@ export default function SkillCleanupCard() {
           <button type="button" className="small" disabled={busy} onClick={() => void retryFailed()}>다시 맞추기</button>
         </div>
       )}
-      {!tags ? <p className="muted">불러오는 중…</p> : total === 0 ? (
+      {!tags ? <p className="muted loading-line" role="status">불러오는 중…</p> : total === 0 ? (
         <p className="muted">사전에 없는 태그가 없습니다 — 정리할 것이 없습니다.</p>
       ) : (
         <>

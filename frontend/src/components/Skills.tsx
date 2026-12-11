@@ -209,7 +209,7 @@ export default function Skills({ meta, query }: { meta: Meta; query: string }) {
   };
 
   if (error) return <LoadError message={error} onRetry={load} />;
-  if (!summary) return <p className="hint">불러오는 중…</p>;
+  if (!summary) return <p className="muted loading-line" role="status">불러오는 중…</p>;
 
   // 붙은 이름은 사람이 아니므로 면담 대상에 세우지 않는다. 다만 **사람별 표에는 남겨 둔다** —
   // 거기서 보여야 사용자가 존재를 알고 정리한다 (TODO 74).
@@ -856,7 +856,7 @@ export default function Skills({ meta, query }: { meta: Meta; query: string }) {
             <button type="button" className="ghost small" onClick={() => setTab("records")}>기록 탭에서 모두 ▸</button>
           </div>
           {sideRows === null ? (
-            <p className="hint">불러오는 중…</p>
+            <p className="muted loading-line" role="status">불러오는 중…</p>
           ) : sideRows.length === 0 ? (
             <p className="empty">역량 기록이 없습니다 — 그것도 이야깃거리입니다.</p>
           ) : (
@@ -929,7 +929,7 @@ export default function Skills({ meta, query }: { meta: Meta; query: string }) {
         )}
 
         {rows.length === 0 ? (
-          <p className="empty">조건에 맞는 기록이 없습니다.</p>
+          <p className="empty">조건에 맞는 기록이 없습니다 — 위의 해 · 사람 · 종류 거르기를 넓혀 보세요.</p>
         ) : (
           <>
             {/* 예정 — 가까운 것부터, 남은 날 띠지와 함께 (TODO 232 ⑥) */}

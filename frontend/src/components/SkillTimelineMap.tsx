@@ -33,7 +33,8 @@ const stepOf = (exp: number) => SIZE_STEPS.find((step) => exp >= step.min) ?? SI
 const PLOT_H = 330;
 const PRINT_W = 640;   // 405 — 인쇄 때 한 맵을 그리는 폭(쪽 폭에 맞춰 줄어든다)
 const STATUS_LABEL: Record<Status, string> = { new: "새로", up: "늘어남", same: "그대로", down: "약해짐", gone: "없음", idle: "없음" };
-const MARK: Partial<Record<Status, string>> = { up: "▲ ", down: "▼ " };
+// 443 — 색만으로 구분하지 않게 새로도 기호(+)를 — 늘어남 ▲ · 약해짐 ▼ 와 함께
+const MARK: Partial<Record<Status, string>> = { new: "+ ", up: "▲ ", down: "▼ " };
 
 interface Column { label: string; years: string[] }
 interface Placed { item: SkillMapItem; status: Status; x: number; y: number; w: number; h: number; fs: number; weight: number; label: string }
@@ -86,6 +87,7 @@ export default function SkillTimelineMap({ show, interactive, left, extra }: {
   const [custom, setCustom] = useState<{ start: string; end: string } | null>(reuse?.custom ?? null);
   const [data, setData] = useState<SkillMap | null>(!interactive ? reuse?.data ?? null : null);
   const [picked, setPicked] = useState<SkillMapItem | null>(null);
+  const [asTable, setAsTable] = useState(false);   // 445
 
   const thisYear = data?.this_year ?? String(new Date().getFullYear());
   const span = (): { start: string; end: string } | null => {
@@ -123,6 +125,9 @@ export default function SkillTimelineMap({ show, interactive, left, extra }: {
               <button type="button" className={range === "custom" ? "on" : ""} aria-pressed={range === "custom"}
                 onClick={() => { setRange("custom"); setCustom(custom ?? { start: data.start, end: data.end }); setPicked(null); }}>직접 입력</button>
             </div>
+            {/* 445 — 그림을 못 보는 화면 낭독기 · 숫자로 견주고 싶을 때: 같은 자료를 표로 */}
+            <button type="button" className={`ghost small ts-map-astable${asTable ? " on" : ""}`} aria-pressed={asTable} data-testid="ts-map-astable"
+              onClick={() => setAsTable((v) => !v)}>{asTable ? "맵으로 보기" : "표로 보기"}</button>
             {range === "custom" && custom && (
               <span className="ts-map-custom" data-testid="ts-map-custom">
                 <select aria-label="시작 해" value={custom.start} onChange={(e) => setCustom({ start: e.target.value, end: e.target.value > custom.end ? e.target.value : custom.end })}>
@@ -142,15 +147,15 @@ export default function SkillTimelineMap({ show, interactive, left, extra }: {
         <span className="muted"> (지난해 대비 가진 사람 수 · 역량 + 보유 기술 · 글자 색과 같은 셈)</span>
       </p>
       {extra}
-      <div className="ts-maps">
+      {asTable ? <MapTable data={data} groupLabel={axisLabel} show={show} /> : <div className="ts-maps">
         <OneMap title="역량 맵" testId="ts-map-skills" items={data.skills} data={data} groupLabel={axisLabel} show={show} interactive={interactive}
           picked={picked} onPick={setPicked} />
         <OneMap title="기술 맵" testId="ts-map-tools" items={data.tools} data={data} groupLabel={(g) => g || "층 없음"} show={show} interactive={interactive}
           picked={picked} onPick={setPicked} />
-      </div>
+      </div>}
       <p className="hint ts-map-legend">
         <b>가로</b> 처음 나타난 해 · <b>세로</b> {data.end}년에 가진 사람 수(위 = 강점, 아래 = 약점) · <b>글자 크기</b> 기간 안 경험 수 네 단계(<span className="ts-map-size s1">1건</span> · <span className="ts-map-size s2">2~3</span> · <span className="ts-map-size s3">4~6</span> · <span className="ts-map-size s4">7건+</span>) · <b>글자 색</b>{" "}
-        <span className="ts-st-new">새로</span> · <span className="ts-st-up">▲ 늘어남</span> · <span className="ts-st-same">그대로</span> · <span className="ts-st-down">▼ 약해짐</span> · <span className="ts-st-gone">없음</span>
+        <span className="ts-st-new">+ 새로</span> · <span className="ts-st-up">▲ 늘어남</span> · <span className="ts-st-same">그대로</span> · <span className="ts-st-down">▼ 약해짐</span> · <span className="ts-st-gone">없음</span>
         {" "}· <b>넓이</b> 칸마다 쓰인 역량 · 기술 수. 세는 것은 구조화 · 확정 경험(보유 기술은 과제의 담당과 역할도).
         {interactive && " 글자에 마우스를 올리면 해마다 흐름, 누르면 근거."}
       </p>
@@ -347,6 +352,35 @@ function Uses({ item, show, onClose }: { item: SkillMapItem; show: (n: string) =
         ))}
         {item.uses.length === 0 && <li className="muted">근거 목록이 없습니다.</li>}
       </ul>
+    </div>
+  );
+}
+
+
+/** 445 — 맵과 같은 자료를 표로(화면 낭독기 · 숫자 견주기). 가진 사람 많은 순, 같으면 이름 순 */
+function MapTable({ data, groupLabel, show }: { data: SkillMap; groupLabel: (g: string) => string; show: (name: string) => string }) {
+  const rows = [
+    ...data.skills.map((item) => ({ item, kind: "역량", group: groupLabel(item.group) })),
+    ...data.tools.map((item) => ({ item, kind: "보유 기술", group: item.group || "층 없음" })),
+  ].sort((a, b) => peopleIn(b.item, data.end) - peopleIn(a.item, data.end) || a.item.name.localeCompare(b.item.name, "ko"));
+  return (
+    <div className="table-scroll ts-map-table" data-testid="ts-map-table">
+      <table className="grid ts-compact">
+        <caption className="sr-only">역량 · 기술 맵 표 — {data.start} ~ {data.end}</caption>
+        <thead><tr><th>구분</th><th>이름</th><th>축 · 층</th><th>처음 해</th><th className="num">{data.end}년 가진 사람</th><th>지난해 대비</th></tr></thead>
+        <tbody>
+          {rows.map(({ item, kind, group }) => {
+            const st = statusOf(item, data.end);
+            return (
+              <tr key={`${kind}-${item.name}`}>
+                <td>{kind}</td><th scope="row">{show(item.name)}</th><td>{group}</td><td>{item.first}</td>
+                <td className="num">{peopleIn(item, data.end)}</td>
+                <td className={`ts-st-${st}`}>{MARK[st] ?? ""}{STATUS_LABEL[st]}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }

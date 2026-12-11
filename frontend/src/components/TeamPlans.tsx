@@ -466,7 +466,7 @@ export function EducationCard({ show }: { show: (n: string) => string }) {
         </div>
         <div className="ts-sub" data-testid="ts-edu-effect">
           <h4>교육은 쓰였나</h4>
-          {data.effect.length === 0 ? <p className="muted">관련 역량을 적은 교육이 아직 없습니다.</p> : (
+          {data.effect.length === 0 ? <p className="muted">관련 역량을 적은 교육이 아직 없습니다 — 팀원역량 › 기록에서 교육 · 세미나에 [관련 역량]을 적으면 여기서 효과를 봅니다.</p> : (
             <ul className="ts-edu-list">
               {data.effect.map((e) => (
                 <li key={e.skill}>

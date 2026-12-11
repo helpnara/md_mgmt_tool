@@ -96,7 +96,7 @@ export default function IntakeDetail({ intakeId, meta, back, onMetaChange, openD
           ← {target.label}
         </a>
         {/* 불러오기 실패는 모든 화면이 같은 판 — 사유와 [다시 시도] (TODO 165) */}
-        {error ? <LoadError message={error} onRetry={load} /> : <p className="muted">불러오는 중…</p>}
+        {error ? <LoadError message={error} onRetry={load} /> : <p className="muted loading-line" role="status">불러오는 중…</p>}
       </section>
     );
   }

@@ -20,7 +20,7 @@ export default function MyGrowthCard() {
     api.myGrowth().then(setData).catch((err: Error) => setError(err.message));
   }, []);
   if (error) return <div className="card"><p className="error">{error}</p></div>;
-  if (!data) return <div className="card"><p className="muted">불러오는 중…</p></div>;
+  if (!data) return <div className="card"><p className="muted loading-line" role="status">불러오는 중…</p></div>;
   const n = data.numbers;
   const tiles: [string, number | undefined][] = [
     ["일지", n.entries], ["보고", n.reports], ["맡은 과제", n.projects], ["마친 과제", n.done], ["역량 활동", n.activities], ["새로 쓴 기술", n.new_skills],
@@ -91,7 +91,7 @@ export default function MyGrowthCard() {
               초안 {data.tidy_counts["초안"]} · 구조화 {data.tidy_counts["구조화"]} — 구조화 · 확정이 되어야 역량으로 셉니다. 확정은 팀장이 합니다.
             </p>
             {data.tidy.length === 0 ? (
-              <p className="muted">정리할 경험이 없습니다.</p>
+              <p className="muted">정리할 경험이 없습니다 — 마친 과제의 회고를 적으면 <a href={personLink(data.name)}>내 이력</a>에서 경험 초안이 됩니다.</p>
             ) : (
               <ul className="home-stale my-tidy" data-testid="my-tidy">
                 {data.tidy.map((t) => (

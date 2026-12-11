@@ -363,7 +363,7 @@ export default function ReportCandidates({ meta, query }: Props) {
 
       {error && <LoadError message={error} onRetry={load} />}
 
-      {loaded === null && !error && <p className="hint list-loading">불러오는 중…</p>}
+      {loaded === null && !error && <p className="muted loading-line list-loading" role="status">불러오는 중…</p>}
 
       {loaded !== null && (
       <table className="grid fit-cols nowrap-rest report-candidates-table">

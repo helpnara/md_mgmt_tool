@@ -198,7 +198,7 @@ export default function ExperienceCard({
         </div>
       )}
       {!data ? (
-        <p className="muted">불러오는 중…</p>
+        <p className="muted loading-line" role="status">불러오는 중…</p>
       ) : data.total === 0 ? (
         <p className="muted">아직 경험이 없습니다.{manager && missing.length > 0 ? " 위의 [회고 있는 과제 모두 초안] 으로 시작하세요." : ""}</p>
       ) : (

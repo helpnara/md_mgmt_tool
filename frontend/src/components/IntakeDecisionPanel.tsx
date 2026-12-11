@@ -107,7 +107,7 @@ export function DecisionPanel({
                 disabled={projects === null}
                 autoFocus
               />
-              {projects === null && <p className="hint">불러오는 중…</p>}
+              {projects === null && <p className="muted loading-line" role="status">불러오는 중…</p>}
               {projects !== null && projects.length === 0 && !error && (
                 <p className="hint">끝나지 않은 과제가 없습니다 — 병합은 진행 중인 과제에 잇는 것입니다.</p>
               )}

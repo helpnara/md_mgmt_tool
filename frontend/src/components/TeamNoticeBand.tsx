@@ -174,7 +174,7 @@ function NoticeListDialog({ onClose, onChanged, onEdit }: { onClose: () => void;
         </label>
       </div>
       {error && <p className="error">{error}</p>}
-      {current === null ? <p className="muted">불러오는 중…</p> : (
+      {current === null ? <p className="muted loading-line" role="status">불러오는 중…</p> : (
         <>
           {live.length > 0 && <section className="notice-group"><h3>게시 중 · 진행 중 {live.length}</h3><ul className="home-stale">{live.map(row)}</ul></section>}
           {later.length > 0 && <section className="notice-group"><h3>예정 {later.length}</h3><ul className="home-stale">{later.map(row)}</ul></section>}

@@ -79,7 +79,7 @@ export default function YearCard({ name, years }: { name: string; years: string[
         </button>
       </div>
       {!review ? (
-        <p className="muted">불러오는 중…</p>
+        <p className="muted loading-line" role="status">불러오는 중…</p>
       ) : (
         <>
           <div className="year-stats">

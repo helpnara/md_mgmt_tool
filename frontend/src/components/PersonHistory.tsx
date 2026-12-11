@@ -255,7 +255,7 @@ export default function PersonHistory({ meta, name, back }: { meta: Meta; name: 
     });
 
   if (error) return <section className="person-history"><div className="card"><p className="error">{error}</p></div></section>;
-  if (!data) return <section className="person-history"><p className="muted">불러오는 중…</p></section>;
+  if (!data) return <section className="person-history"><p className="muted loading-line" role="status">불러오는 중…</p></section>;
 
   const groups = years
     .filter((item) => year === "all" || item === year)
@@ -529,7 +529,7 @@ export default function PersonHistory({ meta, name, back }: { meta: Meta; name: 
       <div className="card person-activities">
         <h2><TitleIcon icon={GraduationCap} />개인 역량 강화 활동 {data.activities.length}건</h2>
         {data.activities.length === 0 ? (
-          <p className="muted">팀원역량에 적은 기록이 없습니다.</p>
+          <p className="muted">팀원역량에 적은 기록이 없습니다{isManager() ? <> — <a href="#/skills?tab=records">팀원역량 › 기록에서 적기 →</a></> : " — 교육 · 세미나에 다녀오면 팀장이 기록합니다."}</p>
         ) : (
           <ul className="home-stale person-activity-list">
             {data.activities.map((item) => (

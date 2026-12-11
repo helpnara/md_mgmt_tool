@@ -333,7 +333,7 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
       {/* 불러오기 실패는 모든 화면이 같은 판 (TODO 165) */}
       {error && <LoadError message={error} onRetry={load} />}
       {/* 받기 전에는 빈 안내 대신 (TODO 210 ②) */}
-      {!data && !error && <p className="hint list-loading">불러오는 중…</p>}
+      {!data && !error && <p className="muted loading-line list-loading" role="status">불러오는 중…</p>}
 
       {data && data.items.length === 0 && (
         <div className="card empty-card">

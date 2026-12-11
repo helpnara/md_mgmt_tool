@@ -32,6 +32,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import Toast from "./components/Toast";
 import { setLeftPeople } from "./people";
 import { installSaveShortcut } from "./saveShortcut";
+import FontSizeToggle from "./components/FontSizeToggle";
 
 type Route =
   // 홈이 `#/` 를 쓰고, 과제 목록은 `#/projects` 로 내려간다 (TODO 56).
@@ -404,6 +405,8 @@ export default function App() {
             검색
           </button>
         </form>
+        {/* 442 — 글자 크게(이 PC 에 기억) */}
+        <FontSizeToggle />
         {/* 공유를 켠 주인에게 — 팀원에게 알려 줄 주소와 오늘 접속 수 (TODO 192) */}
         {meta.share && (
           <span className="share-chip" title="팀원은 이 주소로 읽기 전용으로 봅니다. 이 PC 에서는 그대로 쓸 수 있습니다.">

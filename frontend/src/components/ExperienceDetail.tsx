@@ -101,7 +101,7 @@ export default function ExperienceDetail({ id, back }: { id: string; back?: stri
   useEditedUnsaved(`experience:${id}`, dirty ? "1" : "0", "0", busy);
 
   if (error) return <section className="experience-detail"><div className="card"><p className="error">{error}</p></div></section>;
-  if (!item || !form) return <section className="experience-detail"><p className="muted">불러오는 중…</p></section>;
+  if (!item || !form) return <section className="experience-detail"><p className="muted loading-line" role="status">불러오는 중…</p></section>;
 
   async function openRaw(name: string) {
     try {

@@ -435,7 +435,7 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
   useEffect(load, [load]);
 
   if (error) return <LoadError message={error} onRetry={load} />;
-  if (!data) return <p className="hint">불러오는 중…</p>;
+  if (!data) return <p className="muted loading-line" role="status">불러오는 중…</p>;
 
   const yearParam = year === ALL_YEARS ? "" : year;
   const { team, this_week: week } = data;
@@ -723,7 +723,7 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
                   {seen && <span className="muted edit-seen-tag">확인함</span>}
                   {open && (
                     <div className="edit-preview" data-testid="edit-preview">
-                      {open === "loading" ? <span className="muted">불러오는 중…</span>
+                      {open === "loading" ? <span className="muted loading-line" role="status">불러오는 중…</span>
                         : open === "error" ? <span className="muted">바뀐 곳을 불러오지 못했습니다.</span>
                         : open.kind === "new" ? (
                           open.new_entries.length ? (

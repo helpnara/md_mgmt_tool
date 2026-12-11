@@ -33,7 +33,7 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
   // 팀원 PC 도 몸에 readonly 가 걸린다(담당 과제만 쓰기) — 할 일 체크는 담당 과제 것이라 팀원에게는 연다. 막는 것은 서버
   const viewerOnly = isReadonly() && !isMember();
   if (error) return <div className="card my-work"><p className="error">{error}</p></div>;
-  if (!work) return <div className="card my-work"><p className="muted">불러오는 중…</p></div>;
+  if (!work) return <div className="card my-work"><p className="muted loading-line" role="status">불러오는 중…</p></div>;
 
   const stale = work.projects.filter((item) => item.stale).length;
   const tasks = work.tasks ?? [];
@@ -120,7 +120,7 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
               )}
             </p>
             {work.projects.length === 0 ? (
-              <p className="muted">지금 맡은 진행 과제가 없습니다.</p>
+              <p className="muted">지금 맡은 진행 과제가 없습니다 — <a href={listLink({ owner: work.name, year: "all" })}>지난 과제까지 보기 →</a></p>
             ) : (
               <ul className="my-projects">
                 {work.projects.map((item) => (
@@ -400,7 +400,8 @@ function dueLabel(task: MyTask): string {
   if (task.days_left < 0) return `기한 ${-task.days_left}일 지남`;
   if (task.days_left === 0) return "오늘까지";
   const d = new Date(`${task.due}T00:00:00`);
-  return `${d.getMonth() + 1}/${d.getDate()}(${WEEKDAYS[d.getDay()]})`;
+  // 443 — 7일 안은 색(주황)만이 아니라 글자로도
+  return `${task.days_left <= 7 ? "임박 " : ""}${d.getMonth() + 1}/${d.getDate()}(${WEEKDAYS[d.getDay()]})`;
 }
 
 function daysUntil(date: string): number {
@@ -447,7 +448,7 @@ function ChangeDiff({ params }: { params: Record<string, string> }) {
       }}>{open ? "접기" : "바뀐 곳 보기"}</button>
       {open && (
         <div className="my-change-diff">
-          {error ? <p className="error">{error}</p> : !diff ? <p className="muted">불러오는 중…</p> : (
+          {error ? <p className="error">{error}</p> : !diff ? <p className="muted loading-line" role="status">불러오는 중…</p> : (
             <>
               <p className="hint">{diffCounts(diff)}</p>
               {/* 서식을 통째로 바꾸면 앞줄이 모두 지운 줄이라 더한 줄이 잘렸다 — 펼치면 다 보이고 상자 안에서 굴린다 */}

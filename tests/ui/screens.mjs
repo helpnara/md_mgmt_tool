@@ -7855,6 +7855,32 @@ async function main() {
     await page.waitForFunction(() => !document.querySelector(".ts-print-root") && !document.body.classList.contains("ts-printing"), null, { timeout: 5000 });
   });
 
+  await check("445 — 역량 · 기술 맵 [표로 보기] — 같은 자료를 표로 · 다시 맵으로", async () => {
+    const box = await openTeam();
+    const map = box.locator("[data-testid=ts-map]");
+    await map.locator("[data-testid=ts-map-word]").first().waitFor({ timeout: 8000 });
+    const words = await map.locator("[data-testid=ts-map-word]").count();
+    await map.locator("[data-testid=ts-map-astable]").click();
+    const table = map.locator("[data-testid=ts-map-table]");
+    await table.waitFor({ timeout: 5000 });
+    expect((await table.locator("tbody tr").count()) >= words, "표 줄 수 ≥ 맵 낱말 수(맵은 자리가 모자라면 접는다)");
+    await map.locator("[data-testid=ts-map-astable]").click();
+    await map.locator("[data-testid=ts-map-word]").first().waitFor({ timeout: 5000 });
+  });
+
+  await check("442 — 머리 띠 [가+] 로 글자 크게 · 새로 고쳐도 이 PC 에 기억 · 가로 스크롤 없음", async () => {
+    await go("#/projects");
+    const base = await page.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize));
+    await page.locator("[data-testid=font-toggle]").click();
+    const big = await page.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize));
+    expect(big > base, `글자 크게 ${base} → ${big}`);
+    await page.reload(); await page.waitForTimeout(1200);
+    expect(await page.evaluate(() => document.documentElement.classList.contains("font-large")), "새로 고쳐도 기억");
+    expect(await page.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth + 1), "가로 스크롤 없음");
+    await page.locator("[data-testid=font-toggle]").click();   // 다른 시험을 위해 보통으로 되돌림
+    expect(!(await page.evaluate(() => document.documentElement.classList.contains("font-large"))), "보통으로");
+  });
+
   await check("403 — 역량 · 기술 맵: 강점 · 약점 위 가로 전체 · 두 맵 · 기간 단추 · 칩으로 좁히기 · 마우스 흐름 · 누르면 근거", async () => {
     const box = await openTeam();
     const map = box.locator("[data-testid=ts-map]");
