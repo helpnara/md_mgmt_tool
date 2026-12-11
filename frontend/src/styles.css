@@ -4179,7 +4179,7 @@ button.due-guess:hover { background: var(--neutral-50); }
   margin: 16px -24px -24px; padding: 10px 24px; background: var(--neutral-50); border-top: 1px solid var(--border);
   border-radius: 0 0 var(--radius) var(--radius); }
 .card:not(.entry) > .form-actions:last-child:not(:first-child):not(:is(h2, h3, .card-head, .card-title-row, .icon-title) + *) {
-  margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+  padding-top: 14px; border-top: 1px solid var(--border); }   /* margin-top 은 건드리지 않는다 — 설정의 짝 카드는 auto 로 [저장] 을 바닥에 맞춘다(249) */
 /* 거르기 줄(고르기 · 체크 · 칩) 다음에 내용이 오면 가는 선 — 쓰는 곳에 붙이는 이름 */
 .card .card-tools { padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--border); }
 
