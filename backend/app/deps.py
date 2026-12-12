@@ -45,6 +45,25 @@ WRITE_BUSY_DETAIL = "다른 저장이 끝나기를 기다리다 시간이 지났
 # 읽기만 하는 메서드. 나머지는 모두 쓰기로 본다.
 _READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
+# 읽기 계산도 한 번에 하나씩 (TODO 450 A).
+#
+# 파이썬 SQLite 는 줄 하나를 읽을 때마다 계산 차례(GIL)를 놓았다 다시 잡는다. 무거운 읽기 여럿이 동시에 돌면 그 주고받기가
+# 일보다 커져서, 혼자 0.12초인 검색이 10개 동시면 8.5초가 됐다(차례로 10번은 0.96초). 진행일지 표를 읽기만 해도 47배.
+# 줄을 세우면 큰 자료(과제 420)에서 30명 동시 p95 24.6초 → 0.9초, 모두 끝나는 시간 26.8초 → 4.5초였다(둘씩은 1.6초 — 하나가 낫다).
+# 화면 파일 · 오래 흐르는 내려받기(백업 · 과제 내보내기 · 첨부)는 줄에서 뺀다 — 몇 초씩 다른 읽기를 막지 않게.
+_read_gate = threading.BoundedSemaphore(1)
+READ_GATE_TIMEOUT = 60.0
+READ_BUSY_DETAIL = "서버가 바빠 답이 늦어졌습니다. 잠시 뒤 다시 시도하세요."
+_UNGATED_PREFIXES = ("/api/backup", "/files/")
+
+
+def _gated(request: Request) -> bool:
+    url = getattr(request, "url", None)
+    if url is None:   # 기동 · 시험이 직접 부르는 것
+        return False
+    path = url.path
+    return not path.startswith(_UNGATED_PREFIXES) and not (path.startswith("/api/projects/") and path.endswith("/export"))
+
 
 def setup() -> tuple[sqlite3.Connection, bool]:
     """기동용 커넥션. 색인 구조를 점검하고 필요하면 다시 만든다."""
@@ -84,6 +103,9 @@ def get_db(request: Request) -> Iterator[sqlite3.Connection]:
     writing = request.method not in _READ_METHODS
     if writing and not _write_lock.acquire(timeout=WRITE_LOCK_TIMEOUT):
         raise HTTPException(status_code=503, detail=WRITE_BUSY_DETAIL)  # TODO 206 ㉚
+    gated = not writing and _gated(request)
+    if gated and not _read_gate.acquire(timeout=READ_GATE_TIMEOUT):
+        raise HTTPException(status_code=503, detail=READ_BUSY_DETAIL)
     try:
         conn = connect()
         try:
@@ -91,6 +113,8 @@ def get_db(request: Request) -> Iterator[sqlite3.Connection]:
         finally:
             conn.close()
     finally:
+        if gated:
+            _read_gate.release()
         if writing:
             _write_lock.release()
 

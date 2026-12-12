@@ -132,3 +132,59 @@ def test_a_write_request_still_reaches_the_database(client):
     response = client.post("/api/projects", json={"title": "동시성 시험 과제"})
     assert response.status_code == 201
     assert [row["title"] for row in client.get("/api/projects").json()] == ["동시성 시험 과제"]
+
+
+def test_reads_compute_one_at_a_time(client):
+    """450 A — 무거운 읽기가 동시에 돌면 계산 차례 주고받기로 수십 배 느려진다. 읽기 계산은 한 번에 하나씩, 내려받기는 줄 밖."""
+    import threading
+    import time
+
+    class Url:
+        def __init__(self, path):
+            self.path = path
+
+    class Get:
+        method = "GET"
+
+        def __init__(self, path):
+            self.url = Url(path)
+
+    first = deps.get_db(Get("/api/home"))
+    next(first)
+    entered = threading.Event()
+
+    def second_read():
+        generator = deps.get_db(Get("/api/search"))
+        next(generator)
+        entered.set()
+        for _ in generator:
+            pass
+
+    worker = threading.Thread(target=second_read)
+    worker.start()
+    time.sleep(0.3)
+    assert not entered.is_set(), "앞의 읽기가 끝나기 전에 다음 읽기가 계산을 시작했습니다"
+    # 내려받기(백업 · 첨부 파일)는 줄을 서지 않는다
+    download = deps.get_db(Get("/api/backup"))
+    next(download)
+    for _ in download:
+        pass
+    for _ in first:
+        pass
+    worker.join(5)
+    assert entered.is_set(), "앞의 읽기가 끝난 뒤에도 다음 읽기가 들어가지 못했습니다"
+
+
+def test_background_notices_keep_the_shared_answers(client):
+    """450 C — "고치는 중" 알림 · 쓰다 만 글 · 화면 오류 보고는 나눠 쓰는 답(190)을 버리지 않는다. 진짜 쓰기는 버린다."""
+    from app import readcache
+
+    assert readcache.quiet_write("/api/presence/beat")
+    assert readcache.quiet_write("/api/drafts/entry-1")
+    assert readcache.quiet_write("/api/errors/client")
+    assert not readcache.quiet_write("/api/projects/2026-001")
+    before = readcache.version()
+    client.post("/api/presence/beat", json={"target": "project:2026-001", "client": "t1", "idle": 0})
+    assert readcache.version() == before, "고치는 중 알림이 판을 올렸습니다"
+    client.put("/api/settings", json={})
+    assert readcache.version() > before, "진짜 쓰기가 판을 올리지 않았습니다"

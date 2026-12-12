@@ -4032,6 +4032,21 @@ async function main() {
     await page.unroute("**/api/**");
   });
 
+  await check("서버가 답하지 않으면 읽기는 시간 제한 뒤 한국어로 말하고 [다시 시도] 가 있다 (450 D)", async () => {
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route("**/api/intakes**", async (route) => { await held; await route.abort("timedout").catch(() => {}); });
+    await go("#/");
+    await page.evaluate(() => { window.__readTimeoutMs = 1500; location.hash = "#/intakes"; });
+    await page.waitForTimeout(2600);
+    const text = await page.locator("main").innerText();
+    expect(text.includes("답하지 않습니다"), `시간 제한 안내가 없다: ${text.slice(0, 160)}`);
+    expect(await page.locator(".load-error").getByRole("button", { name: "다시 시도" }).count() > 0, "다시 시도");
+    release();
+    await page.unroute("**/api/intakes**");
+    await page.evaluate(() => { delete window.__readTimeoutMs; });
+  });
+
   await check("입력 검사 오류는 사유 목록으로 오고, 화면은 항목 이름으로 말한다 (165 · 167)", async () => {
     const res = await fetch(`${BASE}/api/people`, { method: "POST", headers: { "Content-Type": "application/json" }, body: '{"name": NaN}' });
     equal(res.status, 422, "NaN 은 422 (전에는 500)");

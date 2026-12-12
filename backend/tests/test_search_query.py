@@ -83,6 +83,17 @@ def test_spaces_ignored_both_ways(client):
     assert [p["id"] for p in _find(client, "데이터수집")["projects"]] == [a]                 # 본문도
 
 
+def test_spaces_ignored_inside_the_database(client):
+    """450 B — 띄어쓰기 무시는 SQLite 안에서 거른다. 줄바꿈 · 탭 · 줄 맞춤 빈칸(NBSP · 전각)을 끼워도, 영문 대소문자가 달라도 찾는다."""
+    a = client.post("/api/projects", json={"title": "도장 라인 점검"}).json()["id"]
+    client.post(f"/api/projects/{a}/entries", json={"date": "2026-03-02", "title": "건조 조건",
+                                                   "body": "열풍\n건조\t온도와 Line\u00a0Speed 를 바꿈 · 표면\u3000처리"})
+    assert [e["project_id"] for e in _find(client, "열풍건조온도")["entries"]] == [a]
+    assert [e["project_id"] for e in _find(client, "linespeed")["entries"]] == [a]
+    assert [e["project_id"] for e in _find(client, "표면처리")["entries"]] == [a]
+    assert _find(client, "열풍냉각")["entries"] == []
+
+
 def test_synonyms_from_skill_dictionary(client):
     client.post("/api/projects", json={"title": "요구사항 관리 체계 정비"})
     found = _find(client, "VOC")
