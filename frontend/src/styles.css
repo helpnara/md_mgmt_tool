@@ -577,6 +577,10 @@ button { white-space: nowrap; }
 /* 413 — 어디로 옮기든(scrollIntoView · #주소) 늘 헤더 아래에 세운다 — 화면 전체에 한 번.
    (전에는 편집기 · 일지 · 왼쪽 카드에만 scroll-margin 을 줘, [팀역량]의 [역량 지도 →] 같은 링크는 제목이 헤더 밑에 숨었다) */
 html { scroll-padding-top: calc(var(--header-h, 67px) + 10px); }
+/* 451 — 위에 붙는 띠(머리 띠의 검색창 · 여러 과제 띠 · 경험 단추 띠) 안에서 글을 치는 동안에는 끈다.
+   브라우저는 글자마다 커서가 보이게 맞추는데, 붙는 띠 안의 커서는 늘 "가려지는 자리"(위 여백) 안에 있어 화면을 올리고,
+   띠는 따라 붙으니 다음 글자에서 또 올렸다 — 스크롤한 뒤 검색에 한 글자 칠 때마다 52px 씩 위로 올라왔다. */
+html:has(:is(.app-header, .bulk-bar, .exp-actionbar) :focus) { scroll-padding-top: 0; }
 
 /* ── 진행일지 접기 · 검색 강조 ───────────────────── */
 .timeline-actions { display: flex; gap: 8px; align-items: center; }

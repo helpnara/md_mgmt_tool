@@ -7811,6 +7811,26 @@ async function main() {
     await box.locator("[data-testid=ts-skill-map]").waitFor({ timeout: 5000 });
   };
 
+  await check("스크롤한 뒤 머리 띠 검색에 글자를 쳐도 화면이 올라오지 않는다 (451)", async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await go("#/projects");
+    await page.waitForTimeout(500);
+    await page.mouse.wheel(0, 1500);
+    await page.waitForTimeout(400);
+    const before = await page.evaluate(() => Math.round(scrollY));
+    expect(before > 200, `스크롤이 내려가지 않았습니다: ${before}`);
+    await page.locator(".app-header input[type=search]").click();
+    for (const ch of "열처리") { await page.keyboard.type(ch); await page.waitForTimeout(250); }
+    const after = await page.evaluate(() => Math.round(scrollY));
+    equal(after, before, "글자를 치는 동안 스크롤이 그대로");
+    await page.keyboard.press("Escape");
+    await page.locator(".app-header input[type=search]").fill("");
+    await page.locator("main").click({ position: { x: 5, y: 5 } }).catch(() => {});
+    // 머리 띠 밖에서는 여백(413 — 옮긴 제목이 머리 띠 밑에 숨지 않게)이 그대로
+    const pad = await page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop);
+    expect(pad !== "0px" && pad !== "auto", `머리 띠 밖인데 위 여백이 꺼졌습니다: ${pad}`);
+  });
+
   await check("[팀 역량] 맵 아래 질문 카드 다섯 — 순서 · 두 칸 · 번호 없음 · 근거 자료 · 데이터 점검은 접힘 (291 · 403)", async () => {
     const box = await openTeam();
     equal(await box.locator("[data-testid=ts-summary] .ts-kpi").count(), 5, "숫자 다섯");
