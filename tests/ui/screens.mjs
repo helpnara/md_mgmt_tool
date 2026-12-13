@@ -7814,15 +7814,24 @@ async function main() {
   await check("스크롤한 뒤 머리 띠 검색에 글자를 쳐도 화면이 올라오지 않는다 (451)", async () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await go("#/projects");
-    await page.waitForTimeout(500);
+    await page.waitForLoadState("networkidle").catch(() => {});
+    // 목록 · 대시보드가 다 그려져 높이가 멈출 때까지(앞에서 늦게 자라면 스크롤이 따라 움직여 잘못 잰다)
+    for (let i = 0, last = -1; i < 20; i++) {
+      const h = await page.evaluate(() => document.documentElement.scrollHeight);
+      if (h === last) break;
+      last = h;
+      await page.waitForTimeout(250);
+    }
     await page.mouse.wheel(0, 1500);
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(600);
+    const at = () => page.evaluate(() => `${Math.round(scrollY)}/${document.documentElement.scrollHeight}`);
     const before = await page.evaluate(() => Math.round(scrollY));
     expect(before > 200, `스크롤이 내려가지 않았습니다: ${before}`);
     await page.locator(".app-header input[type=search]").click();
-    for (const ch of "열처리") { await page.keyboard.type(ch); await page.waitForTimeout(250); }
+    const trail = [await at()];
+    for (const ch of "열처리") { await page.keyboard.type(ch); await page.waitForTimeout(250); trail.push(await at()); }
     const after = await page.evaluate(() => Math.round(scrollY));
-    equal(after, before, "글자를 치는 동안 스크롤이 그대로");
+    equal(after, before, `글자를 치는 동안 스크롤이 그대로 (스크롤/높이: ${trail.join(" → ")})`);
     await page.keyboard.press("Escape");
     await page.locator(".app-header input[type=search]").fill("");
     await page.locator("main").click({ position: { x: 5, y: 5 } }).catch(() => {});
