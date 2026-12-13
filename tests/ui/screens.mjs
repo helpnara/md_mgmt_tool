@@ -8780,7 +8780,9 @@ async function main() {
       await boxes.nth(0).click();
       await boxes.nth(1).click().catch(() => {});   // 저장 중이면 받지 않는다(눌러도 바뀌지 않음)
       await page.waitForTimeout(1200);
-      await boxes.nth(1).click();
+      // 저장이 빨리 끝났으면 위의 두 번째 누름이 이미 받아들여졌다 — 그때 또 누르면 도로 풀린다(451 시험 중 서버가 빠를 때 드러남).
+      // 아직 비어 있을 때만 다시 누른다.
+      if (!(await boxes.nth(1).isChecked())) await boxes.nth(1).click();
       await page.waitForTimeout(1200);
       page.off("response", onResponse);
       const body = (await api.get(`/api/projects/${seeded.projectA}/entries`)).find((e) => e.id === entry.id).body;
