@@ -7827,7 +7827,10 @@ async function main() {
     const at = () => page.evaluate(() => `${Math.round(scrollY)}/${document.documentElement.scrollHeight}`);
     const before = await page.evaluate(() => Math.round(scrollY));
     expect(before > 200, `스크롤이 내려가지 않았습니다: ${before}`);
-    await page.locator(".app-header input[type=search]").click();
+    // 실제 마우스로 누른다 — locator.click() 은 누르기 전에 스스로 요소를 "보이게" 스크롤해(위 여백 안이라 455px) 잘못 잰다
+    const box = await page.locator(".app-header input[type=search]").boundingBox();
+    await page.mouse.click(box.x + 20, box.y + box.height / 2);
+    await page.waitForTimeout(200);
     const trail = [await at()];
     for (const ch of "열처리") { await page.keyboard.type(ch); await page.waitForTimeout(250); trail.push(await at()); }
     const after = await page.evaluate(() => Math.round(scrollY));
