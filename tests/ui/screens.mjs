@@ -1617,9 +1617,12 @@ async function main() {
       await blank.waitForSelector(".project-form, form input[name='title'], .card form", { timeout: 8000 });
     } finally {
       await blank.close();
+      // 454 때 드러남 — 끄자마자 지우면 꺼지는 중에 쓴 파일과 부딪혀 ENOTEMPTY. 다 꺼질 때까지 기다리고, 지우기도 몇 번 다시
+      const exited = new Promise((done) => { if (fresh.server.exitCode !== null) done(); else fresh.server.once("exit", done); });
       fresh.server.kill();
-      await rm(empty, { recursive: true, force: true });
-      await rm(`${empty}-backup`, { recursive: true, force: true });
+      await Promise.race([exited, new Promise((done) => setTimeout(done, 5000))]);
+      await rm(empty, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      await rm(`${empty}-backup`, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
   });
 
