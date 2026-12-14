@@ -8264,7 +8264,9 @@ async function main() {
           for (const el of document.querySelectorAll(sel)) {
             const r = el.getBoundingClientRect();
             if (!r.height || el.closest(".sortable, .view-tab, th, .ts-print-root, .yc-print-root")) continue;
-            if (Math.round(r.height) !== want) out.push(`${where} ${el.tagName}.${el.className} ${Math.round(r.height)}≠${want} "${(el.innerText || el.value || "").slice(0, 12)}"`);
+            // 455 — 테두리를 두른 묶음(보기 바꾸기 · 맵 기간)의 안쪽 단추는 34 — 묶음 바깥이 36(294 의 규칙). 전에는 안 고른 단추만 36 으로 어긋나 있었다
+            const need = el.closest(".view-switch, .ts-map-range") ? 34 : want;
+            if (Math.round(r.height) !== need) out.push(`${where} ${el.tagName}.${el.className} ${Math.round(r.height)}≠${need} "${(el.innerText || el.value || "").slice(0, 12)}"`);
           }
         }
         return out;
