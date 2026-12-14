@@ -73,6 +73,8 @@ def search_reports(
     limit: int = Query(svc.SEARCH_LIMIT, ge=1, le=5000),
     # 330 — 1 이면 {items, total} 로(보고이력 화면이 "최근 n건 / 전체 N건" · [더 보기]). 없으면 예전처럼 목록만
     with_total: int = Query(0, ge=0, le=1),
+    # 452 — 1 이면 조건에 맞는 보고 번호 **모두**도(과제 × 월 표가 같은 조건에 든 보고를 붉게). with_total 과 함께
+    with_ids: int = Query(0, ge=0, le=1),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> list[dict] | dict:
     """과제를 가로질러 보고 문서를 찾는다 (피보고자·기간·검색어)."""
@@ -80,7 +82,10 @@ def search_reports(
                "project_id": project_id, "state": state, "feedback": feedback}
     items = svc.search(conn, limit=limit, **filters)
     if with_total:
-        return {"items": items, "total": svc.search_count(conn, **filters)}
+        out: dict = {"items": items, "total": svc.search_count(conn, **filters)}
+        if with_ids:
+            out["ids"] = svc.search_ids(conn, **filters)
+        return out
     return items
 
 

@@ -469,3 +469,19 @@ def test_history_page_reports_the_total_beyond_the_limit(client):
     assert narrowed["total"] == 3 and len(narrowed["items"]) == 1
     # 예전 모양(목록만)도 그대로
     assert isinstance(client.get("/api/reports", params={"limit": 2}).json(), list)
+
+
+def test_history_gives_every_matching_id_for_the_month_grid(client):
+    """452 — 피보고자 · 회의체 · 검색어로 걸러도 과제 × 월 표가 같은 보고를 붉게 세운다. 목록은 최근 몇 건뿐이라 번호는 모두 따로."""
+    project = make_project(client, "회의체 보고")
+    board = [make_report(client, project["id"], report_date=f"2026-0{m}-10", audience="전사 주요업무 보고", freeze=True)["id"]
+             for m in range(1, 5)]
+    other = make_report(client, project["id"], report_date="2026-05-10", audience="본부장", freeze=True)["id"]
+    page = client.get("/api/reports", params={"audience": "주요업무", "limit": 1, "with_total": 1, "with_ids": 1}).json()
+    assert len(page["items"]) == 1 and page["total"] == 4
+    assert sorted(page["ids"]) == sorted(board) and other not in page["ids"]     # 목록은 1건이어도 번호는 넷 모두
+    # 기간과 함께 걸면 둘 다 맞는 것만
+    both = client.get("/api/reports", params={"audience": "주요업무", "from": "2026-03-01", "with_total": 1, "with_ids": 1}).json()
+    assert sorted(both["ids"]) == sorted(board[2:])
+    # 달라고 하지 않으면 예전 모양 그대로
+    assert "ids" not in client.get("/api/reports", params={"with_total": 1}).json()

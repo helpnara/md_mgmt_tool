@@ -680,6 +680,15 @@ def search_count(conn: sqlite3.Connection, **filters: Any) -> int:
         f" WHERE {' AND '.join(where)}", params).fetchone()[0]
 
 
+def search_ids(conn: sqlite3.Connection, **filters: Any) -> list[int]:
+    """조건에 맞는 보고의 번호 **모두** (TODO 452) — 보고이력의 과제 × 월 표가 목록과 같은 조건에 든 보고를 붉게 세운다.
+    목록은 최근 몇 건만 오므로 따로 센다. 번호만이라 가볍다."""
+    where, params = _search_where(**filters)
+    return [row[0] for row in conn.execute(
+        "SELECT r.id FROM report r JOIN project p ON p.id = r.project_id"
+        f" WHERE {' AND '.join(where)}", params)]
+
+
 def _search_where(
     *,
     audience: str | None = None,

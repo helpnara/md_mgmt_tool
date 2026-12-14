@@ -1,6 +1,6 @@
 import TitleIcon from "./TitleIcon";
 import { Search } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useMemo } from "react";
 import { api } from "../api";
 import type { Meta, ReportHistoryItem } from "../types";
 import { backTarget, projectLink, useAddressBar } from "../nav";
@@ -43,6 +43,8 @@ export default function ReportHistory({ meta, query }: Props) {
   // 330 — 최근 몇 건까지 보이나 · 조건에 맞는 전체 수. 예전에는 200건에서 말없이 잘려 "보고 200건" 이 전체처럼 보였다
   const [limit, setLimit] = useState(HISTORY_PAGE);
   const [total, setTotal] = useState<number | null>(null);
+  // 452 — 조건에 맞는 보고 번호 모두(목록은 최근 몇 건뿐) — 과제 × 월 표가 이것을 붉게 세운다
+  const [matchIds, setMatchIds] = useState<number[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // 조건 · 검색어를 빨리 바꾸면 앞 요청이 늦게 올 수 있다 — 마지막 것만 (TODO 210 ①)
@@ -55,6 +57,7 @@ export default function ReportHistory({ meta, query }: Props) {
         if (!mine()) return;
         setItems(page.items);
         setTotal(page.total);
+        setMatchIds(page.ids ?? null);
         setError(null);
       })
       .catch((err: Error) => mine() && setError(err.message));
@@ -79,6 +82,8 @@ export default function ReportHistory({ meta, query }: Props) {
   });
 
   const filtered = Boolean(audience || from || to || q || state || feedback);
+  // 452 — 그릴 때마다 새 묶음을 만들면 표의 "붉은 칸이 보이게 가로로 밀기" 가 매번 다시 돈다
+  const marks = useMemo(() => (matchIds ? new Set(matchIds) : null), [matchIds]);
   // 기간이 거꾸로면 말없이 0건을 보이지 않고 칸 옆에 알린다 (TODO 214 U3)
   const periodProblem = orderProblem(from, to, "기간 끝이 시작보다 앞섭니다 — 끝을 시작 뒤로 옮겨 주세요.");
   // 과제 × 월 표가 볼 연도. **기간 조건에서 받아 온다** — 화면 하나에 연도 고르는 곳이
@@ -96,7 +101,7 @@ export default function ReportHistory({ meta, query }: Props) {
       )}
       <div className="page-head">
         <h1>보고이력</h1>
-        <p className="hint page-desc">과제를 가로질러 지난 보고를 찾습니다 — 피보고자·기간·검색어. 과제 × 월 표에서 기간에 든 보고가 붉게 섭니다.</p>
+        <p className="hint page-desc">과제를 가로질러 지난 보고를 찾습니다 — 피보고자·기간·검색어. 과제 × 월 표에서 조건에 맞는 보고가 붉게 섭니다.</p>
       </div>
       <div className="card">
         <div className="card-head">
@@ -202,7 +207,10 @@ export default function ReportHistory({ meta, query }: Props) {
 
       {/* 기간을 걸었으면 표에서도 그 보고들을 붉게 세운다 (TODO 93) — 배너의
           "오늘 보고한 N건 보기"도 결국 from=to=오늘인 기간 조건이라 같은 길로 풀린다. */}
-      <MonthGrid year={gridYear} from={from} to={to} />
+      {/* 452 — 피보고자 · 회의체 · 검색어 · 상태 · 답 안 한 지시도 [이번 달] 처럼 표에서 붉게. 목록과 같은 조건으로 서버가 고른 번호 */}
+      <MonthGrid year={gridYear} from={from} to={to}
+        marks={filtered && !periodProblem ? marks : null}
+        markLabel={audience || q || state || feedback ? "조건에 맞는 보고" : "기간에 든 보고"} />
 
       {error && <LoadError message={error} onRetry={load} />}
       {items === null && <p className="muted loading-line" role="status">불러오는 중…</p>}

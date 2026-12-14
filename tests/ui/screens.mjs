@@ -1815,6 +1815,36 @@ async function main() {
       "견줄 파란 칸이 없습니다 (시험 자료 문제)");
   });
 
+  await check("피보고자 · 회의체로 걸러도 [이번 달] 처럼 표에서 그 보고가 붉게 선다 (452)", async () => {
+    const one = await api.post(`/api/projects/${seeded.projectA}/reports/draft`, { report_date: "2026-04-08", audience: "전사 주요업무 회의 452" });
+    await api.post(`/api/reports/${one.id}/freeze`);
+    const two = await api.post(`/api/projects/${seeded.projectA}/reports/draft`, { report_date: "2026-08-08", audience: "전사 주요업무 회의 452" });
+    await api.post(`/api/reports/${two.id}/freeze`);
+    try {
+      // 해는 기간에서 받는다 — 2026 전체로 못 박는다(브라우저 시계와 무관하게)
+      await go("#/history?audience=" + encodeURIComponent("주요업무 회의 452") + "&from=2026-01-01&to=2026-12-31");
+      await openGrid();
+      await page.waitForTimeout(500);
+      const marked = page.locator(".month-grid .month-hit.marked");
+      equal(await marked.count(), 2, "붉은 칸 수 = 그 회의체 보고 수");
+      const dates = (await marked.locator(".month-date").allInnerTexts()).map((d) => d.replace("●", "").trim()).sort();
+      equal(dates.join(","), "04-08,08-08", "붉은 칸이 그 회의체 보고");
+      equal((await page.locator(".month-marked-count").innerText()).trim(), "조건에 맞는 보고 2건", "머리글 옆 건수");
+      equal(await page.locator(".history-list > li").count(), 2, "아래 목록도 같은 2건");
+      expect(await page.locator(".month-grid .month-hit:not(.marked)").count() > 0, "나머지는 파랗게");
+      // 기간과 함께 걸면 둘 다 맞는 것만
+      await go("#/history?audience=" + encodeURIComponent("주요업무 회의 452") + "&from=2026-06-01&to=2026-12-31");
+      await openGrid();
+      await page.waitForTimeout(500);
+      equal(await page.locator(".month-grid .month-hit.marked").count(), 1, "회의체 + 기간 → 1칸");
+    } finally {
+      for (const id of [one.id, two.id]) {
+        await api.post(`/api/reports/${id}/unfreeze`).catch(() => {});
+        await api.delete(`/api/reports/${id}`).catch(() => {});
+      }
+    }
+  });
+
   await check("한 달에 세 번 넘게 보고해도 칸에 모두 선다 — +N 으로 접지 않는다 (326)", async () => {
     await go("#/history?from=2026-06-19&to=2026-06-19");
     await openGrid();

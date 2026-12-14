@@ -622,7 +622,8 @@ export const api = {
     }
     params.set("limit", String(limit));
     params.set("with_total", "1");
-    return request<{ items: ReportHistoryItem[]; total: number }>(`/api/reports?${params.toString()}`);
+    params.set("with_ids", "1");   // 452 — 과제 × 월 표가 같은 조건에 든 보고를 붉게
+    return request<{ items: ReportHistoryItem[]; total: number; ids?: number[] }>(`/api/reports?${params.toString()}`);
   },
   /**
    * 폴더 고르기 (TODO 97) — 브라우저는 고른 폴더의 실제 경로를 주지 않으므로
