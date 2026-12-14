@@ -1845,6 +1845,47 @@ async function main() {
     }
   });
 
+  await check("피보고자를 칠 때 표가 온통 붉게 깜빡이지 않는다 · [이번 달] · [지난달]은 다시 누르면 풀린다 (453)", async () => {
+    const one = await api.post(`/api/projects/${seeded.projectA}/reports/draft`, { report_date: "2026-04-09", audience: "깜빡임 시험 회의 453" });
+    await api.post(`/api/reports/${one.id}/freeze`);
+    try {
+      await go("#/history?from=2026-01-01&to=2026-12-31");
+      await openGrid();
+      await page.waitForTimeout(600);
+      const all = await page.locator(".month-grid .month-hit").count();
+      // 서버 답을 늦춰 기다리는 동안의 표를 본다 — 예전에는 앞 답(모든 번호)으로 온통 붉었다가 줄었다
+      await page.route("**/api/reports?**", async (route) => { await new Promise((r) => setTimeout(r, 500)); await route.continue(); });
+      await page.evaluate(() => {
+        window.__reds = [];
+        new MutationObserver(() => window.__reds.push(document.querySelectorAll(".month-hit.marked").length))
+          .observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+      });
+      await page.getByLabel("피보고자 · 회의체").pressSequentially("깜빡임 시험", { delay: 80 });
+      await page.waitForTimeout(1800);
+      await page.unroute("**/api/reports?**");
+      const reds = await page.evaluate(() => window.__reds);
+      const final = await page.locator(".month-grid .month-hit.marked").count();
+      equal(final, 1, "끝에는 그 회의체 보고 1칸");
+      const seen = reds.filter((n) => n !== all);   // 기간(올해 전체) 칠에서 시작해 한 번에 1칸으로
+      expect(seen.every((n) => n === final), `기다리는 동안 다른 칠을 거쳤습니다: ${[...new Set(reds)].join(",")} (전체 ${all})`);
+      // 토글 — 누르면 걸리고, 다시 누르면 풀린다(피보고자 조건은 그대로)
+      const last = page.locator(".history-quick").getByRole("button", { name: "지난달" });
+      await last.click();
+      await page.waitForTimeout(500);
+      equal(await last.getAttribute("aria-pressed"), "true", "눌림");
+      expect(page.url().includes("from="), `기간이 걸리지 않았습니다: ${page.url()}`);
+      await last.click();
+      await page.waitForTimeout(500);
+      equal(await last.getAttribute("aria-pressed"), "false", "다시 누르면 풀림");
+      expect(!page.url().includes("from=") && !page.url().includes("to="), `기간이 남았습니다: ${page.url()}`);
+      expect(page.url().includes("audience="), "피보고자 조건은 그대로");
+    } finally {
+      await page.unroute("**/api/reports?**").catch(() => {});
+      await api.post(`/api/reports/${one.id}/unfreeze`).catch(() => {});
+      await api.delete(`/api/reports/${one.id}`).catch(() => {});
+    }
+  });
+
   await check("한 달에 세 번 넘게 보고해도 칸에 모두 선다 — +N 으로 접지 않는다 (326)", async () => {
     await go("#/history?from=2026-06-19&to=2026-06-19");
     await openGrid();

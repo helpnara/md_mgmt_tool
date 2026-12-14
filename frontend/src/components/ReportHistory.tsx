@@ -44,30 +44,39 @@ export default function ReportHistory({ meta, query }: Props) {
   const [limit, setLimit] = useState(HISTORY_PAGE);
   const [total, setTotal] = useState<number | null>(null);
   // 452 — 조건에 맞는 보고 번호 모두(목록은 최근 몇 건뿐) — 과제 × 월 표가 이것을 붉게 세운다
-  const [matchIds, setMatchIds] = useState<number[] | null>(null);
+  // 453 — 어느 조건의 답인지 함께 둔다. 조건을 바꾼 순간 앞 답(조건 없음 = 모든 보고)으로 칠하면 표 전체가 한 번 붉게 깜빡였다
+  const [matchIds, setMatchIds] = useState<{ key: string; ids: number[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const filtered = Boolean(audience || from || to || q || state || feedback);
+  const filterKey = JSON.stringify([audience, from, to, q, state, feedback]);
+  // 453 — 기간만이면 표가 날짜로 바로 칠한다(서버 답을 기다리지 않음). 다른 조건이 끼면 서버가 고른 번호로
+  const byServer = Boolean(audience || q || state || feedback);
   // 조건 · 검색어를 빨리 바꾸면 앞 요청이 늦게 올 수 있다 — 마지막 것만 (TODO 210 ①)
   const latest = useLatest();
   const load = useCallback(() => {
     const mine = latest();
     api
-      .searchReportsPage({ audience, from, to, q, state, feedback }, limit)
+      .searchReportsPage({ audience, from, to, q, state, feedback }, limit, byServer)
       .then((page) => {
         if (!mine()) return;
         setItems(page.items);
         setTotal(page.total);
-        setMatchIds(page.ids ?? null);
+        // 조건이 있을 때의 답만 둔다 — 조건을 바꾸는 동안에는 앞 조건의 칠을 그대로 두었다가 새 답이 오면 바꾼다(빈 표 · 온통 붉은 표로 깜빡이지 않게)
+        if (byServer && page.ids) setMatchIds({ key: filterKey, ids: page.ids });
         setError(null);
       })
       .catch((err: Error) => mine() && setError(err.message));
-  }, [audience, from, to, q, state, feedback, limit, latest]);
+  }, [audience, from, to, q, state, feedback, limit, latest, byServer, filterKey]);
+  // 453 — 조건을 모두 지우면 앞 조건의 칠도 버린다(다음에 다른 말을 칠 때 엉뚱한 칸이 잠깐 붉지 않게)
+  useEffect(() => { if (!byServer) setMatchIds(null); }, [byServer]);
   // 조건이 바뀌면 다시 처음 200건부터
   useEffect(() => setLimit(HISTORY_PAGE), [audience, from, to, q, state, feedback]);
 
   // 조건을 고르는 대로 바로 반영한다. 다만 검색어는 타자를 멈춘 뒤에 — 글자마다 부르면 낭비다.
   useEffect(() => {
-    const timer = window.setTimeout(load, q ? 250 : 0);
+    // 453 — 피보고자 · 회의체도 치는 칸이라 글자마다 부르지 않는다
+    const timer = window.setTimeout(load, q || audience ? 250 : 0);
     return () => window.clearTimeout(timer);
   }, [load, q]);
 
@@ -81,9 +90,11 @@ export default function ReportHistory({ meta, query }: Props) {
     setFeedback(params.get("feedback") ?? "");
   });
 
-  const filtered = Boolean(audience || from || to || q || state || feedback);
   // 452 — 그릴 때마다 새 묶음을 만들면 표의 "붉은 칸이 보이게 가로로 밀기" 가 매번 다시 돈다
-  const marks = useMemo(() => (matchIds ? new Set(matchIds) : null), [matchIds]);
+  const marks = useMemo(() => (matchIds ? new Set(matchIds.ids) : null), [matchIds]);
+  // 453 — 새 답이 올 때까지는 **지금 보이던 칠을 그대로** 둔다(앞 조건의 번호, 처음이면 기간 칠) — 답이 오면 한 번에 바뀐다.
+  // 빈 표나 온통 붉은 표를 거쳐 가지 않는다.
+  const useMarks = byServer && !orderProblem(from, to, "x") && marks !== null;
   // 기간이 거꾸로면 말없이 0건을 보이지 않고 칸 옆에 알린다 (TODO 214 U3)
   const periodProblem = orderProblem(from, to, "기간 끝이 시작보다 앞섭니다 — 끝을 시작 뒤로 옮겨 주세요.");
   // 과제 × 월 표가 볼 연도. **기간 조건에서 받아 온다** — 화면 하나에 연도 고르는 곳이
@@ -155,8 +166,14 @@ export default function ReportHistory({ meta, query }: Props) {
           {/* 342 — 자주 거는 기간 */}
           <div className="history-quick" role="group" aria-label="빠른 기간">
             {quickRanges().map((range) => (
-              <button key={range.label} type="button" className={from === range.from && to === range.to ? "ghost small on" : "ghost small"}
-                onClick={() => { setFrom(range.from); setTo(range.to); }}>
+              // 453 — 누른 것을 다시 누르면 푼다(기간만 비우고 다른 조건은 그대로)
+              <button key={range.label} type="button" aria-pressed={from === range.from && to === range.to}
+                className={from === range.from && to === range.to ? "ghost small on" : "ghost small"}
+                title={from === range.from && to === range.to ? "다시 누르면 기간을 풉니다" : undefined}
+                onClick={() => {
+                  if (from === range.from && to === range.to) { setFrom(""); setTo(""); }
+                  else { setFrom(range.from); setTo(range.to); }
+                }}>
                 {range.label}
               </button>
             ))}
@@ -209,8 +226,8 @@ export default function ReportHistory({ meta, query }: Props) {
           "오늘 보고한 N건 보기"도 결국 from=to=오늘인 기간 조건이라 같은 길로 풀린다. */}
       {/* 452 — 피보고자 · 회의체 · 검색어 · 상태 · 답 안 한 지시도 [이번 달] 처럼 표에서 붉게. 목록과 같은 조건으로 서버가 고른 번호 */}
       <MonthGrid year={gridYear} from={from} to={to}
-        marks={filtered && !periodProblem ? marks : null}
-        markLabel={audience || q || state || feedback ? "조건에 맞는 보고" : "기간에 든 보고"} />
+        marks={useMarks ? marks : null}
+        markLabel={useMarks ? "조건에 맞는 보고" : "기간에 든 보고"} />
 
       {error && <LoadError message={error} onRetry={load} />}
       {items === null && <p className="muted loading-line" role="status">불러오는 중…</p>}

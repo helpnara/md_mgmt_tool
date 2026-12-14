@@ -34,6 +34,7 @@ interface Props {
   marks?: Set<number> | null;
   /** 머리 · 설명에 쓰는 말 — "기간에 든 보고" · "조건에 맞는 보고" */
   markLabel?: string;
+
 }
 
 export default function MonthGrid({ year, from = "", to = "", marks = null, markLabel = "기간에 든 보고" }: Props) {

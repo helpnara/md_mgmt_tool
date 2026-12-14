@@ -615,14 +615,14 @@ export const api = {
     return request<ReportHistoryItem[]>(`/api/reports${query ? `?${query}` : ""}`);
   },
   /** 330 — 보고이력 화면: 최근 `limit` 건과 조건에 맞는 전체 수 */
-  searchReportsPage: (filters: Record<string, string>, limit: number) => {
+  searchReportsPage: (filters: Record<string, string>, limit: number, withIds = false) => {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(filters)) {
       if (value) params.set(key, value);
     }
     params.set("limit", String(limit));
     params.set("with_total", "1");
-    params.set("with_ids", "1");   // 452 — 과제 × 월 표가 같은 조건에 든 보고를 붉게
+    if (withIds) params.set("with_ids", "1");   // 452 — 과제 × 월 표가 같은 조건에 든 보고를 붉게(조건이 있을 때만 — 없으면 모든 번호라 쓸모없다)
     return request<{ items: ReportHistoryItem[]; total: number; ids?: number[] }>(`/api/reports?${params.toString()}`);
   },
   /**
