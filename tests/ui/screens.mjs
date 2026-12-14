@@ -8273,7 +8273,7 @@ async function main() {
     expect(href.endsWith("back=skills?tab=people"), `이력 링크: ${href}`);   // 303 — 사람별에도 탭 표시(처음 탭이 팀역량이라)
   });
 
-  await check("단추 · 글 칸 · 고르기 상자 높이는 36px, 작은 단추 · 칩은 28px (294)", async () => {
+  await check("단추 · 글 칸 · 고르기 상자 높이는 36px, 작은 단추 · 칩은 28px — 36 컨트롤과 같은 줄이면 36 (294 · 456)", async () => {
     const odd = [];
     for (const screen of ["#/", "#/projects", "#/intakes", "#/skills", "#/settings", "#/settings?tab=class"]) {
       await go(screen);
@@ -8288,6 +8288,10 @@ async function main() {
             if (!r.height || el.closest(".sortable, .view-tab, th, .ts-print-root, .yc-print-root")) continue;
             // 455 — 테두리를 두른 묶음(보기 바꾸기 · 맵 기간)의 안쪽 단추는 34 — 묶음 바깥이 36(294 의 규칙). 전에는 안 고른 단추만 36 으로 어긋나 있었다
             const need = el.closest(".view-switch, .ts-map-range") ? 34 : want;
+            // 456 — 작은 단추 · 칩도 36 컨트롤과 같은 줄(머리 띠 · 도구 줄 · 거르기 줄 …)이면 36
+            const row = el.parentElement?.closest(".app-header, .toolbar, .toolbar-actions, .filters, .timeline-actions, .history-filters, .history-quick, .ts-tools, .ts-map-tools, .search-tools, .dict-tools, .card-head");
+            const inBigRow = want === 28 && row && [...row.querySelectorAll("select, input:not([type=checkbox]):not([type=radio]), button")].some((x) => x !== el && Math.round(x.getBoundingClientRect().height) === 36 && !x.matches(".small, .copy-table, .chip"));
+            if (inBigRow && Math.round(r.height) === 36) continue;
             if (Math.round(r.height) !== need) out.push(`${where} ${el.tagName}.${el.className} ${Math.round(r.height)}≠${need} "${(el.innerText || el.value || "").slice(0, 12)}"`);
           }
         }
