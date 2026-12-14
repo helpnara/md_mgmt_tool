@@ -1889,6 +1889,21 @@ async function main() {
     }
   });
 
+  await check("컨트롤 높이 · 세로 가운데 — 보기 바꾸기 두 단추가 같은 높이 · 보고이력 거르기 줄의 칸 · 단추 묶음 · 체크가 한 가운데 (455)", async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await go("#/projects");
+    await page.locator(".view-switch").waitFor({ timeout: 8000 });
+    const heights = await page.locator(".view-switch button").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
+    equal(JSON.stringify(heights), JSON.stringify(heights.map(() => 34)), "보기 바꾸기 단추 높이(고른 것 · 안 고른 것 모두 34)");
+    await go("#/history");
+    await page.locator(".history-filters").waitFor({ timeout: 8000 });
+    const centers = await page.evaluate(() => [...document.querySelector(".history-filters").children].map((c) => {
+      const t = c.matches("input, select, button") ? c : c.matches(".history-quick") ? c : c.querySelector("input:not([type=checkbox]), select") || c.querySelector("input[type=checkbox]") || c;
+      const r = t.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 2);
+    }));
+    expect(Math.max(...centers) - Math.min(...centers) <= 2, `거르기 줄의 가운데가 어긋남: ${centers.join(",")}`);
+  });
+
   await check("한 달에 세 번 넘게 보고해도 칸에 모두 선다 — +N 으로 접지 않는다 (326)", async () => {
     await go("#/history?from=2026-06-19&to=2026-06-19");
     await openGrid();

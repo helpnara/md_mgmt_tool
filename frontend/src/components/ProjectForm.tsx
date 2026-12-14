@@ -469,12 +469,13 @@ export default function ProjectForm({ meta, initial, submitLabel, onSubmit, onCa
           )}
         </div>
         <label>
-          그룹 (예: 대표이사 지시 · 본부장 지시 · 주간 회의체)
+          {/* 455 — 이름표가 두 줄로 접혀 칸이 옆 칸들보다 18px 아래에 섰다. 예시는 칸 안 흐린 글로 */}
+          그룹
           <input
             list="group-options"
             value={form.group ?? ""}
             onChange={(event) => update("group", event.target.value)}
-            placeholder="예: 회의체"
+            placeholder="예: 대표이사 지시 · 주간 회의체"
             aria-invalid={groupError ? true : undefined}
           />
           {groupError && <span className="form-warn">{groupError}</span>}
@@ -485,12 +486,13 @@ export default function ProjectForm({ meta, initial, submitLabel, onSubmit, onCa
           </datalist>
         </label>
         <label>
-          담당자 (여러 명은 쉼표로)
+          {/* 455 — 좁은 창(900)에서 이름표가 두 줄로 접혀 칸이 18px 아래로. 안내는 칸 안 흐린 글로 */}
+          담당자
           <input
             list="owner-options"
             value={form.owners}
             onChange={(event) => update("owners", event.target.value)}
-            placeholder="예: 권경락, 홍길동"
+            placeholder="여러 명은 쉼표로 — 예: 권경락, 홍길동"
           />
           <datalist id="owner-options">
             {ownerOptions.map((name) => (

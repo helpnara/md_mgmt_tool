@@ -131,7 +131,8 @@ export default function BackupCard() {
               spellCheck={false}
             />
             {/* 경로를 손으로 치면 오타 한 글자에 막힌다. 눌러서 고르는 길을 연다 (TODO 97). */}
-            <button className="ghost small" onClick={() => setPicking((open) => !open)}>
+            {/* 455 — 입력 칸 바로 옆 단추는 같은 높이(36). 작은 단추(28)라 칸보다 위로 떠 있었다 */}
+            <button className="ghost" onClick={() => setPicking((open) => !open)}>
               {picking ? "닫기" : "폴더 고르기"}
             </button>
           </span>

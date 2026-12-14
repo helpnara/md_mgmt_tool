@@ -4280,3 +4280,19 @@ tr.candidate-group-row > td { background: var(--neutral-100); font-size: var(--f
 :where(.grid th.sortable) button.sort-button {   /* 세기는 공통 단추 규칙과 같게 — 칸마다의 정렬 · 모서리 규칙이 그대로 이긴다 */
   box-sizing: border-box; min-height: 36px; height: 36px; justify-content: center; white-space: nowrap;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease; }
+
+/* ── 455 — 컨트롤 높이 · 세로 가운데 전수 조사 뒤(294 의 두 단 그대로: 일반 36 · 작게 28) ───────────────
+   · 묶음 단추(보기 바꾸기 · 맵 기간)는 테두리 1px 를 두른 묶음이 바깥 36 이 되게 안쪽 34 — 고른 단추와 아닌 단추가 같게
+     (전: 보기 바꾸기의 안 고른 단추는 ghost 규칙이 이겨 36, 고른 단추는 34 / 맵 기간은 30) */
+.view-switch :is(button, button.ghost), .ts-map-range button {
+  box-sizing: border-box; height: 34px; min-height: 34px; padding-top: 0; padding-bottom: 0; display: inline-flex; align-items: center; }
+/* · 대시보드의 접기 · 마감 경고 칩, 접수 사전점검의 고르기 칩 — 작은 칩(28)과 같은 높이(전: 22 · 24) */
+.dash-fold, .dash-mini, .precheck-choice {
+  box-sizing: border-box; height: 28px; min-height: 28px; padding-top: 0; padding-bottom: 0; display: inline-flex; align-items: center; line-height: 16px; }
+/* · 아래 끝을 맞추는 거르기 줄(이름표 위 · 칸 아래)의 체크 — 칸 높이(36)로 세워 가운데가 칸과 같게(전: 8 ~ 9px 처짐) */
+:is(.history-filters, .candidate-controls, .filters, .form-row) > label:is(.check-label, .toggle):has(> input[type="checkbox"]) {
+  min-height: 36px; display: inline-flex; flex-direction: row; align-items: center; }
+:is(.history-filters, .candidate-controls, .filters, .form-row) > label.check-label:has(> input[type="checkbox"]) > input[type="checkbox"] { margin-top: 0; }
+/* · 아래 끝 맞춤 줄 안의 작은 단추 묶음([이번 달] · [지난달] · [내 과제만]) — 칸 높이(36) 띠 안에서 가운데에 */
+:is(.history-filters, .candidate-controls, .form-row) > .history-quick { min-height: 36px; display: inline-flex; align-items: center; gap: 4px; align-self: flex-end; padding-bottom: 0; }
+:is(.history-filters, .candidate-controls, .form-row) > .mine-toggle { align-self: flex-end; margin-bottom: 4px; }   /* 작은 단추(28)를 칸(36) 가운데에 */
