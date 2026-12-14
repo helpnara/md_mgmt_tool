@@ -6236,6 +6236,39 @@ async function main() {
         const r = await member.evaluate(async (id) => (await fetch(`/api/projects/${encodeURIComponent(id)}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ status: "done" }) })).status, mine.id);
         equal(r, 403, "담당 과제라도 상태는 팀장");
       });
+      await check("팀원 PC — 메뉴마다 '내 과제' 표시 · [내 과제만]은 토글 · 보고대상은 내 것 먼저 · 표 머리줄이 보인다 (454)", async () => {
+        // 과제목록 — 내 줄에 딱지와 왼쪽 띠, 남의 과제도 그대로 보인다
+        await member.goto(`${outside}/#/projects?year=all`); await member.waitForTimeout(1500);
+        const mineRow = member.locator(".project-table tbody tr", { hasText: "가팀원 담당 과제" });
+        equal((await mineRow.locator(".mine-tag").innerText()).trim(), "내 과제", "내 줄 딱지");
+        expect((await mineRow.getAttribute("class") ?? "").includes("mine-own"), "내 줄 색 띠");
+        equal(await member.locator(".project-table tbody tr", { hasText: "나팀원 담당 과제" }).locator(".mine-tag").count(), 0, "남의 줄은 딱지 없음");
+        // 454 때 함께 — 읽기 전용 화면에서 정렬 머리줄 글자가 사라지던 것
+        expect((await member.locator(".project-table thead").innerText()).includes("과제"), "표 머리줄 글자가 보인다");
+        const toggle = member.locator("[data-testid=mine-toggle]");
+        expect((await toggle.innerText()).includes("1"), `칩의 수: ${await toggle.innerText()}`);
+        await toggle.click(); await member.waitForTimeout(600);
+        equal(await toggle.getAttribute("aria-pressed"), "true", "[내 과제만] 눌림");
+        equal(await member.locator(".project-table tbody tr", { hasText: "나팀원 담당 과제" }).count(), 0, "누르면 내 것만");
+        await toggle.click(); await member.waitForTimeout(600);
+        equal(await member.locator(".project-table tbody tr", { hasText: "나팀원 담당 과제" }).count(), 1, "다시 누르면 팀 전체");
+        // 보고대상 — 내 보고 대상이 위 묶음
+        await member.goto(`${outside}/#/reports?all=1`); await member.waitForTimeout(1500);
+        const firstGroup = member.locator("tr.candidate-group-row").first();
+        expect((await firstGroup.innerText()).includes("내 보고 대상"), `첫 묶음: ${await firstGroup.innerText()}`);
+        const titles = await member.locator(".report-candidates-table tbody tr:not(.candidate-group-row) .project-title").allInnerTexts();
+        equal(titles[0], "가팀원 담당 과제", "내 과제가 맨 위");
+        // 과제 상세 머리
+        await member.goto(`${outside}/#/projects/${mine.id}`); await member.waitForTimeout(1200);
+        equal((await member.locator(".detail-head h1 .mine-tag").innerText()).trim(), "내 과제", "상세 머리 딱지");
+        // 서버 PC(팀장 쪽)에는 표시도 칩도 없다
+        const owner = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+        try {
+          await owner.goto(`${inside}/#/projects?year=all`); await owner.waitForTimeout(1500);
+          equal(await owner.locator(".mine-tag").count(), 0, "서버 PC 는 딱지 없음");
+          equal(await owner.locator("[data-testid=mine-toggle]").count(), 0, "서버 PC 는 칩 없음");
+        } finally { await owner.close(); }
+      });
       await check("본인 면담은 [면담] 탭에서 보기만 — 다른 사람 면담은 없다 (233 ⑤)", async () => {
         await member.goto(`${outside}/#/skills?tab=meetings`); await member.waitForTimeout(1200);
         const items = await member.locator(".meeting-item").allInnerTexts();

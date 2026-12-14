@@ -660,6 +660,7 @@ def search(
     project_id: str | None = None,
     state: str | None = None,
     feedback: str | None = None,
+    project_ids: list[str] | None = None,
     limit: int = SEARCH_LIMIT,
 ) -> list[dict]:
     """조건에 맞는 보고 문서를 최근 순으로 돌려준다.
@@ -668,7 +669,7 @@ def search(
     대신 검색어에 걸린 자리를 알 수 있게 짧은 발췌를 붙인다.
     """
     where, params = _search_where(audience=audience, date_from=date_from, date_to=date_to, query=query,
-                                  project_id=project_id, state=state, feedback=feedback)
+                                  project_id=project_id, state=state, feedback=feedback, project_ids=project_ids)
     return _search_rows(conn, where, params, limit, query)
 
 
@@ -698,9 +699,17 @@ def _search_where(
     project_id: str | None = None,
     state: str | None = None,
     feedback: str | None = None,
+    project_ids: list[str] | None = None,
 ) -> tuple[list[str], list[Any]]:
     where = ["1=1"]
     params: list[Any] = []
+    if project_ids is not None:
+        # 454 — 팀원 PC 의 [내 과제만](담당 · 참여 과제). 빈 목록이면 하나도 없다
+        if not project_ids:
+            where.append("0")
+        else:
+            where.append(f"r.project_id IN ({', '.join('?' for _ in project_ids)})")
+            params.extend(project_ids)
 
     if audience:
         # 회의체 이름은 "전사 주요업무 보고"처럼 길어 정확히 치기 어렵다. 부분 일치로 본다.

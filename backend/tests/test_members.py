@@ -56,7 +56,7 @@ def test_ip_rules_in_the_roster(team):
 
 def test_who_am_i(team):
     me = team["member"].get("/api/me").json()
-    assert me == {"role": "member", "name": "가팀원", "projects": [team["mine"]], "ip": MEMBER_IP, "share": True}
+    assert me == {"role": "member", "name": "가팀원", "projects": [team["mine"]], "joined": [], "ip": MEMBER_IP, "share": True}
     assert team["viewer"].get("/api/me").json()["role"] == "viewer"
     assert team["owner"].get("/api/me").json()["role"] == "owner"
     # 팀원도 화면 전체로는 읽기 전용이다 — 담당 과제에서만 단추가 선다
@@ -461,3 +461,34 @@ def test_389_390_member_rules(team):
     assert member.post(f"/api/entries/{made['id']}/move", json={"project_id": team["theirs"]}).status_code == 403
     moved = member.post(f"/api/entries/{made['id']}/move", json={"project_id": nxt})
     assert moved.status_code == 200, moved.text
+
+
+
+def test_me_lists_joined_projects_apart_from_owned(team):
+    """454 — 담당은 아니지만 [담당과 역할]에 이름이 있는 과제는 "참여" 로 따로. 팀장 · 서버 PC 는 표시하지 않으므로 비어 있다."""
+    owner = team["owner"]
+    # [담당과 역할]의 줄은 담당자에게 생긴다 — 함께 맡았다가 담당에서 빠진 사람(넘겨준 사람)이 "참여" 로 남는다
+    assert owner.patch(f"/api/projects/{team['theirs']}", json={"owners": ["나팀원", "가팀원"]}).status_code == 200
+    assert owner.put(f"/api/projects/{team['theirs']}/contributions/가팀원", json={"role": "참여", "did": "- 시험 도움"}).status_code == 200
+    assert owner.patch(f"/api/projects/{team['theirs']}", json={"owners": ["나팀원"]}).status_code == 200
+    # 담당 과제에 역할을 적어도 "참여" 로 겹치지 않는다
+    assert owner.put(f"/api/projects/{team['mine']}/contributions/가팀원", json={"role": "주관"}).status_code == 200
+    from app import readcache
+    readcache.bump()
+    me = team["member"].get("/api/me").json()
+    assert me["projects"] == [team["mine"]] and me["joined"] == [team["theirs"]]
+    assert owner.get("/api/me").json()["joined"] == []
+
+
+def test_report_history_mine_only_for_members(team):
+    """454 — 보고이력의 [내 과제만]은 서버가 거른다(목록은 나눠 오므로 전체 수가 맞아야 한다). 팀원 PC 에서만 듣는다."""
+    owner = team["owner"]
+    for pid in (team["mine"], team["theirs"]):
+        draft = owner.post(f"/api/projects/{pid}/reports/draft", json={"report_date": "2026-03-02"}).json()
+        owner.post(f"/api/reports/{draft['id']}/freeze")
+    from app import readcache
+    readcache.bump()
+    page = team["member"].get("/api/reports", params={"mine": 1, "with_total": 1}).json()
+    assert page["total"] == 1 and [item["project_id"] for item in page["items"]] == [team["mine"]]
+    assert team["member"].get("/api/reports", params={"with_total": 1}).json()["total"] == 2   # 끄면 팀 전체
+    assert owner.get("/api/reports", params={"mine": 1, "with_total": 1}).json()["total"] == 2   # 서버 PC 는 듣지 않는다

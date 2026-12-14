@@ -220,9 +220,11 @@ def me(request: Request, conn: sqlite3.Connection = Depends(get_db)) -> dict:
 
     user = who.of(request)
     projects = permissions.member_projects(conn, user.name) if user.role == who.MEMBER else []
+    # 454 — 참여(담당과 역할에만 이름) 과제. 팀원 화면이 "내 과제" 와 함께 옅게 표시한다. 팀장은 전체를 보므로 표시하지 않는다
+    joined = permissions.joined_projects(conn, user.name) if user.role == who.MEMBER else []
     # 팀장 · 팀원 PC 는 머리에 "팀장 · 10.x.x.x" 를 보인다 (TODO 247) — 어느 PC 로 알아봤는지
     ip = request.client.host if request.client and user.role in (who.LEADER, who.MEMBER) else ""
-    return {"role": user.role, "name": user.name, "projects": projects, "ip": ip,
+    return {"role": user.role, "name": user.name, "projects": projects, "joined": joined, "ip": ip,
             "share": share.enabled()}
 
 

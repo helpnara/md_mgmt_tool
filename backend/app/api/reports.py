@@ -3,7 +3,7 @@ from __future__ import annotations
 import sqlite3
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from pydantic import BaseModel
 
 from ..deps import get_db, RowId
@@ -75,11 +75,21 @@ def search_reports(
     with_total: int = Query(0, ge=0, le=1),
     # 452 — 1 이면 조건에 맞는 보고 번호 **모두**도(과제 × 월 표가 같은 조건에 든 보고를 붉게). with_total 과 함께
     with_ids: int = Query(0, ge=0, le=1),
+    # 454 — 1 이면 팀원 PC 의 내 과제(담당 · 참여)만. 팀원이 아니면 듣지 않는다(팀장 · 서버 PC 는 전체를 본다)
+    mine: int = Query(0, ge=0, le=1),
+    *,
+    request: Request,
     conn: sqlite3.Connection = Depends(get_db),
 ) -> list[dict] | dict:
     """과제를 가로질러 보고 문서를 찾는다 (피보고자·기간·검색어)."""
     filters = {"audience": audience, "date_from": date_from, "date_to": date_to, "query": q,
                "project_id": project_id, "state": state, "feedback": feedback}
+    if mine:
+        from .. import permissions, who
+
+        user = who.of(request)
+        if user.role == who.MEMBER:
+            filters["project_ids"] = permissions.member_projects(conn, user.name) + permissions.joined_projects(conn, user.name)
     items = svc.search(conn, limit=limit, **filters)
     if with_total:
         out: dict = {"items": items, "total": svc.search_count(conn, **filters)}

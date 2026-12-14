@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import type { MonthGrid as GridData } from "../types";
 import { projectLink } from "../nav";
+import { isMine, MineTag, mineClass } from "../mine";
 import TotalRow from "./TotalRow";
 import { useLatest } from "../util";
 import { storageGet, storageSet } from "../storage";
@@ -34,10 +35,11 @@ interface Props {
   marks?: Set<number> | null;
   /** 머리 · 설명에 쓰는 말 — "기간에 든 보고" · "조건에 맞는 보고" */
   markLabel?: string;
-
+  /** 454 — 팀원 PC 의 [내 과제만]: 내 과제(담당 · 참여) 줄만 */
+  mineOnly?: boolean;
 }
 
-export default function MonthGrid({ year, from = "", to = "", marks = null, markLabel = "기간에 든 보고" }: Props) {
+export default function MonthGrid({ year, from = "", to = "", marks = null, markLabel = "기간에 든 보고", mineOnly = false }: Props) {
   const [grid, setGrid] = useState<GridData | null>(null);
   const [gridOpen, setGridOpen] = useState(() => storageGet(OPEN_KEY) !== "off");
   // 316 — 기본은 그 해 보고가 있는 과제만(과제가 많으면 600줄이 넘었다). 보고 없는 과제 수는 머리에 남긴다
@@ -134,7 +136,8 @@ export default function MonthGrid({ year, from = "", to = "", marks = null, mark
   }
 
   const quietCount = grid.projects.filter((project) => !byProject.has(project.id)).length;
-  const shownProjects = onlyReported ? grid.projects.filter((project) => byProject.has(project.id)) : grid.projects;
+  const shownProjects = (onlyReported ? grid.projects.filter((project) => byProject.has(project.id)) : grid.projects)
+    .filter((project) => !mineOnly || isMine(project.id));
 
   return (
     <div className="card month-card wide">
@@ -183,13 +186,14 @@ export default function MonthGrid({ year, from = "", to = "", marks = null, mark
                   {shownProjects.map((project) => {
                     const mine = byProject.get(project.id) ?? noReports;
                     return (
-                      <tr key={project.id} className={mine.size ? undefined : "quiet-row"}>
+                      <tr key={project.id} className={[mine.size ? "" : "quiet-row", mineClass(project.id)].filter(Boolean).join(" ") || undefined}>
                         <td className="month-name">
                           {/* 번호는 제목 **위** — 과제목록·보고대상과 같은 순서 (TODO 147) */}
                           <span className="project-id">{project.id}</span>
                           <a href={projectLink(project.id)} title={project.title}>
                             {project.title}
                           </a>
+                          <MineTag id={project.id} />
                         </td>
                         {MONTHS.map((month) => {
                           // 326 — 모두 날짜 순으로(접지 않으므로 기간에 든 것을 앞으로 당길 까닭이 없다)

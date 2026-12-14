@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, useMemo } from "react";
 import { api } from "../api";
 import type { Meta, ReportHistoryItem } from "../types";
 import { backTarget, projectLink, useAddressBar } from "../nav";
+import { MineTag, MineToggle, mineClass, showsMine } from "../mine";
 import LoadError from "./LoadError";
 import MonthGrid from "./MonthGrid";
 import { useLatest } from "../util";
@@ -36,6 +37,9 @@ export default function ReportHistory({ meta, query }: Props) {
   const [state, setState] = useState(() => initial.get("state") ?? "");
   // 답하지 않은 지시가 적힌 보고만 (TODO 107). 주소에는 feedback=open 으로 실린다.
   const [feedback, setFeedback] = useState(() => initial.get("feedback") ?? "");
+  // 454 — 팀원 PC 의 [내 과제만](서버가 거른다 — 목록이 나눠 오므로). 표는 내 과제 줄만
+  const [mineOnly, setMineOnly] = useState(() => initial.get("mine") ?? "");
+  const [mineTotal, setMineTotal] = useState<number | null>(null);
   // 어디서 왔는지 (TODO 128). 거르는 조건이 아니라 **돌아갈 곳**이라 서버로 보내지 않고,
   // 조건을 바꿔도 주소에 남아 있어야 한다.
   const [back] = useState(() => initial.get("back") ?? "");
@@ -48,8 +52,8 @@ export default function ReportHistory({ meta, query }: Props) {
   const [matchIds, setMatchIds] = useState<{ key: string; ids: number[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const filtered = Boolean(audience || from || to || q || state || feedback);
-  const filterKey = JSON.stringify([audience, from, to, q, state, feedback]);
+  const filtered = Boolean(audience || from || to || q || state || feedback || mineOnly);
+  const filterKey = JSON.stringify([audience, from, to, q, state, feedback, mineOnly]);
   // 453 — 기간만이면 표가 날짜로 바로 칠한다(서버 답을 기다리지 않음). 다른 조건이 끼면 서버가 고른 번호로
   const byServer = Boolean(audience || q || state || feedback);
   // 조건 · 검색어를 빨리 바꾸면 앞 요청이 늦게 올 수 있다 — 마지막 것만 (TODO 210 ①)
@@ -57,21 +61,31 @@ export default function ReportHistory({ meta, query }: Props) {
   const load = useCallback(() => {
     const mine = latest();
     api
-      .searchReportsPage({ audience, from, to, q, state, feedback }, limit, byServer)
+      .searchReportsPage({ audience, from, to, q, state, feedback, mine: mineOnly }, limit, byServer)
       .then((page) => {
         if (!mine()) return;
         setItems(page.items);
         setTotal(page.total);
+        if (mineOnly) setMineTotal(page.total);
         // 조건이 있을 때의 답만 둔다 — 조건을 바꾸는 동안에는 앞 조건의 칠을 그대로 두었다가 새 답이 오면 바꾼다(빈 표 · 온통 붉은 표로 깜빡이지 않게)
         if (byServer && page.ids) setMatchIds({ key: filterKey, ids: page.ids });
         setError(null);
       })
       .catch((err: Error) => mine() && setError(err.message));
-  }, [audience, from, to, q, state, feedback, limit, latest, byServer, filterKey]);
+  }, [audience, from, to, q, state, feedback, mineOnly, limit, latest, byServer, filterKey]);
   // 453 — 조건을 모두 지우면 앞 조건의 칠도 버린다(다음에 다른 말을 칠 때 엉뚱한 칸이 잠깐 붉지 않게)
   useEffect(() => { if (!byServer) setMatchIds(null); }, [byServer]);
   // 조건이 바뀌면 다시 처음 200건부터
   useEffect(() => setLimit(HISTORY_PAGE), [audience, from, to, q, state, feedback]);
+
+  // 454 — [내 과제만 n] 의 n: 끈 상태에서도 지금 조건에서 내 보고가 몇 건인지(가벼운 물음 하나)
+  useEffect(() => {
+    if (!showsMine() || mineOnly) return;
+    const timer = window.setTimeout(() => {
+      api.searchReportsPage({ audience, from, to, q, state, feedback, mine: "1" }, 1).then((page) => setMineTotal(page.total)).catch(() => {});
+    }, q || audience ? 250 : 0);
+    return () => window.clearTimeout(timer);
+  }, [audience, from, to, q, state, feedback, mineOnly]);
 
   // 조건을 고르는 대로 바로 반영한다. 다만 검색어는 타자를 멈춘 뒤에 — 글자마다 부르면 낭비다.
   useEffect(() => {
@@ -81,7 +95,8 @@ export default function ReportHistory({ meta, query }: Props) {
   }, [load, q]);
 
   // 고른 조건과 주소를 맞춘다. 자주 보는 조건은 즐겨찾기해 두어도 된다.
-  useAddressBar("history", { audience, from, to, q, state, feedback, back }, (params) => {
+  useAddressBar("history", { audience, from, to, q, state, feedback, mine: mineOnly, back }, (params) => {
+    setMineOnly(params.get("mine") ?? "");
     setAudience(params.get("audience") ?? "");
     setFrom(params.get("from") ?? "");
     setTo(params.get("to") ?? "");
@@ -163,6 +178,7 @@ export default function ReportHistory({ meta, query }: Props) {
             />
             {periodProblem && <span className="field-error history-period-error">{periodProblem}</span>}
           </label>
+          <MineToggle on={!!mineOnly} count={mineTotal ?? 0} onToggle={() => setMineOnly(mineOnly ? "" : "1")} />
           {/* 342 — 자주 거는 기간 */}
           <div className="history-quick" role="group" aria-label="빠른 기간">
             {quickRanges().map((range) => (
@@ -214,6 +230,7 @@ export default function ReportHistory({ meta, query }: Props) {
                 setQ("");
                 setState("");
                 setFeedback("");
+                setMineOnly("");
               }}
             >
               조건 지우기
@@ -225,7 +242,7 @@ export default function ReportHistory({ meta, query }: Props) {
       {/* 기간을 걸었으면 표에서도 그 보고들을 붉게 세운다 (TODO 93) — 배너의
           "오늘 보고한 N건 보기"도 결국 from=to=오늘인 기간 조건이라 같은 길로 풀린다. */}
       {/* 452 — 피보고자 · 회의체 · 검색어 · 상태 · 답 안 한 지시도 [이번 달] 처럼 표에서 붉게. 목록과 같은 조건으로 서버가 고른 번호 */}
-      <MonthGrid year={gridYear} from={from} to={to}
+      <MonthGrid year={gridYear} from={from} to={to} mineOnly={!!mineOnly}
         marks={useMarks ? marks : null}
         markLabel={useMarks ? "조건에 맞는 보고" : "기간에 든 보고"} />
 
@@ -243,13 +260,14 @@ export default function ReportHistory({ meta, query }: Props) {
 
       <ol className="history-list">
         {items?.map((item) => (
-          <li key={item.id} className={item.frozen ? "frozen" : "draft"}>
+          <li key={item.id} className={[item.frozen ? "frozen" : "draft", mineClass(item.project_id)].filter(Boolean).join(" ")}>
             {/* 보고 문서를 바로 열어 준다 — 찾는 이유가 대개 "그때 뭐라고 썼더라" 이기 때문 */}
             <a href={projectLink(item.project_id, { report: item.id })}>
               <span className="history-date">{item.report_date}</span>
               <span className="history-main">
                 <span className="history-project">
                   <span className="project-id">{item.project_id}</span> {item.project_title}
+                  <MineTag id={item.project_id} />
                 </span>
                 <span className="history-excerpt">{item.excerpt || "(본문 없음)"}</span>
               </span>

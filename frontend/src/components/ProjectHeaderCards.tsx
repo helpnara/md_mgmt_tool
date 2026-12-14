@@ -5,6 +5,7 @@ import { backTarget, intakeBackLink, listLink, projectLink, screenLink } from ".
 import { attempt, notifyError, notifyInfo } from "../notify";
 import { isReadonly } from "../readonly";
 import { isMember } from "../me";
+import { MineTag } from "../mine";
 import { formatBytes } from "../upload";
 import { EFFECT_UNIT, effectText, formatDate, periodText, sinceText, todayIso } from "../util";
 import ExportMenu from "./ExportMenu";
@@ -35,7 +36,7 @@ export default function ProjectHeaderCards({ v }: { v: DetailView }) {
           <div>
             <span className="project-id">{project.id}</span>
             <h1>
-              {project.title} <StageBand stage={project.stage} />
+              {project.title} <StageBand stage={project.stage} /> <MineTag id={project.id} />
             </h1>
             <div className="meta-line">
               <StatusBadge status={project.status} meta={meta} />
