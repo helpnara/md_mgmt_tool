@@ -1486,6 +1486,28 @@ async function main() {
     equal(look.card, "rgb(255, 255, 255)", "카드는 흰색 + 테두리");
   });
 
+  await check("크기도 토큰에서만 — :root 밖에 컨트롤 높이(28 · 34 · 36px) · 글자 크기 px · 모서리 px · 겹 순서(4 이상) · 0.15s 가 없다 (456)", async () => {
+    // 색(250)처럼 공통 부품의 크기도 한 곳에서. 규칙마다 숫자를 적으면 어느 규칙이 이기느냐로 들쭉날쭉해지고, [가+](442)를 켜도 따라 커지지 않는다
+    const css = await readFile(join(REPO, "frontend/src/styles.css"), "utf8");
+    const rest = css.replace(/:root\s*\{[^}]*\}/g, "").replace(/html\.font-large\s*\{[^}]*\}/g, "");
+    const found = [
+      ...(rest.match(/(?:min-)?height:\s*(?:28|34|36)px/g) || []).map((m) => `높이 ${m}`),
+      ...(rest.match(/font-size:\s*\d+(?:\.\d+)?px/g) || []).map((m) => `글자 ${m}`),
+      ...(rest.match(/border-radius:[^;}]*\b\d+px/g) || []).map((m) => `모서리 ${m}`),
+      ...(rest.match(/z-index:\s*(?:[4-9]|\d{2,})\b/g) || []).map((m) => `겹 ${m}`),
+      ...(rest.match(/\b0\.15s\b/g) || []).map((m) => `움직임 ${m}`),
+    ];
+    equal(found.length, 0, `토큰 밖의 크기: ${[...new Set(found)].slice(0, 10).join(" | ")}`);
+    // [가+] 를 켜면 컨트롤 높이도 한 단계(36 → 40)
+    await go("#/projects");
+    const h = async () => page.locator(".filters select").first().evaluate((el) => Math.round(el.getBoundingClientRect().height));
+    equal(await h(), 36, "보통 글자일 때 고르기 상자 36");
+    await page.evaluate(() => document.documentElement.classList.add("font-large"));
+    await page.waitForTimeout(200);
+    equal(await h(), 40, "글자 크게일 때 고르기 상자 40");
+    await page.evaluate(() => document.documentElement.classList.remove("font-large"));
+  });
+
   await check("팀원 역량 화면의 글자가 읽힌다", async () => {
     for (const [label, selector, floor, hash] of [
       ["면담 대상 칩", ".skills-quiet-chip", AA, "#/skills?tab=people"],

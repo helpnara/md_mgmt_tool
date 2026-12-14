@@ -1,7 +1,8 @@
 /**
  * 컨트롤 높이 · 세로 가운데 전수 조사 (TODO 455) — 겹침 조사(overlap.mjs)와 같은 자료 · 화면 · 연 상태(폼 · 창 · 메뉴)에서
  * ① 단추 · 고르기 상자 · 입력 칸의 높이가 294 의 두 단(일반 36 · 작게 28, 묶음 단추 안쪽 34)에서 벗어난 것
- * ② 한 줄(같은 부모의 직계 자식이 한 줄로 선 것)에 놓인 컨트롤 · 체크 · 단추 묶음의 세로 가운데가 2px 넘게 어긋난 것을 센다.
+ * ② 한 줄(같은 부모의 직계 자식이 한 줄로 선 것)에 놓인 컨트롤 · 체크 · 단추 묶음의 세로 가운데가 2px 넘게 어긋난 것
+ * ③ 한 줄에 높이가 섞인 것(36 칸 옆의 28 단추 — 456: 36 컨트롤과 같은 줄의 작은 단추는 36)을 센다.
  * 294 에서 "그대로" 로 둔 것(탭 · 표 머리 정렬 · 목록 줄 · 숫자 타일 · 별 · 제목 안 접기 · 맵)은 뺀다.
  *
  * 실행:  WIDTHS=900,1100,1440,1920 node tests/ui/controls.mjs [결과 폴더]   → 결과 폴더/ctl.json, 화면에 갈래별 건수 ({} 이면 깨끗)
@@ -70,7 +71,7 @@ const AUDIT = () => {
     if (el.closest("table tbody") && el.tagName === "BUTTON" && !el.matches(SMALL) && !el.className) continue;
     const h = Math.round(el.getBoundingClientRect().height * 10) / 10;
     const want = el.matches(SMALL) ? 28 : el.closest(".view-switch, .ts-map-range") ? 34 : 36;
-    if (Math.abs(h - want) > 0.6) {
+    if (Math.abs(h - want) > 0.6 && !(el.matches(SMALL) && Math.abs(h - 36) <= 0.6)) {   // 456 — 36 줄의 작은 단추는 36
       const sig = `${el.tagName.toLowerCase()}${el.type && el.tagName === "INPUT" ? `[${el.type}]` : ""}.${(el.className || "").toString().trim().split(/\s+/).join(".")}`;
       const k = sig + "|" + h + "|" + path(el.parentElement);
       if (seen.has(k)) continue; seen.add(k);
@@ -82,6 +83,8 @@ const AUDIT = () => {
     if (child.matches?.("label") && child.querySelector("input[type=checkbox], input[type=radio]") && !child.querySelector(CTRL)) {
       const box = child.querySelector("input[type=checkbox], input[type=radio]"); return { r: box.getBoundingClientRect(), el: child, kind: "체크" };
     }
+    // 테두리를 두른 묶음(보기 바꾸기 · 맵 기간)은 바깥 테두리째로(안쪽 34 + 테두리 = 36)
+    if (child.matches?.(".view-switch, .ts-map-range")) return { r: child.getBoundingClientRect(), el: child, kind: "묶음" };
     if (child.matches?.(CTRL) || child.matches?.("input[type=checkbox]")) return { r: child.getBoundingClientRect(), el: child, kind: child.tagName.toLowerCase() };
     const inner = [...child.querySelectorAll(CTRL)].filter(vis);
     if (inner.length === 1 && !child.matches("table, ul, ol, .card, form, section, div.form-row")) return { r: inner[0].getBoundingClientRect(), el: inner[0], kind: inner[0].tagName.toLowerCase() + "(감쌈)" };
@@ -108,6 +111,9 @@ const AUDIT = () => {
       if (L.items.length < 2) continue;
       const cs = L.items.map((it) => (it.r.top + it.r.bottom) / 2);
       const spread = Math.max(...cs) - Math.min(...cs);
+      // 456 — 한 줄에 높이가 섞였나(36 칸 옆의 28 단추 등). 체크 줄은 글줄이라 뺀다
+      const hs = L.items.filter((it) => it.kind !== "체크" && !it.el.matches?.("input[type=checkbox], input[type=radio]")).map((it) => Math.round(it.r.bottom - it.r.top));
+      if (hs.length >= 2 && Math.max(...hs) - Math.min(...hs) > 1) out.push({ kind: "섞인높이", where: path(p), text: L.items.filter((it) => it.kind !== "체크" && !it.el.matches?.("input[type=checkbox], input[type=radio]")).map((it, i) => `${it.kind}:${(it.el.innerText || it.el.value || it.el.getAttribute("aria-label") || it.el.placeholder || "").trim().slice(0, 10)}=${hs[i]}`).join(" "), d: Math.max(...hs) - Math.min(...hs) });
       if (spread > 2) out.push({ kind: "가운데", where: path(p), text: L.items.map((it, i) => `${it.kind}:${(it.el.innerText || it.el.value || it.el.getAttribute("aria-label") || "").trim().slice(0, 10)}@${Math.round(cs[i] - Math.min(...cs))}`).join(" "), d: Math.round(spread) });
     }
   }
