@@ -1875,6 +1875,55 @@ async function main() {
       "견줄 파란 칸이 없습니다 (시험 자료 문제)");
   });
 
+  await check("고르기 입력 — 값을 고른 뒤에도 칸 · ▾ 를 누르면 목록 전체, 치는 중에만 좁힌다 · 여럿 칸은 마지막 자리만 (459)", async () => {
+    const made = [];
+    for (const audience of ["전사 시험회의 459", "본부 시험회의 459"]) {
+      made.push((await api.post(`/api/projects/${seeded.projectA}/reports/draft`, { report_date: "2026-03-09", audience })).id);
+    }
+    try {
+      await go("#/history");
+      const box = page.getByLabel("피보고자 · 회의체");
+      await box.click();
+      await page.waitForTimeout(300);
+      const all = await page.locator(".combo-list li").count();
+      expect(all >= 2, `목록: ${all}`);
+      await page.locator(".combo-list li", { hasText: "전사 시험회의 459" }).click();
+      await page.waitForTimeout(300);
+      equal(await box.inputValue(), "전사 시험회의 459", "고른 값");
+      await box.click();
+      await page.waitForTimeout(300);
+      equal(await page.locator(".combo-list li").count(), all, "값이 있어도 목록 전체");
+      equal((await page.locator(".combo-list li.current").innerText()).trim(), "전사 시험회의 459", "지금 값 표시");
+      await page.keyboard.press("Escape");
+      await box.fill("");
+      await box.pressSequentially("본부 시험", { delay: 40 });
+      await page.waitForTimeout(300);
+      const narrowed = await page.locator(".combo-list li").allInnerTexts();
+      expect(narrowed.length >= 1 && narrowed.every((t) => t.includes("본부 시험")), `치는 중엔 좁힘: ${narrowed.join(",")}`);
+      await page.keyboard.press("Escape");
+      expect((await box.getAttribute("list")) === null, "칸에 있는 동안은 브라우저 목록을 끈다");
+      await page.locator("h1").click();
+      await page.waitForTimeout(200);
+      equal(await box.getAttribute("list"), "history-audiences", "나오면 돌려 놓는다");
+      // 여럿 칸(과제 추가 › 담당자) — 쉼표 뒤 마지막 자리만 바뀐다
+      await go("#/projects");
+      await page.getByRole("button", { name: "과제 추가" }).click();
+      await page.waitForTimeout(500);
+      const owners = page.locator('.project-form input[data-combo="multi"]').first();
+      await owners.fill("가나다, ");
+      await owners.pressSequentially(seeded.owner ? seeded.owner.slice(0, 1) : "김", { delay: 40 });
+      await page.waitForTimeout(300);
+      if (await page.locator(".combo-list li").count()) {
+        const pick = (await page.locator(".combo-list li").first().innerText()).trim();
+        await page.locator(".combo-list li").first().click();
+        equal(await owners.inputValue(), `가나다, ${pick}`, "마지막 자리만 바뀜");
+      }
+      await page.keyboard.press("Escape");
+    } finally {
+      for (const id of made) await api.delete(`/api/reports/${id}`).catch(() => {});
+    }
+  });
+
   await check("피보고자 · 회의체로 걸러도 [이번 달] 처럼 표에서 그 보고가 붉게 선다 (452)", async () => {
     const one = await api.post(`/api/projects/${seeded.projectA}/reports/draft`, { report_date: "2026-04-08", audience: "전사 주요업무 회의 452" });
     await api.post(`/api/reports/${one.id}/freeze`);

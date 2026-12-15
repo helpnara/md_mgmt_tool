@@ -230,7 +230,7 @@ export function PromoteDialog({
             </div>
             <label>
               담당자 (우리 팀 · 쉼표로 여러 명)
-              <input list="promote-owner-options" value={form.owners} onChange={(e) => set("owners", e.target.value)} />
+              <input list="promote-owner-options" data-combo="multi" value={form.owners} onChange={(e) => set("owners", e.target.value)} />
               <datalist id="promote-owner-options">
                 {ownerOptions.map((name) => (
                   <option key={name} value={name} />
@@ -278,6 +278,7 @@ export function PromoteDialog({
                       value={row.people}
                       placeholder="담당자 (쉼표로)"
                       list="promote-partner-person-options"
+                      data-combo="multi"
                       aria-label={`유관부서 ${index + 1} 담당자`}
                       onChange={(e) =>
                         setPartners((prev) => prev.map((r, i) => (i === index ? { ...r, people: e.target.value } : r)))

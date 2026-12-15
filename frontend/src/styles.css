@@ -4328,3 +4328,21 @@ tr.candidate-group-row > td { background: var(--neutral-100); font-size: var(--f
 .ai-level-switch { align-self: flex-start; width: fit-content; margin-bottom: 4px; }
 .ai-prompt-level { flex: none; white-space: nowrap; }
 .ai-prompt-level select { width: auto; }
+
+/* 459 — 고르기 입력(combo.ts): 자동완성 목록이 붙은 칸은 오른쪽에 ▾ — 누르면 글이 있어도 목록 전체 */
+input[list], input[data-combo-list] {
+  padding-right: 28px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+.combo-list {
+  position: fixed; z-index: var(--z-popover); margin: 0; padding: 4px 0; list-style: none;
+  max-height: 260px; overflow-y: auto; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--shadow-md, var(--shadow-4)); font-size: var(--fs-sm);
+}
+.combo-list li { padding: 6px 12px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.combo-list li:hover, .combo-list li.active { background: var(--primary-50); color: var(--primary-600); }
+.combo-list li.current { font-weight: 600; }
+.combo-list li.current::after { content: " ✓"; color: var(--primary-500); }

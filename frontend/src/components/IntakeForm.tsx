@@ -213,6 +213,7 @@ export default function IntakeForm({ meta, initial, submitLabel, onSubmit, onCan
           과제리더
           <input
             list="intake-leader-options"
+            data-combo="multi"
             value={form.leader}
             onChange={(e) => update("leader", e.target.value)}
             placeholder="예: 홍길동"
