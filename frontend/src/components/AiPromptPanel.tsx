@@ -3,6 +3,10 @@ import { api } from "../api";
 import { copyAsPlainText } from "../plaintext";
 import { COPY_FAILED } from "../clipboard";
 import { isReadonly } from "../readonly";
+import { AI_LEVELS, isAiLevel, type AiLevel } from "../aiLevels";
+import { storageGet, storageSet } from "../storage";
+
+const LEVEL_KEY = "md-mgmt:ai-prompt-level";   // 458 — 마지막에 고른 서식(이 PC)
 
 /**
  * AI 에게 넘길 글을 **먼저 보여 주고** 복사하게 한다 (TODO 71).
@@ -14,15 +18,18 @@ export default function AiPromptPanel({ reportId }: { reportId: number }) {
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null); // 불러오기 실패는 그 자리에(351 — 실행 오류가 아니다)
   const [copied, setCopied] = useState(false);
+  // 458 — 실 · 본부 · 전사 주요업무 서식. 고르면 그 서식으로 바로 다시 만든다
+  const [level, setLevel] = useState<AiLevel>(() => { const kept = storageGet(LEVEL_KEY); return isAiLevel(kept) ? kept : "sil"; });
 
   useEffect(() => {
     setText(null);
     setError(null);
+    setCopied(false);
     api
-      .aiPrompt(reportId)
+      .aiPrompt(reportId, level)
       .then((data) => setText(data.text))
       .catch((err: Error) => setError(err.message));
-  }, [reportId]);
+  }, [reportId, level]);
 
   async function copy() {
     if (!text) return;
@@ -40,6 +47,13 @@ export default function AiPromptPanel({ reportId }: { reportId: number }) {
     <div className="ai-prompt">
       <div className="ai-prompt-head">
         <strong>AI 요약 프롬프트</strong>
+        <label className="inline-label ai-prompt-level">
+          서식
+          <select value={level} data-testid="ai-prompt-level"
+            onChange={(event) => { const next = event.target.value as AiLevel; setLevel(next); storageSet(LEVEL_KEY, next); }}>
+            {AI_LEVELS.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
+          </select>
+        </label>
         <span className="hint">
           아래 글을 복사해 <b>사내에서 승인된 AI 도구</b>에 붙여넣으세요. 이 도구는 AI 를 부르지 않습니다.
         </span>

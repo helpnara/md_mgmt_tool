@@ -25,13 +25,37 @@ DEFAULT_PREFIX = """아래는 한 과제의 지난 보고 이후 진행 내용�
 - "~함", "~예정" 체로 씁니다
 - 마지막 줄에 다음 계획을 한 줄로 넣습니다"""
 
+# 458 — 단계별(팀 → 실 → 본부 → 전사로 올라가는 보고 체계). 실은 위의 기본 그대로, 위로 갈수록 짧고 숫자 · 결정 중심
+DEFAULT_PREFIX_BONBU = """아래는 한 과제의 지난 보고 이후 진행 내용입니다.
+본부 주요업무 보고용으로 2~3줄로 줄여 주세요.
+
+규칙
+- 원문에 있는 사실만 씁니다. 없는 수치나 판단을 만들어 내지 마세요
+- 수치가 있으면 반드시 남깁니다
+- 핵심 성과 · 이슈와 대응 · 다음 일정 순서로 씁니다
+- 시험 조건 같은 실무 세부는 빼고 결과만 남깁니다
+- "~함", "~예정" 체로 씁니다"""
+
+DEFAULT_PREFIX_JEONSA = """아래는 한 과제의 지난 보고 이후 진행 내용입니다.
+전사 주요업무 보고용으로 1~2줄로 요약해 주세요.
+
+규칙
+- 원문에 있는 사실만 씁니다. 없는 수치나 판단을 만들어 내지 마세요
+- 성과는 숫자(효과 금액 · 지표)로 씁니다
+- 경영진이 알아야 할 것과 의사결정 · 지원이 필요한 것을 먼저 씁니다
+- 기술 용어는 쉬운 말로 바꿉니다
+- "~함", "~예정" 체로 씁니다"""
+
+LEVELS: dict[str, str] = {"sil": "실 주요업무", "bonbu": "본부 주요업무", "jeonsa": "전사 주요업무"}
+DEFAULT_PREFIXES: dict[str, str] = {"sil": DEFAULT_PREFIX, "bonbu": DEFAULT_PREFIX_BONBU, "jeonsa": DEFAULT_PREFIX_JEONSA}
+
 # 뒤에 붙는 글은 기본값을 두지 않는다. 필요한 사람만 채운다.
 DEFAULT_SUFFIX = ""
 
 SEPARATOR = "--- 진행 내용 ---"
 
 
-def build(conn: sqlite3.Connection, report_id: int) -> str:
+def build(conn: sqlite3.Connection, report_id: int, level: str = "sil") -> str:
     """보고 문서 하나를 AI 에게 넘길 글 한 덩이로 만든다.
 
     본문은 **마크다운 그대로** 넣는다. 평문으로 눌러 담으면 표와 목록의 구조가
@@ -58,12 +82,12 @@ def build(conn: sqlite3.Connection, report_id: int) -> str:
 
     body = (row["body"] or "").strip()
     parts = [
-        settings_service.ai_prompt_prefix(),
+        settings_service.ai_prompt_prefix(level),
         "\n".join(facts),
         f"{SEPARATOR}\n{body}" if body else f"{SEPARATOR}\n(진행 내용이 비어 있습니다)",
-        settings_service.ai_prompt_suffix(),
+        settings_service.ai_prompt_suffix(level),
     ]
     return "\n\n".join(part for part in (p.strip() for p in parts) if part) + "\n"
 
 
-__all__ = ["build", "DEFAULT_PREFIX", "DEFAULT_SUFFIX", "SEPARATOR"]
+__all__ = ["build", "DEFAULT_PREFIX", "DEFAULT_PREFIXES", "DEFAULT_SUFFIX", "LEVELS", "SEPARATOR"]

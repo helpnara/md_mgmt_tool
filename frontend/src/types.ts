@@ -453,6 +453,11 @@ export interface AppSettings {
   /** AI 요약 프롬프트의 앞뒤에 붙일 글 (TODO 71). 도구가 AI 를 부르지는 않는다. */
   ai_prompt_prefix: string;
   ai_prompt_suffix: string;
+  /** 458 — 본부 · 전사 주요업무 서식(위 두 칸이 실 주요업무) */
+  ai_prompt_bonbu_prefix?: string;
+  ai_prompt_bonbu_suffix?: string;
+  ai_prompt_jeonsa_prefix?: string;
+  ai_prompt_jeonsa_suffix?: string;
   /** 과제 분류 넷의 목록. null 이면 기본 목록을 쓴다 (TODO 136) */
   classifications: Record<string, string[]> | null;
   /** 접수 본문 서식. 비우면 기본 서식 */

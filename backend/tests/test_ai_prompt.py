@@ -73,3 +73,23 @@ def test_empty_body_says_so_instead_of_going_silent(client):
 
 def test_missing_report_is_a_404(client):
     assert client.get("/api/reports/999999/ai-prompt").status_code == 404
+
+
+def test_prompt_levels_sil_bonbu_jeonsa(client):
+    """458 — 서식을 실 · 본부 · 전사 주요업무로 나눠 고른다. 실은 예전 두 칸 그대로, 본부 · 전사는 따로(비우면 그 단계 기본)."""
+    project = _project(client)
+    report = _report(client, project["id"])
+    url = f"/api/reports/{report['id']}/ai-prompt"
+    sil, bonbu, jeonsa = (client.get(url, params={"level": lv}).json()["text"] for lv in ("sil", "bonbu", "jeonsa"))
+    assert "3~5줄" in sil and "본부 주요업무" in bonbu and "전사 주요업무" in jeonsa
+    assert client.get(url).json()["text"] == sil                                   # 고르지 않으면 실
+    assert client.get(url, params={"level": "team"}).status_code == 422            # 모르는 단계
+    # 단계마다 따로 저장 — 실(예전 칸)을 바꿔도 본부 · 전사는 그대로
+    assert client.put("/api/settings", json={"ai_prompt_prefix": "실 지시문", "ai_prompt_bonbu_prefix": "본부 지시문",
+                                             "ai_prompt_jeonsa_suffix": "표 없이 문장으로."}).status_code == 200
+    assert client.get(url).json()["text"].startswith("실 지시문")
+    assert client.get(url, params={"level": "bonbu"}).json()["text"].startswith("본부 지시문")
+    jeonsa = client.get(url, params={"level": "jeonsa"}).json()["text"]
+    assert "전사 주요업무" in jeonsa and jeonsa.rstrip().endswith("표 없이 문장으로.")
+    defaults = client.get("/api/settings/defaults").json()["ai_prompt_prefixes"]
+    assert set(defaults) == {"sil", "bonbu", "jeonsa"}

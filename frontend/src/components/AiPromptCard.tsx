@@ -5,6 +5,7 @@ import CardIntro from "./CardIntro";
 import { Sparkles } from "lucide-react";
 import IconTitle from "./IconTitle";
 import { useNotifyError } from "../notify";
+import { AI_LEVELS, aiKey, type AiLevel } from "../aiLevels";
 
 /**
  * AI 요약 프롬프트의 앞뒤에 붙일 글 (TODO 71).
@@ -14,36 +15,45 @@ import { useNotifyError } from "../notify";
  * 보고 편집 화면의 [AI 요약 프롬프트]가 만들어 주는 글의 맨 앞과 맨 뒤에 붙는다.
  */
 export default function AiPromptCard() {
-  const [prefix, setPrefix] = useState("");
-  const [suffix, setSuffix] = useState("");
-  const [fallback, setFallback] = useState("");
+  // 458 — 서식 세 벌(실 · 본부 · 전사 주요업무). 실은 예전 두 칸 그대로
+  type Texts = Record<string, string>;
+  const keys = AI_LEVELS.flatMap((item) => [aiKey(item.key, "prefix"), aiKey(item.key, "suffix")]);
+  const [level, setLevel] = useState<AiLevel>("sil");
+  const [texts, setTexts] = useState<Texts>({});
+  const [fallbacks, setFallbacks] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const setError = useNotifyError(); // 351 — 실행 오류는 화면 아래 알림 한 곳으로
   // 마지막으로 불러온 글 — 고치다 메뉴를 누르면 묻는다 (TODO 211 ②)
-  const [saved, setSaved] = useState<{ prefix: string; suffix: string } | null>(null);
-  useEditedUnsaved("settings:ai-prompt", { prefix, suffix }, saved, busy);
+  const [saved, setSaved] = useState<Texts | null>(null);
+  useEditedUnsaved("settings:ai-prompt", texts, saved, busy);
+  const pick = (from: Record<string, unknown>): Texts => Object.fromEntries(keys.map((key) => [key, String(from[key] ?? "")]));
+  const prefix = texts[aiKey(level, "prefix")] ?? "";
+  const suffix = texts[aiKey(level, "suffix")] ?? "";
+  const setText = (part: "prefix" | "suffix", value: string) => setTexts((prev) => ({ ...prev, [aiKey(level, part)]: value }));
+  const setPrefix = (value: string) => setText("prefix", value);
+  const setSuffix = (value: string) => setText("suffix", value);
 
   useEffect(() => {
     api
       .settings()
       .then((s) => {
-        setPrefix(s.ai_prompt_prefix ?? "");
-        setSuffix(s.ai_prompt_suffix ?? "");
-        setSaved({ prefix: s.ai_prompt_prefix ?? "", suffix: s.ai_prompt_suffix ?? "" });
+        const loaded = pick(s as unknown as Record<string, unknown>);
+        setTexts(loaded);
+        setSaved(loaded);
       })
       .catch(() => undefined);
-    api.settingsDefaults().then((d) => setFallback(d.ai_prompt_prefix)).catch(() => undefined);
-  }, []);
+    api.settingsDefaults().then((d) => setFallbacks(d.ai_prompt_prefixes ?? { sil: d.ai_prompt_prefix })).catch(() => undefined);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function save() {
     setBusy(true);
     setError(null);
     try {
-      const saved = await api.saveSettings({ ai_prompt_prefix: prefix, ai_prompt_suffix: suffix });
-      setPrefix(saved.ai_prompt_prefix ?? "");
-      setSuffix(saved.ai_prompt_suffix ?? "");
-      setSaved({ prefix: saved.ai_prompt_prefix ?? "", suffix: saved.ai_prompt_suffix ?? "" });
+      const result = await api.saveSettings(texts as never);
+      const loaded = pick(result as unknown as Record<string, unknown>);
+      setTexts(loaded);
+      setSaved(loaded);
       setNotice("저장했습니다.");
       window.setTimeout(() => setNotice(null), 3000);
     } catch (err) {
@@ -57,12 +67,23 @@ export default function AiPromptCard() {
     <div className="card wide ai-prompt-card">
       <IconTitle icon={Sparkles}>AI 요약 프롬프트</IconTitle>
       <CardIntro id="ai-prompt">
-        보고 편집 화면의 <b>[AI 요약 프롬프트]</b>가 만들어 주는 글의 <b>맨 앞과 맨 뒤</b>에 붙습니다.
+        보고 편집 화면의 <b>[AI 요약 프롬프트]</b>가 만들어 주는 글의 <b>맨 앞과 맨 뒤</b>에 붙습니다.{" "}
+        <b>실 · 본부 · 전사 주요업무</b> 서식을 따로 적고, 보고 편집에서 서식을 골라 씁니다.
         쓰시던 프롬프트를 그대로 넣으면 됩니다. 위를 비우면 기본 지시문을 씁니다.
         <br />
         <b>이 도구는 AI 를 부르지 않습니다.</b> 붙여넣기 좋은 글을 만들어 줄 뿐이고, 어디에 넣을지는
         직접 정하십니다. 밖으로 나가는 것은 없습니다.
       </CardIntro>
+
+      {/* 458 — 보고 체계(팀 → 실 → 본부 → 전사)마다 말투 · 분량이 달라 서식을 셋으로. 보고 편집의 [AI 요약 프롬프트]에서 고른다 */}
+      <div className="view-switch ai-level-switch" role="tablist" aria-label="서식" data-testid="ai-level-switch">
+        {AI_LEVELS.map((item) => (
+          <button key={item.key} type="button" role="tab" aria-selected={level === item.key}
+            className={level === item.key ? "active" : "ghost"} onClick={() => setLevel(item.key)}>
+            {item.label}
+          </button>
+        ))}
+      </div>
 
       <label className="stack-label">
         앞에 붙일 글 — 지시문
@@ -70,7 +91,7 @@ export default function AiPromptCard() {
           className="template-box"
           value={prefix}
           onChange={(event) => setPrefix(event.target.value)}
-          placeholder={fallback}
+          placeholder={fallbacks[level] ?? ""}
           spellCheck={false}
         />
       </label>

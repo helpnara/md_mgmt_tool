@@ -261,7 +261,8 @@ def upload_report_attachment(
 
 
 @router.get("/api/reports/{report_id}/ai-prompt")
-def ai_prompt(report_id: RowId, conn: sqlite3.Connection = Depends(get_db)) -> dict:
+def ai_prompt(report_id: RowId, level: str = Query("sil", pattern="^(sil|bonbu|jeonsa)$"),
+              conn: sqlite3.Connection = Depends(get_db)) -> dict:
     """이 보고를 AI 에게 넘길 글 한 덩이. **여기서 AI 를 부르지는 않는다** (TODO 71).
 
     만들어 주기만 하고, 어디에 붙여넣을지는 사람이 정한다.
@@ -269,7 +270,8 @@ def ai_prompt(report_id: RowId, conn: sqlite3.Connection = Depends(get_db)) -> d
     from ..services import ai_prompt as prompt_svc
 
     try:
-        return {"text": prompt_svc.build(conn, report_id)}
+        # 458 — 서식: 실 · 본부 · 전사 주요업무
+        return {"text": prompt_svc.build(conn, report_id, level), "level": level}
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="보고를 찾을 수 없습니다.") from exc
 

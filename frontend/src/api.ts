@@ -486,6 +486,7 @@ export const api = {
       entry_template: string;
       report_template: string;
       ai_prompt_prefix: string;
+      ai_prompt_prefixes?: Record<string, string>;
       intake_template: string;
       precheck_items: string;
       precheck_thresholds: [number, number];
@@ -493,7 +494,8 @@ export const api = {
       "/api/settings/defaults",
     ),
   /** 이 보고를 AI 에게 넘길 글. **서버가 AI 를 부르지는 않는다** (TODO 71). */
-  aiPrompt: (reportId: number) => request<{ text: string }>(`/api/reports/${reportId}/ai-prompt`),
+  // 458 — 서식: sil(실) · bonbu(본부) · jeonsa(전사) 주요업무
+  aiPrompt: (reportId: number, level = "sil") => request<{ text: string }>(`/api/reports/${reportId}/ai-prompt?level=${level}`),
   people: () => request<{ people: Person[]; unregistered: { name: string; used: number; records?: number; records_by?: Record<string, number> }[] }>("/api/people"),
   // 오늘 바깥에서 접속한 주소 (TODO 233)
   peopleVisitors: () => request<{ items: Visitor[] }>("/api/people/visitors"),

@@ -51,6 +51,11 @@ DEFAULTS: dict[str, Any] = {
     # 도구가 AI 를 부르지는 않는다 — 붙여넣기 좋은 글을 만들어 줄 뿐이다.
     "ai_prompt_prefix": "",
     "ai_prompt_suffix": "",
+    # 458 — 단계별 서식. 위의 두 칸이 "실 주요업무"(팀이 쓰는 것)이고, 본부 · 전사 주요업무용을 따로 둔다
+    "ai_prompt_bonbu_prefix": "",
+    "ai_prompt_bonbu_suffix": "",
+    "ai_prompt_jeonsa_prefix": "",
+    "ai_prompt_jeonsa_suffix": "",
     # 과제 분류 넷의 목록 (TODO 136). **null 이면 아직 정한 적이 없다** — 코드의 기본 목록을 쓴다.
     # {"nature": [...], "category": [...], "delivery": [...], "cost_kind": [...]}
     "classifications": None,
@@ -90,7 +95,8 @@ DEFAULTS: dict[str, Any] = {
 # 문자열로 다루는 항목. 나머지는 형태를 그대로 지킨다.
 # 팀 코드(project_code)는 여기서 빼 저장할 때도 검사한다 (TODO 214 D16).
 _TEXT_KEYS = ("author", "report_template", "update_dir",
-              "ai_prompt_prefix", "ai_prompt_suffix", "intake_template")
+              "ai_prompt_prefix", "ai_prompt_suffix", "intake_template",
+              "ai_prompt_bonbu_prefix", "ai_prompt_bonbu_suffix", "ai_prompt_jeonsa_prefix", "ai_prompt_jeonsa_suffix")
 
 
 def _path():
@@ -582,18 +588,23 @@ def intake_stale_days() -> int:
 
 # ── AI 요약 프롬프트 (TODO 71) ────────────────────────
 
-def ai_prompt_prefix() -> str:
-    """프롬프트 맨 앞에 붙는 글. 비워 두면 기본 지시문을 쓴다."""
+def _ai_key(level: str, part: str) -> str:
+    """458 — 단계(실 · 본부 · 전사)의 설정 열쇠. 실은 예전 두 칸 그대로(옮길 것이 없다)."""
+    return f"ai_prompt_{part}" if level == "sil" else f"ai_prompt_{level}_{part}"
+
+
+def ai_prompt_prefix(level: str = "sil") -> str:
+    """프롬프트 맨 앞에 붙는 글. 비워 두면 그 단계의 기본 지시문을 쓴다."""
     from . import ai_prompt
 
-    return str(load()["ai_prompt_prefix"]).strip() or ai_prompt.DEFAULT_PREFIX
+    return str(load().get(_ai_key(level, "prefix"), "")).strip() or ai_prompt.DEFAULT_PREFIXES[level]
 
 
-def ai_prompt_suffix() -> str:
+def ai_prompt_suffix(level: str = "sil") -> str:
     """프롬프트 맨 뒤에 붙는 글. 기본값은 없다 — 필요한 사람만 채운다."""
     from . import ai_prompt
 
-    return str(load()["ai_prompt_suffix"]).strip() or ai_prompt.DEFAULT_SUFFIX
+    return str(load().get(_ai_key(level, "suffix"), "")).strip() or ai_prompt.DEFAULT_SUFFIX
 
 
 # ── 담당자 명부 ───────────────────────────────────────

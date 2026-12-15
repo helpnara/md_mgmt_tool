@@ -585,6 +585,41 @@ async function main() {
     });
   });
 
+  await check("AI 요약 프롬프트 — 실 · 본부 · 전사 주요업무 서식을 따로 적고, 보고 편집에서 골라 쓴다 (458)", async () => {
+    await api.put("/api/settings", { ai_prompt_bonbu_prefix: "본부 시험 지시문", ai_prompt_jeonsa_prefix: "" });
+    try {
+      // 설정 — 서식 바꾸기 묶음 · 본부 칸에 저장된 글 · 전사 칸은 비어 그 단계 기본 지시문이 흐린 글로
+      await go("#/settings?tab=forms");
+      const card = page.locator(".ai-prompt-card");
+      await card.waitFor({ timeout: 8000 });
+      await card.locator("[data-testid=ai-level-switch] button", { hasText: "본부" }).click();
+      equal(await card.locator("textarea").first().inputValue(), "본부 시험 지시문", "본부 칸");
+      await card.locator("[data-testid=ai-level-switch] button", { hasText: "전사" }).click();
+      expect((await card.locator("textarea").first().getAttribute("placeholder")).includes("전사 주요업무"), "전사 기본 지시문");
+      // 보고 편집 — 서식을 고르면 그 서식으로 다시 만든다 · 마지막 고른 것을 기억
+      await go(`#/projects/${seeded.projectA}?report=${seeded.draft}`);
+      await page.getByRole("button", { name: "AI 요약 프롬프트" }).click();
+      await page.waitForTimeout(800);
+      const level = page.locator("[data-testid=ai-prompt-level]");
+      await level.selectOption("bonbu");
+      await page.waitForTimeout(800);
+      expect((await page.locator(".ai-prompt-box").inputValue()).startsWith("본부 시험 지시문"), "본부 서식으로 다시 만듦");
+      await level.selectOption("jeonsa");
+      await page.waitForTimeout(800);
+      expect((await page.locator(".ai-prompt-box").inputValue()).includes("전사 주요업무 보고용"), "전사 기본 지시문으로");
+      // 서식 고르기 옆 [복사]는 같은 높이(456)
+      const hs = await page.locator(".ai-prompt-head").evaluate((row) => [row.querySelector("select"), [...row.querySelectorAll("button")].pop()].map((el) => Math.round(el.getBoundingClientRect().height)));
+      equal(hs[0], hs[1], "서식 고르기와 [복사] 높이");
+      await go(`#/projects/${seeded.projectA}?report=${seeded.draft}`);
+      await page.getByRole("button", { name: "AI 요약 프롬프트" }).click();
+      await page.waitForTimeout(600);
+      equal(await page.locator("[data-testid=ai-prompt-level]").inputValue(), "jeonsa", "마지막 고른 서식을 기억");
+      await page.locator("[data-testid=ai-prompt-level]").selectOption("sil");   // 뒤따르는 시험을 위해 실로
+    } finally {
+      await api.put("/api/settings", { ai_prompt_bonbu_prefix: "", ai_prompt_jeonsa_prefix: "" });
+    }
+  });
+
   console.log("\n[2-8] 팀원 역량 이력 (TODO 72)");
 
   // 기본 연도가 올해이므로 기록도 오늘 날짜로 만든다 — 해가 바뀌어도 시험이 흔들리지 않는다.
@@ -8290,7 +8325,7 @@ async function main() {
             const need = el.closest(".view-switch, .ts-map-range") ? 34 : want;
             // 456 — 작은 단추 · 칩도 36 컨트롤과 같은 줄(머리 띠 · 도구 줄 · 거르기 줄 …)이면 36
             // 줄 목록은 styles.css 의 456 규칙과 같게
-            const row = el.parentElement?.closest(".app-header, .toolbar, .toolbar-actions, .filters, .timeline-actions, .history-filters, .history-quick, .ts-tools, .ts-map-tools, .search-tools, .dict-tools, .exp-answer-row, .type-rows > li, .precheck-row, .meeting-followup-row, .candidate-controls, .card-head");
+            const row = el.parentElement?.closest(".app-header, .ai-prompt-head, .toolbar, .toolbar-actions, .filters, .timeline-actions, .history-filters, .history-quick, .ts-tools, .ts-map-tools, .search-tools, .dict-tools, .exp-answer-row, .type-rows > li, .precheck-row, .meeting-followup-row, .candidate-controls, .card-head");
             const inBigRow = want === 28 && row && [...row.querySelectorAll("select, input:not([type=checkbox]):not([type=radio]), button, .view-switch, .ts-map-range")]
               .some((x) => x !== el && Math.round(x.getBoundingClientRect().height) === 36 && !x.matches(".small, .copy-table, .chip"));
             if (inBigRow && Math.round(r.height) === 36) continue;
