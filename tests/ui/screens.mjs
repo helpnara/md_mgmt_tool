@@ -6469,6 +6469,16 @@ async function main() {
         await member.goto(`${outside}/#/experience-export/${encodeURIComponent("가팀원")}`); await member.waitForTimeout(1500);
         equal(await member.getByRole("button", { name: "파일 저장 (.md)" }).filter({ visible: true }).count(), 1, "[파일 저장 (.md)]");
       });
+      await check("업무 이력 파일 — 파일명 글자가 [파일 저장]과 같은 세로 가운데 (464)", async () => {
+        await member.goto(`${outside}/#/experience-export/${encodeURIComponent("가팀원")}`); await member.waitForTimeout(1500);
+        const mid = await member.locator(".form-actions").filter({ hasText: "파일 저장" }).evaluate((row) => {
+          const center = (el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+          const range = document.createRange(); range.selectNodeContents(row.querySelector("span"));
+          const t = range.getBoundingClientRect();
+          return { text: t.top + t.height / 2, button: center([...row.querySelectorAll("button")].pop()) };
+        });
+        expect(Math.abs(mid.text - mid.button) <= 1.5, `글자 ${mid.text} · 단추 ${mid.button}`);
+      });
       await check("본인 면담은 [면담] 탭에서 보기만 — 다른 사람 면담은 없다 (233 ⑤)", async () => {
         await member.goto(`${outside}/#/skills?tab=meetings`); await member.waitForTimeout(1200);
         const items = await member.locator(".meeting-item").allInnerTexts();
