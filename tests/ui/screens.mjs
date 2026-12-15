@@ -8289,8 +8289,10 @@ async function main() {
             // 455 — 테두리를 두른 묶음(보기 바꾸기 · 맵 기간)의 안쪽 단추는 34 — 묶음 바깥이 36(294 의 규칙). 전에는 안 고른 단추만 36 으로 어긋나 있었다
             const need = el.closest(".view-switch, .ts-map-range") ? 34 : want;
             // 456 — 작은 단추 · 칩도 36 컨트롤과 같은 줄(머리 띠 · 도구 줄 · 거르기 줄 …)이면 36
-            const row = el.parentElement?.closest(".app-header, .toolbar, .toolbar-actions, .filters, .timeline-actions, .history-filters, .history-quick, .ts-tools, .ts-map-tools, .search-tools, .dict-tools, .card-head");
-            const inBigRow = want === 28 && row && [...row.querySelectorAll("select, input:not([type=checkbox]):not([type=radio]), button")].some((x) => x !== el && Math.round(x.getBoundingClientRect().height) === 36 && !x.matches(".small, .copy-table, .chip"));
+            // 줄 목록은 styles.css 의 456 규칙과 같게
+            const row = el.parentElement?.closest(".app-header, .toolbar, .toolbar-actions, .filters, .timeline-actions, .history-filters, .history-quick, .ts-tools, .ts-map-tools, .search-tools, .dict-tools, .exp-answer-row, .type-rows > li, .precheck-row, .meeting-followup-row, .candidate-controls, .card-head");
+            const inBigRow = want === 28 && row && [...row.querySelectorAll("select, input:not([type=checkbox]):not([type=radio]), button, .view-switch, .ts-map-range")]
+              .some((x) => x !== el && Math.round(x.getBoundingClientRect().height) === 36 && !x.matches(".small, .copy-table, .chip"));
             if (inBigRow && Math.round(r.height) === 36) continue;
             if (Math.round(r.height) !== need) out.push(`${where} ${el.tagName}.${el.className} ${Math.round(r.height)}≠${need} "${(el.innerText || el.value || "").slice(0, 12)}"`);
           }
