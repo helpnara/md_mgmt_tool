@@ -4403,4 +4403,9 @@ button.chip:is(.on, [aria-pressed="true"], [aria-selected="true"]) :is(b, .muted
 @media (max-width: 1279px) {
   .intake-table.fixed-cols :is(col, th, td).c-class, .intake-table.fixed-cols :is(col, th, td).c-effect { display: none; }
 }
+/* 1024 아래에서는 접수일 · 검토 수도 접는다. 그보다 좁으면 과제명이 180px 아래로 눌리지 않게 표 안에서만 가로로 민다 */
+@media (max-width: 1023px) {
+  .intake-table.fixed-cols :is(col, th, td).c-received, .intake-table.fixed-cols :is(col, th, td).c-logs { display: none; }
+  .intake-table.fixed-cols { min-width: 840px; }
+}
 .intake-table.fixed-cols .nowrap { white-space: nowrap; }

@@ -400,9 +400,9 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
                 <col className="col-priority" />
                 <col className="col-precheck" />
                 <col className="col-status" />
-                <col className="col-received" />
+                <col className="col-received c-received" />
                 <col className="col-age" />
-                <col className="col-logs" />
+                <col className="col-logs c-logs" />
                 <col className="col-effect c-effect" />
               </colgroup>
               <thead>
@@ -418,9 +418,9 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
                     <span title="사전점검 체크리스트 — 다 매겼을 때의 합계(100점)">사전점검</span>
                   </SortHeader>
                   <SortHeader {...header("status")} className="one-line">상태</SortHeader>
-                  <SortHeader {...header("received", "desc")} className="one-line">접수일</SortHeader>
+                  <SortHeader {...header("received", "desc")} className="one-line c-received">접수일</SortHeader>
                   <SortHeader {...header("age")} className="num">경과</SortHeader>
-                  <th className="num">검토</th>
+                  <th className="num c-logs">검토</th>
                   <SortHeader {...header("effect", "desc")} className="num c-effect">
                     <span title="요청자 추정 — 과제로 옮기지 않습니다">요청 효과</span>
                   </SortHeader>
@@ -489,11 +489,11 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
                     <td className="one-line">
                       <span className={`intake-status intake-${item.status}`}>{item.status_label}</span>
                     </td>
-                    <td className="one-line muted">{item.received_on ?? DASH}</td>
+                    <td className="one-line muted c-received">{item.received_on ?? DASH}</td>
                     <td className={`num ${item.stale ? "due-danger" : "muted"}`}>
                       {item.in_pool && item.age_days !== null ? sinceText(item.age_days) : DASH}
                     </td>
-                    <td className="num muted">{cellCount(item.log_count)}</td>
+                    <td className="num muted c-logs">{cellCount(item.log_count)}</td>
                     <td className="num muted c-effect">{cellEffect(item.effect_request)}</td>
                   </tr>
                 ))}
@@ -510,9 +510,9 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
                   null,
                   null,
                   null,
+                  { text: DASH, className: "c-received" },
                   null,
-                  null,
-                  { text: cellCount(sumBy(data.items, (item) => item.log_count)), className: "num" },
+                  { text: cellCount(sumBy(data.items, (item) => item.log_count)), className: "num c-logs" },
                   {
                     text: cellEffect(sumBy(data.items, (item) => item.effect_request)),
                     className: "num c-effect",
