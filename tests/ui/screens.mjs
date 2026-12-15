@@ -8039,6 +8039,34 @@ async function main() {
     await box.locator("[data-testid=ts-skill-map]").waitFor({ timeout: 5000 });
   };
 
+  await check("과제목록 자리 — 메뉴로 다른 화면에 갔다 오면 맨 위, 과제를 열었다 [← 과제 목록]이면 보던 자리 (460 · 210 ③)", async () => {
+    await page.setViewportSize({ width: 1440, height: 500 });
+    try {
+      await go("#/projects?year=all");
+      await page.locator(".project-table tbody tr").nth(3).waitFor({ timeout: 8000 });
+      await page.mouse.wheel(0, 400);
+      await page.waitForTimeout(500);
+      const at = await page.evaluate(() => Math.round(scrollY));
+      expect(at > 100, `내려가지 않았다: ${at}`);
+      await page.locator(".nav a", { hasText: "로드맵" }).click();
+      await page.waitForTimeout(800);
+      await page.locator(".nav a", { hasText: "과제목록" }).click();
+      await page.waitForTimeout(1500);
+      equal(await page.evaluate(() => Math.round(scrollY)), 0, "메뉴로 오면 맨 위");
+      await page.mouse.wheel(0, 400);
+      await page.waitForTimeout(500);
+      const before = await page.evaluate(() => Math.round(scrollY));
+      const link = page.locator(".project-table tbody tr a.row-link").nth(3);
+      await link.evaluate((el) => el.click());   // 누르기 전에 스크롤하지 않게
+      await page.waitForTimeout(1200);
+      await page.locator("a.back").first().click();
+      await page.waitForTimeout(1500);
+      expect(Math.abs((await page.evaluate(() => Math.round(scrollY))) - before) <= 2, "과제에서 돌아오면 보던 자리");
+    } finally {
+      await page.setViewportSize({ width: 1440, height: 900 });
+    }
+  });
+
   await check("열어 본 과제도 이름 색이 같다 · 검색 미리보기는 ↓ 로 끝까지 따라 굴린다 (460)", async () => {
     // 가 본 링크(a:visited)가 "주변 글자색"(.plain-link)을 이겨, 열어 본 과제 이름만 파랗게 바뀌던 것
     await go("#/reports?all=1");
