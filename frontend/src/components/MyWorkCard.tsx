@@ -1,8 +1,8 @@
 import TitleIcon from "./TitleIcon";
-import { CalendarClock, Flag, FolderKanban, ListChecks, MessageSquare } from "lucide-react";
+import { CalendarClock, ClipboardCheck, Flag, FolderKanban, ListChecks, MessageSquare } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api } from "../api";
-import { listLink, personLink, projectLink } from "../nav";
+import { listLink, personLink, projectLink, screenLink } from "../nav";
 import { withoutDue } from "../mdEdit";
 import { DiffLines, diffCounts } from "./EditChanges";
 import { isMember } from "../me";
@@ -235,6 +235,23 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
                     </li>
                   );
                 })}
+              </ul>
+            </section>
+          )}
+
+          {/* 465 — 내가 검토 담당인, 아직 판정 전인 접수 — 오래 검토하지 않은 것 먼저 */}
+          {(work.reviews?.length ?? 0) > 0 && (
+            <section className="card my-box" data-testid="my-box-reviews">
+              <h3><TitleIcon icon={ClipboardCheck} />검토할 접수 {work.reviews!.length}건</h3>
+              <p className="hint">팀장이 나를 검토 담당으로 정한 접수. 검토기록 · 첨부 · 사전점검 · 요청 내용을 적습니다(판정 · 승격은 팀장).</p>
+              <ul className="home-stale home-reviews">
+                {work.reviews!.map((item) => (
+                  <li key={item.id}>
+                    <span className="due">{item.last_log_date ? `검토 ${item.last_log_date.slice(5)}` : "검토 전"}</span>
+                    <a href={screenLink(`intakes/${item.id}`)}>{item.title}</a>
+                    <span className="muted">{item.status_label}{item.leader_team ? ` · ${item.leader_team}` : ""}</span>
+                  </li>
+                ))}
               </ul>
             </section>
           )}

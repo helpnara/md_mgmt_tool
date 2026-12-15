@@ -5,13 +5,14 @@ import errno
 import sqlite3
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 
 from .attachments import file_response
 from pydantic import BaseModel, Field
 
 from ..config import CLASSIFICATION_KEYS, INTAKE_POOL_STATUSES, INTAKE_STATUS_KEYS, INTAKE_STATUS_LABELS
+from .. import permissions, who
 from ..deps import get_db
 from ..services import intakes as svc
 from ..services import settings as settings_service
@@ -41,6 +42,7 @@ class IntakeCreate(BaseModel):
     priority_note: str | None = None
     received_on: str | None = None
     tags: list[str] = Field(default_factory=list)
+    reviewers: list[str] | str | None = None   # 465 — 검토 담당
     body: str | None = None
 
 
@@ -61,6 +63,7 @@ class IntakeUpdate(BaseModel):
     received_on: str | None = None
     tags: list[str] | None = None
     need_skills: list[str] | str | None = None  # 필요 역량 (TODO 292 D)
+    reviewers: list[str] | str | None = None    # 465 — 검토 담당(팀장만)
     body: str | None = None
 
     def changes(self) -> dict[str, Any]:
@@ -382,8 +385,11 @@ def get_intake(intake_id: str, conn: sqlite3.Connection = Depends(get_db)) -> di
 
 
 @router.patch("/api/intakes/{intake_id}")
-def update_intake(intake_id: str, payload: IntakeUpdate, conn: sqlite3.Connection = Depends(get_db)) -> dict:
+def update_intake(intake_id: str, payload: IntakeUpdate, request: Request, conn: sqlite3.Connection = Depends(get_db)) -> dict:
     changes = payload.changes()
+    # 465 — 검토 담당 팀원은 요청 내용만(검토 담당인지는 미들웨어가 봤다)
+    if who.of(request).role == who.MEMBER and not set(changes) <= permissions.MEMBER_INTAKE_FIELDS:
+        raise HTTPException(status_code=403, detail=permissions.INTAKE_FIELDS_DENIED)
     _errors(lambda: svc.update_intake(conn, intake_id, changes))
     data = get_intake(intake_id, conn)
     # 요청 팀을 고친 때만 (TODO 214 D13)
@@ -398,9 +404,11 @@ def change_status(intake_id: str, payload: StatusChange, conn: sqlite3.Connectio
 
 
 @router.put("/api/intakes/{intake_id}/precheck")
-def save_precheck(intake_id: str, payload: PrecheckIn, conn: sqlite3.Connection = Depends(get_db)) -> dict:
+def save_precheck(intake_id: str, payload: PrecheckIn, request: Request, conn: sqlite3.Connection = Depends(get_db)) -> dict:
     """사전점검을 매긴다 (TODO 155). 서버가 **지금의 체크리스트로** 채점해 스냅샷을 남긴다."""
-    _errors(lambda: svc.save_precheck(conn, intake_id, [item.model_dump() for item in payload.items]))
+    user = who.of(request)
+    author = user.name if user.role == who.MEMBER else None   # 465 — 검토기록에 남는 점수 줄의 작성자
+    _errors(lambda: svc.save_precheck(conn, intake_id, [item.model_dump() for item in payload.items], author=author))
     return get_intake(intake_id, conn)
 
 
@@ -432,8 +440,12 @@ def archive(intake_id: str, conn: sqlite3.Connection = Depends(get_db)) -> None:
 # ── 검토기록 ──────────────────────────────────────────
 
 @router.post("/api/intakes/{intake_id}/logs", status_code=201)
-def create_log(intake_id: str, payload: LogIn, conn: sqlite3.Connection = Depends(get_db)) -> dict:
-    name = _errors(lambda: svc.create_log(conn, intake_id, payload.model_dump()))
+def create_log(intake_id: str, payload: LogIn, request: Request, conn: sqlite3.Connection = Depends(get_db)) -> dict:
+    data = payload.model_dump()
+    user = who.of(request)
+    if user.role == who.MEMBER:
+        data["author"] = user.name   # 465 — 팀원 PC 에서 쓴 검토기록은 그 사람(진행일지 233 과 같음)
+    name = _errors(lambda: svc.create_log(conn, intake_id, data))
     return {"name": name, "intake": get_intake(intake_id, conn)}
 
 

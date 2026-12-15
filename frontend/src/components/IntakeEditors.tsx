@@ -2,6 +2,7 @@ import TitleIcon from "./TitleIcon";
 import { ClipboardList, Paperclip } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
+import { getMe, isMember } from "../me";
 import { EditingNow, PencilBadge, useEditGate, usePresenceList } from "../presence";
 import MdToolbar from "./MdToolbar";
 import { renderMarkdown } from "../markdown";
@@ -207,7 +208,10 @@ export function AttachPanel({
           pending={ledger ? (item) => ledger.isDoomed(item.rel_path) : undefined}
           onRestore={ledger ? (item) => ledger.toggleDoomed(item.rel_path) : undefined}
           onDelete={
-            editable && ledger
+            // 465 — 첨부 지우기는 팀장(검토 담당 팀원은 올리기만)
+            isMember()
+              ? undefined
+              : editable && ledger
               ? (item) => ledger.toggleDoomed(item.rel_path)
               : editable
               ? async (item) => {
@@ -603,7 +607,8 @@ export function Logs({
                   </span>
                   <h3>{log.title}</h3>
                 </div>
-                {intake.in_pool && !auto && (
+                {/* 465 — 검토 담당 팀원은 자기가 쓴 기록만 고치고 지운다(서버도 같음) */}
+                {intake.in_pool && !auto && (!isMember() || (log.author ?? "") === getMe().name) && (
                   <div className="entry-actions">
                     {hasDraft(logDraftKey(intake.id, log.name)) && (
                       <span className="draft-waiting" title="저장하지 않은 고친 내용이 남아 있습니다 — [수정] 을 누르면 되살아납니다">

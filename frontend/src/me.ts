@@ -43,6 +43,11 @@ export function canEditProject(projectId: string): boolean {
   return isManager() || (current.role === "member" && current.projects.includes(projectId));
 }
 
+/** 465 — 이 접수를 검토 담당으로 적을 수 있나(팀원). 팀장은 늘 — 그때는 이 함수가 아니라 isManager 로 본다 */
+export function reviewsIntake(intakeId: string): boolean {
+  return current.role === "member" && (current.intakes ?? []).includes(intakeId);
+}
+
 /** 이 진행일지를 고치거나 지울 수 있나 — 팀원은 **본인이 쓴 것만** (TODO 233 ③) */
 export function canEditEntry(projectId: string, author: string | null | undefined): boolean {
   if (isManager()) return true;

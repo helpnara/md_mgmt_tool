@@ -25,7 +25,8 @@ def _file(at: datetime) -> Path:
     return get_settings().logs_dir / f"edits-{at.strftime('%Y-%m')}.jsonl"
 
 
-def record(name: str, role: str, action: str, project_id: str | None, entry_id: int | None = None, target: str | None = None) -> None:
+def record(name: str, role: str, action: str, project_id: str | None, entry_id: int | None = None, target: str | None = None,
+           intake_id: str | None = None) -> None:
     now = clock.now()
     base = ""
     if action in ("진행일지 수정", "개요 수정", "역할 · 회고 수정"):
@@ -39,7 +40,8 @@ def record(name: str, role: str, action: str, project_id: str | None, entry_id: 
     line = json.dumps({"at": now.isoformat(timespec="seconds"), "name": name, "role": role, "action": action,
                        "project_id": project_id, "entry_id": entry_id,
                        "real": datetime.now().strftime("%Y-%m-%d_%H%M%S"), "base": base,
-                       **({"target": target} if target else {})}, ensure_ascii=False)
+                       **({"target": target} if target else {}),
+                       **({"intake_id": intake_id} if intake_id else {})}, ensure_ascii=False)   # 465 — 접수 검토
     with _lock:
         try:
             path = _file(now)
@@ -93,8 +95,8 @@ def recent(conn: sqlite3.Connection, days: int = 7, role: str | None = "member")
     for item in items:
         last = grouped[-1] if grouped else None
         # 305 — 같은 일지끼리만 묶는다(다른 일지를 고친 것까지 한 줄이면 "어디가 바뀌었나" 를 짚을 수 없다)
-        if last and (last["name"], last["project_id"], last["action"], last["entry_id"]) == \
-                (item.get("name"), item.get("project_id"), item.get("action"), item.get("entry_id")) \
+        if last and (last["name"], last["project_id"], last["action"], last["entry_id"], last.get("intake_id")) == \
+                (item.get("name"), item.get("project_id"), item.get("action"), item.get("entry_id"), item.get("intake_id")) \
                 and last["at"][:10] == str(item.get("at", ""))[:10]:
             last["count"] += 1
             last["first_at"] = item.get("at", "")              # 새 것부터 보므로 묶이는 것은 더 이른 것
@@ -111,12 +113,19 @@ def recent(conn: sqlite3.Connection, days: int = 7, role: str | None = "member")
             "leader": bool(leader) and item.get("name") == leader,
             "project_id": project_id, "project_title": titles.get(project_id) if project_id else None,
             "entry_id": item.get("entry_id"), "count": 1,
+            # 465 — 접수 검토기록 · 첨부 · 사전점검 · 요청 내용(검토 담당 팀원)
+            **({"intake_id": item["intake_id"], "intake_title": _intake_title(conn, item["intake_id"])} if item.get("intake_id") else {}),
             # 305 — 이 줄의 첫 수정(그 직전 보관본 ↔ 지금) · 본 것 표시의 열쇠(새로 고치면 at 이 바뀌어 다시 "안 봄")
             "first_at": item.get("at", ""), "first_real": item.get("real") or "", "first_base": item.get("base") or "",
         })
     for line in grouped:
         line["key"] = "|".join(str(line.get(k) or "") for k in ("name", "project_id", "entry_id", "action", "at"))
     return grouped
+
+
+def _intake_title(conn: sqlite3.Connection, intake_id: str) -> str | None:
+    row = conn.execute("SELECT title FROM intake WHERE id = ?", (intake_id,)).fetchone()
+    return row["title"] if row else None
 
 
 def last_editor(project_id: str | None, entry_id: int | None, after: str) -> str | None:

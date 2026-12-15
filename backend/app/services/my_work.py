@@ -110,7 +110,30 @@ def my_work(conn: sqlite3.Connection, name: str) -> dict[str, Any]:
             "tasks": tasks[:TASKS_LIMIT], "tasks_total": len(tasks),
             "reactions": reactions(conn, name, [item["id"] for item in projects]),
             "recent_done": recent_done, "feedback_open": feedback,
+            "reviews": my_reviews(conn, name),
             "next_report_date": reports_service.default_report_date()}
+
+
+def my_reviews(conn: sqlite3.Connection, name: str) -> list[dict[str, Any]]:
+    """465 — 내가 검토 담당인, 아직 판정이 나지 않은(풀에 있는) 접수 — 오래 검토하지 않은 것 먼저."""
+    from ..config import INTAKE_POOL_STATUSES, INTAKE_STATUS_LABELS
+    from ..permissions import member_intakes
+
+    ids = member_intakes(conn, name)
+    if not ids:
+        return []
+    marks = ",".join("?" * len(ids))
+    pool = list(INTAKE_POOL_STATUSES)
+    rows = conn.execute(
+        f"SELECT id, title, status, leader_team, received_on, last_log_date FROM intake"
+        f" WHERE id IN ({marks}) AND status IN ({','.join('?' * len(pool))})", [*ids, *pool]).fetchall()
+    today = clock.today()
+    out = [{"id": row["id"], "title": row["title"], "status": row["status"],
+            "status_label": INTAKE_STATUS_LABELS.get(row["status"], row["status"]), "leader_team": row["leader_team"],
+            "last_log_date": row["last_log_date"],
+            "days_since_log": _days(row["last_log_date"] or row["received_on"], today)} for row in rows]
+    out.sort(key=lambda item: (-(item["days_since_log"] or 0), item["id"]))
+    return out
 
 
 def my_tasks(conn: sqlite3.Connection, name: str, project_ids: list[str], today: date) -> list[dict[str, Any]]:

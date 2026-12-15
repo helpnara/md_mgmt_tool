@@ -79,6 +79,8 @@ META_ORDER = [
     "id", "title", "status",
     # 과제리더와 소속. 명부에 있는 사람이면 승격할 때 담당자로, 없으면(현업) 유관부서로 간다.
     "leader", "leader_team",
+    # 465 — 검토 담당(명부의 팀원, 여럿). 팀장이 정하고, 이 팀원은 팀원 PC 에서 검토기록 · 첨부 · 사전점검 · 요청 내용을 적는다
+    "reviewers",
     *CLASSIFICATION_KEYS,
     # 추진 기간 — 승격할 때 과제의 시작일·마감일 초기값이 된다
     "start_date", "due_date",
@@ -245,6 +247,8 @@ def _clean_fields(data: dict[str, Any]) -> dict[str, Any]:
         out["picked"] = bool(data.get("picked"))
     if "tags" in data:
         out["tags"] = _tags(data.get("tags"))
+    if "reviewers" in data:     # 465 — 검토 담당
+        out["reviewers"] = rules.split_list(data.get("reviewers"))
     if "need_skills" in data:   # 필요 역량 (TODO 292 D)
         from .projects import clean_need_skills
 
@@ -583,7 +587,7 @@ def reattach_project(conn: sqlite3.Connection, project_id: str) -> dict[str, lis
     return {"relinked": relinked, "detached": detached}
 
 
-def _log_line(directory: Path, title: str, body: str) -> None:
+def _log_line(directory: Path, title: str, body: str, author: str | None = None) -> None:
     """검토기록에 도구가 남기는 한 줄 (판정 줄과 같은 태그 — 사람이 쓴 기록 수에 세지 않는다)."""
     from .entries import entry_stem
 
@@ -594,7 +598,7 @@ def _log_line(directory: Path, title: str, body: str) -> None:
         target = paths.unique_path(logs_dir, entry_stem(day, title), ".md")
         stamp = now_iso()
         md.save(target, md.MarkdownDoc({
-            "date": day, "title": title, "author": settings_service.current_author(None) or None,
+            "date": day, "title": title, "author": author or settings_service.current_author(None) or None,
             "tags": [STATUS_CHANGE_TAG], "created_at": stamp, "updated_at": stamp,
         }, body))
     except OSError:
@@ -1347,8 +1351,8 @@ def index_intake(conn: sqlite3.Connection, directory: Path, problems: list | Non
                            effect_request, priority, priority_note, picked,
                            received_on, decided_on, decision_note, project_id, merged_into, tags,
                            created_by, created_at, updated_at, log_count, attachment_count,
-                           last_log_date, body, file_mtime, precheck_score, precheck_rated, precheck_total)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                           last_log_date, body, file_mtime, precheck_score, precheck_rated, precheck_total, reviewers)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           dir_name=excluded.dir_name, title=excluded.title, status=excluded.status,
           leader=excluded.leader, leader_team=excluded.leader_team,
@@ -1363,7 +1367,7 @@ def index_intake(conn: sqlite3.Connection, directory: Path, problems: list | Non
           log_count=excluded.log_count, attachment_count=excluded.attachment_count,
           last_log_date=excluded.last_log_date, body=excluded.body, file_mtime=excluded.file_mtime,
           precheck_score=excluded.precheck_score, precheck_rated=excluded.precheck_rated,
-          precheck_total=excluded.precheck_total
+          precheck_total=excluded.precheck_total, reviewers=excluded.reviewers
         """,
         (
             intake_id,
@@ -1396,6 +1400,7 @@ def index_intake(conn: sqlite3.Connection, directory: Path, problems: list | Non
             check["score"],
             check["rated"],
             check["total_items"],
+            ", ".join(rules.split_list(doc.meta.get("reviewers"))) or None,   # 465
         ),
     )
     return intake_id
@@ -1471,6 +1476,7 @@ def serialize(row: sqlite3.Row, stale_days: int | None = None) -> dict[str, Any]
     data = {key: row[key] for key in row.keys() if key not in ("body", "file_mtime")}
     data["picked"] = bool(row["picked"])
     data["tags"] = _tags(row["tags"])
+    data["reviewers"] = rules.split_list(row["reviewers"]) if "reviewers" in row.keys() else []   # 465
     data["status_label"] = INTAKE_STATUS_LABELS.get(row["status"], row["status"])
     data["in_pool"] = row["status"] in INTAKE_POOL_STATUSES
     data["age_days"] = age_days(row["received_on"])
@@ -1482,7 +1488,7 @@ def serialize(row: sqlite3.Row, stale_days: int | None = None) -> dict[str, Any]
     return data
 
 
-def save_precheck(conn: sqlite3.Connection, intake_id: str, answers: list[dict[str, Any]]) -> dict[str, Any]:
+def save_precheck(conn: sqlite3.Connection, intake_id: str, answers: list[dict[str, Any]], author: str | None = None) -> dict[str, Any]:
     """사전점검을 매긴다 (TODO 155). 풀에 있을 때만 — 판정이 난 접수는 그때의 점수로 굳는다.
 
     점수를 바꿀 때마다 검토기록에 한 줄(*(사전점검) 62 → 78점* 과 바뀐 항목) — 인터뷰로 보완된 과정이
@@ -1504,7 +1510,7 @@ def save_precheck(conn: sqlite3.Connection, intake_id: str, answers: list[dict[s
     meta = md.merge_meta(doc.meta, {"precheck": snapshot})
     meta["updated_at"] = now_iso()
     md.save(request, md.MarkdownDoc(_ordered(meta), doc.body))
-    _log_line(directory, title, body)
+    _log_line(directory, title, body, author)
     index_intake(conn, directory)
     conn.commit()
     return after

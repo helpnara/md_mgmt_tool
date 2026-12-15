@@ -27,10 +27,15 @@ NOT_YOUR_ROW = "자기 줄만 고칠 수 있습니다 — 다른 사람의 역�
 NOT_YOUR_EXPERIENCE = "자기 경험만 고칠 수 있습니다."
 REPORT_ATTACHMENT = "보고에 붙인 자료는 팀장이 다룹니다 — 팀원은 보기만 합니다."
 CONFIRMED_LOCKED = "확정한 경험은 팀장만 고칩니다 — 고칠 곳이 있으면 팀장에게 [구조화로 되돌림]을 부탁하세요."
+NOT_REVIEWER = "검토 담당인 접수만 적을 수 있습니다 — 검토 담당은 팀장이 정합니다."
+NOT_YOUR_LOG = "남이 쓴 검토기록은 고치거나 지울 수 없습니다 — 쓴 사람이나 팀장에게 말해 주세요."
+INTAKE_FIELDS_DENIED = "팀원은 접수의 요청 내용만 고칠 수 있습니다 — 제목 · 리더 · 분류 · 기간 같은 칸은 팀장이 고칩니다."
 PROJECT_FIELDS_DENIED = "팀원은 과제 개요 본문만 고칠 수 있습니다 — 상태 · 일정 · 효과 · 담당자 같은 칸은 팀장이 고칩니다."
 
 # 팀원이 PATCH /api/projects/{id} 로 보낼 수 있는 칸
 MEMBER_PROJECT_FIELDS = frozenset({"body", "base_updated_at", "base_body_rev"})
+# 465 — 검토 담당 팀원이 PATCH /api/intakes/{id} 로 보낼 수 있는 칸(요청 내용)
+MEMBER_INTAKE_FIELDS = frozenset({"body"})
 
 # (방법, 경로, 이름) — 이름은 쓰기 기록(edits)과 홈 "팀원이 고친 것" 의 말이 된다
 _RULES: list[tuple[str, re.Pattern[str], str]] = [
@@ -64,6 +69,14 @@ _RULES: list[tuple[str, re.Pattern[str], str]] = [
     # 팀원 보완 (TODO 262 · 5단계.md ⑦) — 자기 경험, 초안 · 구조화만. 업무 이력 파일 내보내기 기록(자기 것은 끝점이 본다)
     ("PATCH", re.compile(r"^/api/experiences/(?P<experience>E-\d{3,})$"), "경험 보완"),
     ("POST", re.compile(r"^/api/experiences/export/log$"), "업무 이력 파일 내보내기"),
+    # 465 — 과제접수: **검토 담당**인 접수만. 검토기록(자기 것만 고치고 지움) · 첨부 올리기 · 사전점검 · 요청 내용.
+    # 등록 · 상태 · 승격 · 보관 · 검토 담당 정하기 · 첨부 지우기는 팀장
+    ("POST", re.compile(r"^/api/intakes/(?P<intake>[^/]+)/logs$"), "접수 검토기록 추가"),
+    ("PATCH", re.compile(r"^/api/intakes/(?P<intake>[^/]+)/logs/(?P<log>[^/]+)$"), "접수 검토기록 수정"),
+    ("DELETE", re.compile(r"^/api/intakes/(?P<intake>[^/]+)/logs/(?P<log>[^/]+)$"), "접수 검토기록 삭제"),
+    ("POST", re.compile(r"^/api/intakes/(?P<intake>[^/]+)/attachments$"), "접수 첨부 추가"),
+    ("PUT", re.compile(r"^/api/intakes/(?P<intake>[^/]+)/precheck$"), "접수 사전점검"),
+    ("PATCH", re.compile(r"^/api/intakes/(?P<intake>[^/]+)$"), "접수 요청 내용 수정"),
 ]
 # 쓰다 만 글 — 사람마다 따로 둔다(drafts 가 사람 폴더로 나눈다). 쓰기 기록에는 남기지 않는다
 _DRAFTS = re.compile(r"^/api/drafts(/[^/]+)?$")
@@ -79,6 +92,7 @@ class Decision:
     project_id: str | None = None
     entry_id: int | None = None
     record: bool = True  # 쓰기 기록에 남길 것인가
+    intake_id: str | None = None   # 465 — 접수에 한 쓰기
 
 
 def owns(conn: sqlite3.Connection, project_id: str, name: str) -> bool:
@@ -89,6 +103,35 @@ def owns(conn: sqlite3.Connection, project_id: str, name: str) -> bool:
 def has_row(conn: sqlite3.Connection, project_id: str, name: str) -> bool:
     """[담당과 역할]에 이 사람의 줄이 있나(넘겨준 과제 포함)."""
     return conn.execute("SELECT 1 FROM project_contribution WHERE project_id = ? AND name = ?", (project_id, name)).fetchone() is not None
+
+
+def reviews(conn: sqlite3.Connection, intake_id: str, name: str) -> bool:
+    """465 — 이 사람이 이 접수의 검토 담당인가(색인의 reviewers — 파일이 원본)."""
+    row = conn.execute("SELECT reviewers FROM intake WHERE id = ?", (intake_id,)).fetchone()
+    if row is None:
+        return False
+    from .schemas import split_list
+
+    return name in split_list(row["reviewers"])
+
+
+def member_intakes(conn: sqlite3.Connection, name: str) -> list[str]:
+    """465 — 이 사람이 검토 담당인 접수 번호(`/api/me`) — 화면이 그 접수에서만 읽기 전용을 푼다."""
+    from .schemas import split_list
+
+    return [row["id"] for row in conn.execute("SELECT id, reviewers FROM intake WHERE reviewers IS NOT NULL ORDER BY id")
+            if name in split_list(row["reviewers"])]
+
+
+def _log_author(conn: sqlite3.Connection, intake_id: str, log_name: str) -> str | None:
+    from .services import intakes as intake_service
+    from .vault import markdown as md
+
+    try:
+        path = intake_service._log_path(intake_service.intake_dir(conn, intake_id), log_name)
+        return str(md.load(path).meta.get("author") or "")
+    except Exception:  # noqa: BLE001 — 없으면 끝점이 404 로 답한다
+        return None
 
 
 def member_projects(conn: sqlite3.Connection, name: str) -> list[str]:
@@ -119,6 +162,15 @@ def check(conn: sqlite3.Connection, user: User, method: str, path: str) -> Decis
         if not found:
             continue
         groups = found.groupdict()
+        if "intake" in groups:
+            intake_id = unquote(groups["intake"])
+            if not reviews(conn, intake_id, user.name):
+                return Decision(False, NOT_REVIEWER)
+            if "log" in groups and method in ("PATCH", "DELETE"):
+                author = _log_author(conn, intake_id, unquote(groups["log"]))
+                if author is not None and author != user.name:
+                    return Decision(False, NOT_YOUR_LOG)
+            return Decision(True, action=action, intake_id=intake_id)
         if "project" in groups:
             project_id = unquote(groups["project"])
             mine_row = "person" in groups and unquote(groups["person"]).strip() == user.name

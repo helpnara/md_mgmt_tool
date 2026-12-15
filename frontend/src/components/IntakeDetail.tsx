@@ -18,7 +18,7 @@ import { effectNumber, sinceText } from "../util";
 import IntakeForm from "./IntakeForm";
 import { NeedSkillsLine } from "./TeamPlans";
 import { isReadonly } from "../readonly";
-import { isMember } from "../me";
+import { isMember, reviewsIntake } from "../me";
 import VersionPanel from "./VersionPanel";
 import LeftTag from "./LeftTag";
 import { splitPeople } from "../people";
@@ -58,6 +58,17 @@ export default function IntakeDetail({ intakeId, meta, back, onMetaChange, openD
   const [prechecking, setPrechecking] = useState(false);
   const [deciding, setDeciding] = useState<string | null>(null);
   const [promoting, setPromoting] = useState(false);
+  // 465 — 검토 담당 팀원은 이 접수에서만 읽기 전용을 푼다(과제 상세 233 과 같음). 팀장 단추는 [data-owner-only] 로 숨고, 막는 것은 서버
+  const reviewer = Boolean(intake && reviewsIntake(intake.id));
+  useEffect(() => {
+    if (!reviewer) return;
+    document.body.classList.remove("readonly");
+    document.body.classList.add("member-editing");
+    return () => {
+      document.body.classList.add("readonly");
+      document.body.classList.remove("member-editing");
+    };
+  }, [reviewer]);
   // 남은 임시 보관 — 요청 내용 [수정] 옆 "작성 중" 표시가 본다 (TODO 170)
   useDrafts();
   // 317 — 다른 창에서 지금 고치는 사람
@@ -163,6 +174,13 @@ export default function IntakeDetail({ intakeId, meta, back, onMetaChange, openD
                 {intake.leader_team && ` · ${intake.leader_team}`}
               </span>
               <span>접수 {intake.received_on ?? "—"}</span>
+              {/* 465 — 검토 담당(팀장이 정함). 이 팀원은 팀원 PC 에서 검토기록 · 첨부 · 사전점검 · 요청 내용을 적는다 */}
+              {(intake.reviewers ?? []).length > 0 && (
+                <span data-testid="intake-reviewers">
+                  검토 담당 {(intake.reviewers ?? []).join(", ")}
+                  {reviewsIntake(intake.id) && <span className="tag mine-tag">내가 검토</span>}
+                </span>
+              )}
               {(intake.start_date || intake.due_date) && (
                 <span>
                   추진 {intake.start_date ?? "?"} ~ {intake.due_date ?? "?"}
@@ -218,13 +236,13 @@ export default function IntakeDetail({ intakeId, meta, back, onMetaChange, openD
           <div className="detail-actions">
             {open ? (
               <>
-                <button className="primary commit" onClick={() => setPromoting(true)}>
+                <button className="primary commit" data-owner-only onClick={() => setPromoting(true)}>
                   착수 · 과제로 승격
                 </button>
-                <button data-write className="ghost" onClick={() => setEditingMeta((v) => !v)}>
+                <button data-write data-owner-only className="ghost" onClick={() => setEditingMeta((v) => !v)}>
                   {editingMeta ? "닫기" : "접수 정보 수정"}
                 </button>
-                <button data-write
+                <button data-write data-owner-only
                   className="ghost"
                   onClick={() => run(() => api.updateIntake(intake.id, { picked: !intake.picked }))}
                 >
@@ -233,6 +251,7 @@ export default function IntakeDetail({ intakeId, meta, back, onMetaChange, openD
                 {/* 삭제는 과제 상세와 같은 자리·같은 이름 — 머리의 맨 끝 (TODO 147) */}
                 <button
                   className="ghost danger"
+                  data-owner-only
                   onClick={() => {
                     if (
                       window.confirm(
@@ -250,7 +269,7 @@ export default function IntakeDetail({ intakeId, meta, back, onMetaChange, openD
               </>
             ) : (
               intake.status !== "started" && (
-                <button data-write // 쓰기 — 읽기 전용 공유에서는 숨긴다 (TODO 208)
+                <button data-write data-owner-only // 쓰기 — 읽기 전용 공유에서는 숨긴다 (TODO 208)
                   className="ghost"
                   onClick={() => {
                     if (window.confirm("풀로 되돌려 다시 검토할까요? 지난 판정은 검토기록에 남습니다."))
@@ -315,7 +334,7 @@ export default function IntakeDetail({ intakeId, meta, back, onMetaChange, openD
         </dl>
 
         {open && (
-          <div className="decision-bar">
+          <div className="decision-bar" data-owner-only>
             <span className="muted">판정</span>
             {intake.status === "received" && (
               <button data-write className="ghost small" onClick={() => run(() => api.setIntakeStatus(intake.id, "reviewing"))}>

@@ -14,6 +14,7 @@ import IntakeForm from "./IntakeForm";
 import SortHeader, { type SortState } from "./SortHeader";
 import LeftTag from "./LeftTag";
 import { splitPeople } from "../people";
+import { getMe } from "../me";
 
 /**
  * 과제 접수 풀 (TODO 136).
@@ -57,6 +58,9 @@ function readFilters(params: URLSearchParams): Filters {
 }
 
 export default function IntakePool({ meta, query, onMetaChange }: Props) {
+  // 465 — 팀원 PC: 내가 검토 담당인 접수를 표시하고, [내가 검토할 접수만] 으로 좁힌다(기본 꺼짐 — 공유가 먼저, 454 와 같음)
+  const myIntakes = getMe().role === "member" ? getMe().intakes ?? [] : [];
+  const [reviewOnly, setReviewOnly] = useState(false);
   const [filters, setFilters] = useState<Filters>(() => readFilters(new URLSearchParams(query)));
   const [data, setData] = useState<IntakeListing | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -292,6 +296,13 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
             <input type="checkbox" checked={filters.picked === "1"} onChange={(e) => set({ picked: e.target.checked ? "1" : "" })} />
             ★ 착수 후보만
           </label>
+          {myIntakes.length > 0 && (
+            <button type="button" className={reviewOnly ? "ghost small mine-toggle on" : "ghost small mine-toggle"} aria-pressed={reviewOnly}
+              data-testid="review-toggle" onClick={() => setReviewOnly((v) => !v)}
+              title={reviewOnly ? "다시 누르면 모든 접수를 봅니다" : "내가 검토 담당인 접수만 봅니다"}>
+              내가 검토할 접수만 <b>{myIntakes.length}</b>
+            </button>
+          )}
           <form
             className="inline-search"
             onSubmit={(e) => {
@@ -387,8 +398,9 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
                 </tr>
               </thead>
               <tbody>
-                {data.items.map((item) => (
-                  <tr key={item.id} className={item.stale ? "stale-row" : undefined} data-intake={item.id}>
+                {data.items.filter((item) => !reviewOnly || myIntakes.includes(item.id)).map((item) => (
+                  <tr key={item.id} className={[item.stale ? "stale-row" : "", myIntakes.includes(item.id) ? "mine-own" : ""].filter(Boolean).join(" ") || undefined}
+                    data-intake={item.id}>
                     <td className="pick-col">
                       {/* ★ 토글은 쓰기 — 읽기 전용 공유에서는 표시만 남긴다 (TODO 208) */}
                       {item.in_pool && !isReadonly() ? (
@@ -412,6 +424,7 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
                       <a className="intake-title" href={screenLink(`intakes/${item.id}`)}>
                         {item.title}
                       </a>
+                      {myIntakes.includes(item.id) && <span className="mine-tag own" title="내가 검토 담당인 접수">검토 담당</span>}
                       {item.status === "started" && item.project_id && (
                         <span className="muted"> → {item.project_id}</span>
                       )}

@@ -85,7 +85,9 @@ CREATE TABLE IF NOT EXISTS intake (
   -- 사전점검 (TODO 155) — 합계(다 매겼을 때만, 100점 환산) · 매긴 항목 수 · 항목 수
   precheck_score   INTEGER,
   precheck_rated   INTEGER,
-  precheck_total   INTEGER
+  precheck_total   INTEGER,
+  -- 465 — 검토 담당(팀원, 쉼표). 이 이름의 팀원 PC 가 검토기록 · 첨부 · 사전점검 · 요청 내용을 적는다
+  reviewers        TEXT
 );
 
 CREATE TABLE IF NOT EXISTS entry (

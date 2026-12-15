@@ -59,6 +59,7 @@ export default function IntakeForm({ meta, initial, submitLabel, onSubmit, onCan
     priority: initial?.priority ?? "",
     priority_note: initial?.priority_note ?? "",
     tags: (initial?.tags ?? []).join(", "),
+    reviewers: (initial?.reviewers ?? []).join(", "),
     need_skills: (initial?.need_skills ?? []).join(", "),
   }));
   const [classes, setClasses] = useState<Record<ClassificationKey, string>>(() => ({
@@ -166,6 +167,8 @@ export default function IntakeForm({ meta, initial, submitLabel, onSubmit, onCan
         priority: form.priority || null,
         priority_note: form.priority_note.trim() || null,
         tags: form.tags.split(",").map((tag) => tag.trim()).filter(Boolean),
+        // 465 — 검토 담당(팀원) — 팀원 PC 에서 이 접수의 검토기록 · 첨부 · 사전점검 · 요청 내용을 적는다
+        reviewers: form.reviewers.split(",").map((name) => name.trim()).filter(Boolean),
         // 필요 역량 (TODO 292 D) — 승격하면 과제로 옮긴다
         need_skills: form.need_skills.split(",").map((name) => name.trim()).filter(Boolean),
         nature: classes.nature || null,
@@ -337,6 +340,23 @@ export default function IntakeForm({ meta, initial, submitLabel, onSubmit, onCan
             onChange={(e) => update("priority_note", e.target.value)}
             placeholder="예: 품질 클레임 직결"
           />
+        </label>
+        <label>
+          검토 담당
+          <input
+            list="intake-reviewer-options"
+            data-combo="multi"
+            data-testid="intake-reviewers-input"
+            value={form.reviewers}
+            onChange={(e) => update("reviewers", e.target.value)}
+            placeholder="팀원 — 여럿은 쉼표로"
+          />
+          <datalist id="intake-reviewer-options">
+            {leaders.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+          <span className="hint">이 팀원은 팀원 PC 에서 검토기록 · 첨부 · 사전점검 · 요청 내용을 적습니다.</span>
         </label>
         <label>
           태그

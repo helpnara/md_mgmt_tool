@@ -707,6 +707,10 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
                     <a href={projectLink(item.project_id, changeLinkParams(item))} onClick={() => item.key && markSeen([item.key])}>
                       {item.project_title ?? item.project_id}
                     </a>
+                  ) : item.intake_id ? (
+                    <a href={screenLink(`intakes/${item.intake_id}`)} onClick={() => item.key && markSeen([item.key])}>
+                      {item.intake_title ?? item.intake_id}
+                    </a>
                   ) : null}
                   <span className="edit-action">
                     {item.action}

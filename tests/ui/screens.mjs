@@ -6479,6 +6479,33 @@ async function main() {
         });
         expect(Math.abs(mid.text - mid.button) <= 1.5, `글자 ${mid.text} · 단추 ${mid.button}`);
       });
+      await check("과제접수 검토 담당 — 맡은 접수에서만 검토기록 · 첨부 · 사전점검 · 요청 내용, 판정 · 승격은 숨음 (465)", async () => {
+        const mine = await call("POST", "/api/intakes", { title: "465 검토할 접수", reviewers: ["가팀원"] });
+        const other = await call("POST", "/api/intakes", { title: "465 남의 접수" });
+        await member.goto(`${outside}/#/intakes/${mine.id}`); await member.reload(); await member.waitForTimeout(1500);
+        const visible = async (name) => member.getByRole("button", { name, exact: true }).filter({ visible: true }).count();
+        equal(await visible("기록 추가"), 1, "[기록 추가]");
+        equal(await visible("📎 파일 첨부"), 1, "[파일 첨부]");
+        equal(await visible("체크리스트"), 1, "[체크리스트]");
+        equal(await visible("착수 · 과제로 승격"), 0, "승격 없음");
+        equal(await visible("검토 시작"), 0, "판정 없음");
+        equal(await visible("삭제"), 0, "삭제 없음");
+        expect((await member.locator("[data-testid=intake-reviewers]").innerText()).includes("내가 검토"), "검토 담당 줄");
+        const made = await member.evaluate(async (id) => (await fetch(`/api/intakes/${id}/logs`, { method: "POST",
+          headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "465 현업 면담" }) })).status, mine.id);
+        equal(made, 201, "검토기록 저장");
+        await member.reload(); await member.waitForTimeout(1200);
+        const log = member.locator(".card", { hasText: "465 현업 면담" }).last();
+        expect((await log.innerText()).includes("가팀원"), "작성자 가팀원");
+        await member.goto(`${outside}/#/intakes/${other.id}`); await member.waitForTimeout(1200);
+        equal(await visible("기록 추가"), 0, "남의 접수는 보기만");
+        await member.goto(`${outside}/#/intakes`); await member.waitForTimeout(1200);
+        await member.locator("[data-testid=review-toggle]").click(); await member.waitForTimeout(300);
+        const rows = await member.locator("tbody tr[data-intake]").count();
+        equal(rows, 1, "[내가 검토할 접수만] 한 줄");
+        await member.goto(`${outside}/#/`); await member.waitForTimeout(1500);
+        expect((await member.locator("[data-testid=my-box-reviews]").innerText()).includes("465 검토할 접수"), "홈 검토할 접수");
+      });
       await check("본인 면담은 [면담] 탭에서 보기만 — 다른 사람 면담은 없다 (233 ⑤)", async () => {
         await member.goto(`${outside}/#/skills?tab=meetings`); await member.waitForTimeout(1200);
         const items = await member.locator(".meeting-item").allInnerTexts();

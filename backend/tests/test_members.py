@@ -507,3 +507,51 @@ def test_member_writes_own_retro_on_handed_over_project(team):
     # 줄이 없는 남의 과제는 여전히 막는다
     other = owner.post("/api/projects", json={"title": "줄 없는 과제", "owners": ["나팀원"]}).json()["id"]
     assert member.put(f"/api/projects/{other}/contributions/가팀원", json={"did": "x"}).status_code == 403
+
+
+def test_intake_reviewer_member_writes(team):
+    """465 — 과제접수의 **검토 담당** 팀원: 검토기록(자기 것만 고치고 지움) · 첨부 올리기 · 사전점검 · 요청 내용.
+    등록 · 상태 · 승격 · 보관 · 검토 담당 정하기 · 다른 칸 · 첨부 지우기는 팀장. 담당이 아닌 접수는 모두 막는다."""
+    owner, member = team["owner"], team["member"]
+    mine = owner.post("/api/intakes", json={"title": "검토할 접수", "leader": "현업 홍길동"}).json()["id"]
+    other = owner.post("/api/intakes", json={"title": "남의 접수"}).json()["id"]
+    assert member.post(f"/api/intakes/{mine}/logs", json={"title": "인터뷰"}).status_code == 403   # 아직 담당 아님
+    data = owner.patch(f"/api/intakes/{mine}", json={"reviewers": ["가팀원", "나팀원"]}).json()
+    assert data["reviewers"] == ["가팀원", "나팀원"]
+    assert member.get("/api/me").json()["intakes"] == [mine]
+    # 검토기록 — 작성자는 그 팀원
+    made = member.post(f"/api/intakes/{mine}/logs", json={"title": "인터뷰", "body": "현업 면담", "author": "팀장"})
+    assert made.status_code == 201
+    log = next(item for item in made.json()["intake"]["logs"] if item["name"] == made.json()["name"])
+    assert log["author"] == "가팀원"
+    name = made.json()["name"]
+    assert member.patch(f"/api/intakes/{mine}/logs/{name}", json={"body": "고침"}).status_code == 200
+    # 팀장이 쓴 기록은 고치거나 지우지 못한다
+    lead = owner.post(f"/api/intakes/{mine}/logs", json={"title": "팀장 메모"}).json()["name"]
+    assert member.patch(f"/api/intakes/{mine}/logs/{lead}", json={"body": "x"}).status_code == 403
+    assert member.delete(f"/api/intakes/{mine}/logs/{lead}").status_code == 403
+    # 요청 내용만
+    assert member.patch(f"/api/intakes/{mine}", json={"body": "## 요청 배경\n보완"}).status_code == 200
+    assert member.patch(f"/api/intakes/{mine}", json={"title": "x"}).status_code == 403
+    assert member.patch(f"/api/intakes/{mine}", json={"reviewers": ["가팀원"]}).status_code == 403
+    # 첨부 올리기 · 사전점검
+    up = member.post(f"/api/intakes/{mine}/attachments", files={"file": ("메모.txt", b"hello", "text/plain")})
+    assert up.status_code == 201
+    assert member.put(f"/api/intakes/{mine}/precheck", json={"items": []}).status_code == 200
+    # 팀장만
+    assert member.post(f"/api/intakes/{mine}/status", json={"status": "reviewing"}).status_code == 403
+    assert member.post(f"/api/intakes/{mine}/archive").status_code == 403
+    assert member.post("/api/intakes", json={"title": "새 접수"}).status_code == 403
+    assert member.delete(f"/api/intakes/{mine}/attachments", params={"path": "x"}).status_code == 403
+    # 자기 기록은 지운다
+    assert member.delete(f"/api/intakes/{mine}/logs/{name}").status_code == 204
+    # 담당이 아닌 접수
+    assert member.post(f"/api/intakes/{other}/logs", json={"title": "x"}).status_code == 403
+    assert member.patch(f"/api/intakes/{other}", json={"body": "x"}).status_code == 403
+    # 팀원 홈 "검토할 접수" · 팀장 홈 "팀원이 고친 것"
+    reviews = member.get("/api/projects/my-work").json()["reviews"]
+    assert [item["id"] for item in reviews] == [mine]
+    edits = owner.get("/api/edits/recent").json()
+    edits = edits.get("items", edits) if isinstance(edits, dict) else edits
+    line = next(item for item in edits if item.get("intake_id") == mine)
+    assert line["intake_title"] == "검토할 접수" and line["name"] == "가팀원"

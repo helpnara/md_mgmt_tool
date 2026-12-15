@@ -374,6 +374,8 @@ export interface Me {
   projects: string[];
   /** 454 — 팀원이면 담당은 아니지만 [담당과 역할]에 이름이 있는 과제 번호("참여" 표시) */
   joined?: string[];
+  /** 465 — 팀원이면 검토 담당인 접수 번호 — 그 접수에서만 검토기록 · 첨부 · 사전점검 · 요청 내용이 선다 */
+  intakes?: string[];
   /** 팀장 · 팀원 PC 의 주소 — 머리의 "팀장 · 10.x.x.x" (TODO 247) */
   ip?: string;
   /** 공유를 켰나 — 켰을 때만 서버 PC 머리에 "관리자" 를 보인다 */
@@ -398,6 +400,9 @@ export interface EditItem {
   project_title: string | null;
   entry_id: number | null;
   count: number;
+  /** 465 — 접수 검토(검토 담당 팀원)면 그 접수 */
+  intake_id?: string;
+  intake_title?: string | null;
   /** 팀장이 노트북 IP 로 고친 것 (TODO 235 ②) */
   leader?: boolean;
   /** 305 — 이 줄의 첫 수정(시각 · 실제 시각 · 그 직전 보관본) · 본 것 표시의 열쇠 */
@@ -889,6 +894,8 @@ export interface Intake {
   in_pool: boolean;
   leader: string | null;
   leader_team: string | null;
+  /** 465 — 검토 담당(팀원) */
+  reviewers?: string[];
   nature: string | null;
   category: string | null;
   delivery: string | null;
@@ -1503,6 +1510,9 @@ export interface MyWork {
   name: string;
   projects: MyWorkProject[];
   retro_due: { id: string; title: string; completed_at: string }[];
+  /** 465 — 내가 검토 담당인 판정 전 접수 */
+  reviews?: { id: string; title: string; status: string; status_label: string; leader_team: string | null;
+    last_log_date: string | null; days_since_log: number | null }[];
   praises: { project_id: string; title: string; praise: string; praise_at: string | null; new: boolean }[];
   stale_days: number;
   /** 337 — 다음 보고 예정일(설정의 보고 요일) */
