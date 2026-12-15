@@ -8039,6 +8039,34 @@ async function main() {
     await box.locator("[data-testid=ts-skill-map]").waitFor({ timeout: 5000 });
   };
 
+  await check("열어 본 과제도 이름 색이 같다 · 검색 미리보기는 ↓ 로 끝까지 따라 굴린다 (460)", async () => {
+    // 가 본 링크(a:visited)가 "주변 글자색"(.plain-link)을 이겨, 열어 본 과제 이름만 파랗게 바뀌던 것
+    await go("#/reports?all=1");
+    await page.locator(".report-candidates-table .plain-link").first().waitFor({ timeout: 8000 });
+    const href = await page.locator(".report-candidates-table .plain-link").first().getAttribute("href");
+    await go(href);
+    await go("#/reports?all=1");
+    await page.locator(".report-candidates-table .plain-link").first().waitFor({ timeout: 8000 });
+    const colors = await page.locator(".report-candidates-table .project-title").evaluateAll((els) => [...new Set(els.map((el) => getComputedStyle(el).color))]);
+    equal(colors.length, 1, `과제 이름 색이 하나: ${colors.join(" | ")}`);
+    // 검색 미리보기 — 넘치게 좁혀 두고 ↓ 를 끝까지
+    await page.addStyleTag({ content: ".search-preview { max-height: 120px !important; }" });
+    const box = page.locator(".app-header input[type=search]");
+    const r = await box.boundingBox();
+    await page.mouse.click(r.x + 20, r.y + r.height / 2);
+    await box.fill("");
+    await page.keyboard.type("과제");
+    await page.locator("[data-testid=search-preview]").waitFor({ timeout: 8000 });
+    await page.waitForTimeout(600);
+    const n = await page.locator(".search-preview-item").count();
+    for (let i = 0; i <= n; i++) await page.keyboard.press("ArrowDown");
+    await page.waitForTimeout(200);
+    const seen = await page.evaluate(() => { const p = document.querySelector(".search-preview"); const k = p.querySelector(".picked"); if (!k) return null; const a = p.getBoundingClientRect(), c = k.getBoundingClientRect(); return { all: k.classList.contains("search-preview-all"), visible: c.top >= a.top - 1 && c.bottom <= a.bottom + 1 }; });
+    expect(seen && seen.all && seen.visible, `끝("전체 결과 보기")이 보이게 골라져야: ${JSON.stringify(seen)}`);
+    await page.keyboard.press("Escape");
+    await box.fill("");
+  });
+
   await check("스크롤한 뒤 머리 띠 검색에 글자를 쳐도 화면이 올라오지 않는다 (451)", async () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await go("#/projects");

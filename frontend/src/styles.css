@@ -4092,7 +4092,9 @@ button.ts-kpi-link:hover { border-color: var(--accent); }
  * 제목 · 링크 · 표 머리 · 딱지 · 거르기 칩 · 목록 줄을 한 모양으로. 색은 모두 토큰. */
 /* 링크 — 브라우저 기본 파랑 · 보라(방문)가 설명 줄 곳곳에 남아 있었다 */
 a { color: var(--accent-strong); }
-a:visited { color: var(--accent-strong); }
+/* 460 — 가 본 링크 규칙은 세기 0 으로. a:visited(0,1,1)가 "주변 글자색을 그대로"(.plain-link 등 0,1,0)를 이겨
+   보고대상 · 목록의 과제 이름이 **열어 본 것만 파랗게** 바뀌었다. 이제 링크마다 정한 색이 늘 이기고, 열어 봤든 아니든 같은 색 */
+:where(a:visited) { color: var(--accent-strong); }
 /* 화면 제목 — 목록 화면(28 보통)과 상세 화면(24 굵게)이 달랐다 → 모두 24 굵게 */
 main h1 { font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.01em; }
 /* 카드 · 묶음 제목 — 기본값(21px · 16.38px)이 섞여 있었다 → 16 굵게 */
