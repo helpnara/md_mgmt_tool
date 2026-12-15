@@ -79,6 +79,18 @@ export default function ExperienceDetail({ id, back }: { id: string; back?: stri
   // 팀원 보완 (TODO 262 · 5단계.md ⑦) — 팀원 PC 는 자기 경험의 초안 · 구조화만 고친다(확정 · 확인함 · 지우기는 팀장)
   // 296 — 확정한 경험은 누구도 바로 고치지 않는다(팀장도 [확정 풀기] 뒤에)
   const editable = Boolean(item && item.status !== "확정") && (manager || Boolean(item && isMember() && getMe().name === item.person));
+  // 463 — 팀원 PC 의 자기 경험은 고칠 수 있는데 화면이 읽기 전용이라 [저장](고친 뒤 이름표가 빠짐) · [빼기]가 숨었다.
+  // 과제 상세 · 사람 이력처럼 이 화면에서만 읽기 전용을 푼다. 팀장 단추는 manager 로 그리지 않고, 막는 것은 서버(자기 경험만)
+  const memberOwn = !manager && editable;
+  useEffect(() => {
+    if (!memberOwn) return;
+    document.body.classList.remove("readonly");
+    document.body.classList.add("member-editing");
+    return () => {
+      document.body.classList.add("readonly");
+      document.body.classList.remove("member-editing");
+    };
+  }, [memberOwn]);
 
   // 역량 사전 (TODO 260) — "사전에 없음" 의 [기존 역량으로 ▾] · 태그 입력 자동 완성이 쓴다
   useEffect(() => {
@@ -273,7 +285,7 @@ export default function ExperienceDetail({ id, back }: { id: string; back?: stri
           {notice && <span className="hint notice">{notice}</span>}
           <span className="grow" />
           {editable && (
-            <button type="button" className={dirty ? undefined : "ghost"} disabled={busy || !dirty} onClick={() => void save()} data-testid="exp-save-top">
+            <button type="button" className={dirty ? "primary" : "ghost"} disabled={busy || !dirty} onClick={() => void save()} data-testid="exp-save-top">
               {busy ? "저장 중…" : "저장"}
             </button>
           )}

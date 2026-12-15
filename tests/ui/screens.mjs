@@ -6437,6 +6437,38 @@ async function main() {
           equal(await owner.locator("[data-testid=mine-toggle]").count(), 0, "서버 PC 는 칩 없음");
         } finally { await owner.close(); }
       });
+      await check("넘겨준 과제의 내 회고 — [나중에]와 함께 [저장]이 보이고 저장된다 · 내 이력에도 [적기] (463)", async () => {
+        const gone = await call("POST", "/api/projects", { title: "가팀원이 넘겨준 과제", owners: ["나팀원", "가팀원"], status: "in_progress", start_date: "2026-03-01" });
+        await call("PUT", `/api/projects/${gone.id}/contributions/${encodeURIComponent("가팀원")}`, { role: "참여" });
+        await call("PATCH", `/api/projects/${gone.id}`, { owners: ["나팀원"] });
+        await call("PATCH", `/api/projects/${gone.id}`, { status: "done", completed_at: new Date().toISOString().slice(0, 10) });
+        await member.goto(`${outside}/#/projects/${gone.id}?retro=me`); await member.waitForTimeout(1500);
+        const form = member.locator("form").filter({ has: member.locator("textarea") }).last();
+        equal(await form.getByRole("button", { name: "저장" }).filter({ visible: true }).count(), 1, "[저장]이 보인다");
+        equal(await form.getByRole("button", { name: "나중에" }).filter({ visible: true }).count(), 1, "[나중에]도");
+        await form.locator("textarea").first().fill("- 463 넘겨주기 전 한 일");
+        await form.getByRole("button", { name: "저장" }).click();
+        await member.waitForTimeout(1200);
+        const saved = (await call("GET", `/api/projects/${gone.id}`)).contributions.find((row) => row.name === "가팀원");
+        equal(saved?.did, "- 463 넘겨주기 전 한 일", "저장된 회고");
+        await member.goto(`${outside}/#/person/${encodeURIComponent("가팀원")}`); await member.waitForTimeout(1500);
+        const row = member.locator(".person-project", { hasText: "가팀원이 넘겨준 과제" });
+        equal(await row.getByRole("button", { name: /^(적기|고치기)$/ }).filter({ visible: true }).count(), 1, "내 이력에서도 [고치기]");
+      });
+      await check("내 경험 — 고치면 [저장]이 남고 [빼기]가 보인다 · 내보내기 [파일 저장]도 (463)", async () => {
+        const made = await call("POST", "/api/experiences", { person: "가팀원", title: "463 내 경험", kind: "", start: "2026-03", end: "2026-05",
+          skills: [{ axis: "기술", name: "463 태그" }] });
+        await member.goto(`${outside}/#/experience/${made.id}`); await member.waitForTimeout(1500);
+        await member.locator("#exp-f-role").fill("463 고친 역할");
+        await member.waitForTimeout(300);
+        equal(await member.locator("[data-testid=exp-save-top]").filter({ visible: true }).count(), 1, "위 [저장]이 고친 뒤에도 보인다");
+        equal(await member.locator(".experience-body .form-actions button", { hasText: "저장" }).filter({ visible: true }).count(), 1, "본문 [저장]");
+        expect(await member.getByRole("button", { name: "빼기" }).filter({ visible: true }).count() >= 1, "태그 [빼기]");
+        await member.locator("[data-testid=exp-save-top]").click(); await member.waitForTimeout(1200);
+        equal((await call("GET", `/api/experiences/${made.id}`)).role, "463 고친 역할", "저장됨");
+        await member.goto(`${outside}/#/experience-export/${encodeURIComponent("가팀원")}`); await member.waitForTimeout(1500);
+        equal(await member.getByRole("button", { name: "파일 저장 (.md)" }).filter({ visible: true }).count(), 1, "[파일 저장 (.md)]");
+      });
       await check("본인 면담은 [면담] 탭에서 보기만 — 다른 사람 면담은 없다 (233 ⑤)", async () => {
         await member.goto(`${outside}/#/skills?tab=meetings`); await member.waitForTimeout(1200);
         const items = await member.locator(".meeting-item").allInnerTexts();

@@ -86,6 +86,11 @@ def owns(conn: sqlite3.Connection, project_id: str, name: str) -> bool:
     return row is not None
 
 
+def has_row(conn: sqlite3.Connection, project_id: str, name: str) -> bool:
+    """[담당과 역할]에 이 사람의 줄이 있나(넘겨준 과제 포함)."""
+    return conn.execute("SELECT 1 FROM project_contribution WHERE project_id = ? AND name = ?", (project_id, name)).fetchone() is not None
+
+
 def member_projects(conn: sqlite3.Connection, name: str) -> list[str]:
     """이 사람이 담당인 과제 번호 — 화면이 [수정] 단추를 세울 곳(`/api/me`)."""
     return [row["project_id"] for row in conn.execute(
@@ -116,9 +121,12 @@ def check(conn: sqlite3.Connection, user: User, method: str, path: str) -> Decis
         groups = found.groupdict()
         if "project" in groups:
             project_id = unquote(groups["project"])
-            if not owns(conn, project_id, user.name):
+            mine_row = "person" in groups and unquote(groups["person"]).strip() == user.name
+            # 463 — [담당과 역할]의 **내 줄**(회고)은 넘겨준 과제라도 내가 적는다(그 과제에서 내가 한 일의 기록).
+            # 홈 "회고를 적을 과제"는 내 줄이 있는 끝난 과제를 모두 보이는데, 저장은 지금 담당 과제에서만 됐다
+            if not (owns(conn, project_id, user.name) or (mine_row and has_row(conn, project_id, user.name))):
                 return Decision(False, NOT_OWNER)
-            if "person" in groups and unquote(groups["person"]).strip() != user.name:
+            if "person" in groups and not mine_row:
                 return Decision(False, NOT_YOUR_ROW)
             return Decision(True, action=action, project_id=project_id)
         if "entry" in groups:

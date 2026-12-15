@@ -213,7 +213,8 @@ export default function ExperienceExport({ name }: { name: string }) {
           <div className="form-actions">
             <span className="muted">{result?.filename}</span>
             <button className="ghost" disabled={!result || result.ids.length === 0} onClick={() => void copy()}>{copied ? "복사됨 ✓" : "파일 복사"}</button>
-            <button disabled={!result || result.ids.length === 0} onClick={download}>파일 저장 (.md)</button>
+            {/* 463 — 이름표 없는 단추는 읽기 전용(팀원 PC)에서 숨는다. 자기 경험 내려받기는 쓰기가 아니라 팀원도 쓴다 */}
+            <button className="primary" disabled={!result || result.ids.length === 0} onClick={download}>파일 저장 (.md)</button>
           </div>
           <p className="hint">ⓘ {NOTE}</p>
           <div className="export-log" data-testid="export-log">

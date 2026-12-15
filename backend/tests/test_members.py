@@ -492,3 +492,18 @@ def test_report_history_mine_only_for_members(team):
     assert page["total"] == 1 and [item["project_id"] for item in page["items"]] == [team["mine"]]
     assert team["member"].get("/api/reports", params={"with_total": 1}).json()["total"] == 2   # 끄면 팀 전체
     assert owner.get("/api/reports", params={"mine": 1, "with_total": 1}).json()["total"] == 2   # 서버 PC 는 듣지 않는다
+
+
+def test_member_writes_own_retro_on_handed_over_project(team):
+    """463 — 넘겨준 과제(담당에서 빠졌지만 [담당과 역할]에 내 줄이 남은 과제)의 **내 회고**는 팀원이 적는다. 남의 줄 · 과제 정보는 그대로 막는다."""
+    owner, member = team["owner"], team["member"]
+    pid = team["theirs"]
+    assert owner.patch(f"/api/projects/{pid}", json={"owners": ["나팀원", "가팀원"]}).status_code == 200
+    assert owner.put(f"/api/projects/{pid}/contributions/가팀원", json={"role": "참여"}).status_code == 200
+    assert owner.patch(f"/api/projects/{pid}", json={"owners": ["나팀원"]}).status_code == 200
+    assert member.put(f"/api/projects/{pid}/contributions/가팀원", json={"did": "- 초기 분석"}).status_code == 200
+    assert member.put(f"/api/projects/{pid}/contributions/나팀원", json={"did": "x"}).status_code == 403
+    assert member.patch(f"/api/projects/{pid}", json={"title": "x"}).status_code == 403
+    # 줄이 없는 남의 과제는 여전히 막는다
+    other = owner.post("/api/projects", json={"title": "줄 없는 과제", "owners": ["나팀원"]}).json()["id"]
+    assert member.put(f"/api/projects/{other}/contributions/가팀원", json={"did": "x"}).status_code == 403

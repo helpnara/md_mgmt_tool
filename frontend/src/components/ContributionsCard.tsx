@@ -85,8 +85,9 @@ export default function ContributionsCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openFor]);
 
+  // 463 — 팀원은 내 줄만. 담당 과제뿐 아니라 넘겨준 과제(내 줄이 남은 "참여")의 내 회고도 적는다
   const canEdit = (name: string) =>
-    isManager(me) || (me.role === "member" && name === me.name && me.projects.includes(project.id));
+    isManager(me) || (me.role === "member" && name === me.name && (me.projects.includes(project.id) || (me.joined ?? []).includes(project.id)));
 
   return (
     <div className="card contributions-card" ref={card} data-contributions>
@@ -123,8 +124,9 @@ export default function ContributionsCard({
                 <span className={hasRetro(row) ? "retro-state retro-written" : "retro-state retro-missing"}>
                   {hasRetro(row) ? "회고 ✓" : "회고 비어 있음"}
                 </span>
+                {/* 463 — data-write 를 떼었다: 읽기 전용 화면(넘겨준 과제)에서도 내 줄의 [적기]가 서야 한다. 누가 보나는 canEdit 이 정한다 */}
                 {canEdit(row.name) && editing !== row.name && (
-                  <button data-write className="ghost" onClick={() => setEditing(row.name)}>
+                  <button className="ghost" onClick={() => setEditing(row.name)}>
                     {hasRetro(row) || row.role || row.part || row.skills.length > 0 || (row.milestones?.length ?? 0) > 0 ? "고치기" : "적기"}
                   </button>
                 )}
@@ -380,7 +382,8 @@ export function ContributionForm({
       )}
       {error && <p className="error">{error}</p>}
       <div className="form-actions">
-        <button type="submit" disabled={busy}>
+        {/* 463 — 이름표를 단다: 읽기 전용 화면(넘겨준 과제)은 이름표 없는 단추를 숨겨 [저장]만 사라지고 [나중에]만 남았다 */}
+        <button type="submit" className="primary contrib-save" disabled={busy}>
           {busy ? "저장 중…" : "저장"}
         </button>
         <button type="button" className="ghost" onClick={onCancel} disabled={busy}>

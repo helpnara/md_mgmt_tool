@@ -218,10 +218,11 @@ export default function PersonHistory({ meta, name, back }: { meta: Meta; name: 
   const me = getMe();
   const mine = (me.role === "member" && me.name === name) || (isManager(me) && meta.leader === name);
   const canWrite = isManager(me) || mine;
-  const canEditRow = (id: string) => isManager(me) || (mine && me.projects.includes(id));
+  // 463 — 넘겨준 과제(내 줄이 남은 "참여")의 내 회고도 여기서 바로 적는다
+  const canEditRow = (id: string) => isManager(me) || (mine && (me.projects.includes(id) || (me.joined ?? []).includes(id)));
   // 팀원 PC 의 **자기** 이력 (TODO 243 B4) — 과제 상세(233)처럼 이 화면에서만 읽기 전용을 풀어 [적기] 가 보이게.
   // 팀장 단추([data-owner-only])는 그대로 숨는다. 숨기는 것은 편의 — 막는 것은 서버(자기 줄만, 담당 과제만)
-  const memberOwn = me.role === "member" && mine && me.projects.length > 0;
+  const memberOwn = me.role === "member" && mine && (me.projects.length > 0 || (me.joined ?? []).length > 0);   // 463 — 넘겨준 과제만 있어도
   useEffect(() => {
     if (!memberOwn) return;
     document.body.classList.remove("readonly");
