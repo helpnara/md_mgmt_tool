@@ -4348,3 +4348,5 @@ input[list], input[data-combo-list] {
 .combo-list li:hover, .combo-list li.active { background: var(--primary-50); color: var(--primary-600); }
 .combo-list li.current { font-weight: 600; }
 .combo-list li.current::after { content: " ✓"; color: var(--primary-500); }
+/* 461 — 크롬이 자동완성 칸에 마우스를 올리면 자기 화살표를 하나 더 그렸다(우리 ▾ 와 둘). 날짜 칸의 달력 단추는 list 가 없어 그대로 */
+input[list]::-webkit-calendar-picker-indicator, input[data-combo-list]::-webkit-calendar-picker-indicator { display: none !important; }

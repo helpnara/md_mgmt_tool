@@ -8,7 +8,8 @@
  * * 칸 오른쪽 ▾ 자리를 누르거나, 비어 있거나, 이미 목록의 한 항목과 같으면 → **목록 전체**(지금 값은 표시).
  * * 글을 고쳐 쓰는 중이면 → 그 글이 든 항목만(띄어쓰기 · 대소문자 무시).
  * * ↑ · ↓ 옮기기 · Enter 고르기 · Esc 닫기 · 목록 밖 글도 그대로 적을 수 있다(전과 같음).
- * * 쉼표로 여럿 적는 칸(`data-combo="multi"` — 담당자 · 유관부서 담당자 · 접수 리더)은 **마지막 이름 자리만** 바꾼다.
+ * * 쉼표로 여럿 적는 칸(`data-combo="multi"` — 담당자 · 유관부서 담당자 · 접수 리더)은 **골라 담기**(461): 적힌 이름 모두 ✓,
+ *   누르면 더하거나 빼고 목록은 열어 둔 채. 이름을 치는 중에 고르면 치던 자리를 채운다.
  *
  * 컴포넌트를 하나하나 고치지 않는다 — 새로 만드는 칸도 `list` 만 달면 같은 동작을 한다.
  */
@@ -38,6 +39,9 @@ function options(): string[] {
   return out;
 }
 
+/** 여럿 칸에 이미 적힌 이름들 */
+const tokens = (el: HTMLInputElement): string[] => el.value.split(",").map((part) => part.trim()).filter(Boolean);
+
 /** 지금 고칠 자리 — 여럿 칸이면 마지막 쉼표 뒤 */
 function currentPart(el: HTMLInputElement): string {
   return isMulti(el) ? el.value.split(",").pop()!.trim() : el.value.trim();
@@ -47,8 +51,17 @@ function setValue(el: HTMLInputElement, value: string) {
   let next = value;
   if (isMulti(el)) {
     const parts = el.value.split(",").map((part) => part.trim());
-    parts[parts.length - 1] = value;
-    next = parts.filter(Boolean).join(", ");
+    const last = parts[parts.length - 1];
+    const every = options();
+    if (typed && last && !every.includes(last)) {
+      // 치던 자리를 고른 이름으로 채운다
+      parts[parts.length - 1] = value;
+      next = parts.filter(Boolean).join(", ");
+    } else {
+      // 461 — 골라 담기: 이미 있으면 빼고, 없으면 더한다(목록은 열어 둔 채)
+      const have = parts.filter(Boolean);
+      next = (have.includes(value) ? have.filter((name) => name !== value) : [...have, value]).join(", ");
+    }
   }
   // React 가 알아듣게 — 값 바꾸기 + input 이벤트
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
@@ -85,6 +98,7 @@ function open(all: boolean) {
   if (!every.length) { close(); return; }
   const part = currentPart(input);
   const exact = every.some((value) => value === part);
+  const chosen = new Set(isMulti(input) ? tokens(input) : [input.value.trim()]);
   items = all || !part || exact || !typed ? every : every.filter((value) => norm(value).includes(norm(part)));
   if (!items.length) { close(); return; }
   if (!box) {
@@ -95,7 +109,12 @@ function open(all: boolean) {
     box.addEventListener("mousedown", (event) => {
       event.preventDefault();   // 칸의 초점을 지킨다
       const li = (event.target as HTMLElement).closest("li");
-      if (li && input) { setValue(input, li.dataset.value ?? ""); typed = false; close(); }
+      if (li && input) {
+        setValue(input, li.dataset.value ?? "");
+        typed = false;
+        if (isMulti(input)) open(true);   // 461 — 여럿 칸은 열어 둔 채 이어서 고른다
+        else close();
+      }
     });
     document.body.appendChild(box);
   }
@@ -108,7 +127,7 @@ function open(all: boolean) {
     li.textContent = value;
     li.setAttribute("role", "option");
     li.id = `combo-opt-${index}`;
-    if (value === part) li.classList.add("current");
+    if (chosen.has(value)) { li.classList.add("current"); li.setAttribute("aria-selected", "true"); }
     return li;
   }));
   input.setAttribute("aria-expanded", "true");
@@ -187,9 +206,10 @@ export function installCombo(): void {
       if (!box) { typed = false; open(true); } else move(event.key === "ArrowDown" ? 1 : -1);
       event.preventDefault();
     } else if (event.key === "Enter" && box && active >= 0) {
+      const keep = active;
       setValue(input, items[active]);
       typed = false;
-      close();
+      if (isMulti(input)) { open(true); active = keep; move(0); } else close();
       event.preventDefault();
       event.stopPropagation();
     } else if (event.key === "Escape" && box) {

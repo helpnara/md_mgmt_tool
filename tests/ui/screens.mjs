@@ -1916,7 +1916,12 @@ async function main() {
       if (await page.locator(".combo-list li").count()) {
         const pick = (await page.locator(".combo-list li").first().innerText()).trim();
         await page.locator(".combo-list li").first().click();
-        equal(await owners.inputValue(), `가나다, ${pick}`, "마지막 자리만 바뀜");
+        equal(await owners.inputValue(), `가나다, ${pick}`, "치던 자리를 채움");
+        // 461 — 골라 담기: 목록은 열어 둔 채, 적힌 이름에 ✓, 다시 누르면 뺀다
+        expect(await page.locator(".combo-list").count() === 1, "고른 뒤에도 목록이 열려 있다");
+        equal((await page.locator(".combo-list li.current").allInnerTexts()).map((t) => t.trim()).join(","), pick, "적힌 이름에 ✓");
+        await page.locator(".combo-list li", { hasText: pick }).first().click();
+        equal(await owners.inputValue(), "가나다", "다시 누르면 뺀다");
       }
       await page.keyboard.press("Escape");
     } finally {
