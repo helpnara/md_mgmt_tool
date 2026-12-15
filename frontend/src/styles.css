@@ -4363,3 +4363,14 @@ input[list]::-webkit-calendar-picker-indicator, input[data-combo-list]::-webkit-
 .report-peek-body .markdown { max-height: 420px; overflow: auto; }
 .report-peek-feedback { margin: 10px 0 0; padding: 8px 10px; border-radius: var(--radius); background: var(--warning-50); font-size: var(--fs-sm); }
 .report-peek-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+
+/* 466 — 팀장 홈 "팀원이 고친 것": 사람 → 과제 두 단 · 종류 칩 · 확인한 것 접기 */
+.edit-kinds { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
+.home-edits.edit-people > li.edit-person { display: block; padding: 6px 0; }
+.edit-person-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.edit-target { margin: 4px 0 2px 18px; padding-left: 10px; border-left: 2px solid var(--border); }
+.edit-target-head { font-size: var(--fs-sm); }
+.edit-lines { list-style: none; margin: 2px 0 0; padding: 0; }
+.edit-lines > li.edit-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 0; border-top: 0; font-size: var(--fs-sm); }
+.edit-lines > li.edit-line .edit-preview { flex-basis: 100%; }
+.edit-seen-toggle { margin-top: 6px; }

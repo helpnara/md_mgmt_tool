@@ -6490,7 +6490,7 @@ async function main() {
         equal(await visible("착수 · 과제로 승격"), 0, "승격 없음");
         equal(await visible("검토 시작"), 0, "판정 없음");
         equal(await visible("삭제"), 0, "삭제 없음");
-        expect((await member.locator("[data-testid=intake-reviewers]").innerText()).includes("내가 검토"), "검토 담당 줄");
+        expect((await member.locator("[data-testid=intake-reviewers]").innerText()).includes("내가 검토 담당"), "검토 담당 줄");
         const made = await member.evaluate(async (id) => (await fetch(`/api/intakes/${id}/logs`, { method: "POST",
           headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "465 현업 면담" }) })).status, mine.id);
         equal(made, 201, "검토기록 저장");
@@ -8783,11 +8783,45 @@ async function main() {
       await band.getByRole("button", { name: "표시 끄기" }).click();
       equal(await page.locator("[data-testid=edit-inline-overview]").count(), 0, "표시 끄기");
       await go("#/");
+      // 466 — 본 줄은 "확인한 것" 으로 접힌다 — 펼치면 흐린 줄
+      await page.locator("[data-testid=edits-seen-toggle]").click();
       await page.locator("[data-testid=edit-line]").first().waitFor({ timeout: 8000 });
       expect(await page.locator("[data-testid=edit-line]").first().evaluate((el) => el.classList.contains("edit-seen")), "눌러 간 줄은 '확인함'(흐림)");
     } finally {
       await page.unroute("**/api/edits/recent");
       await page.unroute("**/api/edits/diff**");
+    }
+  });
+
+  await check("홈 '팀원이 고친 것' — 안 본 것만 · 사람 → 과제 묶음 · 종류 칩 · 이 사람 모두 확인 (466)", async () => {
+    const stamp = Date.now();
+    const mk = (name, action, pid, title, at, extra = {}) => ({ at, name, action, project_id: pid, project_title: title, entry_id: null, count: 1,
+      first_at: at, first_real: "", first_base: "", key: `${name}|${pid}|${action}|${at}|${stamp}`, ...extra });
+    const items = [
+      mk("가팀원", "진행일지 추가", "2026-901", "가 과제", "2026-12-15T10:00:00"),
+      mk("가팀원", "개요 수정", "2026-901", "가 과제", "2026-12-15T09:00:00"),
+      mk("가팀원", "첨부 추가", "2026-902", "가 둘째 과제", "2026-12-14T09:00:00"),
+      mk("나팀원", "접수 검토기록 추가", null, null, "2026-12-15T08:00:00", { intake_id: "R2026-901", intake_title: "나 접수" }),
+    ];
+    await page.route("**/api/edits/recent", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ days: 7, items }) }));
+    try {
+      await page.evaluate(() => { try { localStorage.removeItem("md-mgmt-edit-seen"); } catch { /* 없음 */ } });
+      await go("#/"); await page.reload();
+      const people = page.locator("[data-testid=edit-person]");
+      await people.first().waitFor({ timeout: 8000 });
+      equal(await people.count(), 2, "사람 둘");
+      const ga = await people.first().innerText();
+      expect(ga.includes("가팀원") && ga.includes("과제 2개") && ga.includes("가 과제") && ga.includes("진행일지 추가 · 개요 수정"), `가팀원 묶음: ${ga}`);
+      expect((await people.nth(1).innerText()).includes("접수 나 접수"), "접수 줄");
+      await page.locator("[data-testid=edit-kind]", { hasText: "접수" }).click();
+      equal(await people.count(), 1, "접수 칩 — 나팀원만");
+      await page.locator("[data-testid=edit-kind]", { hasText: "접수" }).click();
+      equal(await people.count(), 2, "다시 누르면 전체");
+      await people.first().locator("[data-testid=edits-seen-person]").click();
+      equal(await people.count(), 1, "가팀원 모두 확인 → 접힘");
+      expect((await page.locator("[data-testid=edits-seen-toggle]").innerText()).includes("확인한 것 3줄"), "확인한 것 3줄");
+    } finally {
+      await page.unroute("**/api/edits/recent");
     }
   });
 

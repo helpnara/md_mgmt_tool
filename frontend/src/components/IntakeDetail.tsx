@@ -178,7 +178,7 @@ export default function IntakeDetail({ intakeId, meta, back, onMetaChange, openD
               {(intake.reviewers ?? []).length > 0 && (
                 <span data-testid="intake-reviewers">
                   검토 담당 {(intake.reviewers ?? []).join(", ")}
-                  {reviewsIntake(intake.id) && <span className="tag mine-tag">내가 검토</span>}
+                  {reviewsIntake(intake.id) && <span className="tag mine-tag">내가 검토 담당</span>}
                 </span>
               )}
               {(intake.start_date || intake.due_date) && (
