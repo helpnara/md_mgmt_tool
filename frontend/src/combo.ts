@@ -21,6 +21,7 @@ let box: HTMLUListElement | null = null;
 let items: string[] = [];
 let active = -1;
 let typed = false;   // 글을 고쳐 쓰는 중인가(그때만 거른다)
+let openedFor = "";  // 목록을 연 때의 칸 값 — 그 뒤 화면이 값을 바꿨으면(칩으로 넣고 비움 등) 목록은 낡았다
 
 const norm = (text: string) => text.replace(/\s+/g, "").toLowerCase();
 const isMulti = (el: HTMLInputElement) => el.dataset.combo === "multi";
@@ -98,7 +99,9 @@ function open(all: boolean) {
     });
     document.body.appendChild(box);
   }
-  active = Math.max(0, items.indexOf(part));
+  // ↑ · ↓ 로 직접 고르기 전에는 아무것도 고르지 않은 상태 — Enter 는 칸 원래의 일(칩 넣기 · 저장)을 한다(브라우저 목록과 같게)
+  active = -1;
+  openedFor = input.value;
   box.replaceChildren(...items.map((value, index) => {
     const li = document.createElement("li");
     li.dataset.value = value;
@@ -106,10 +109,8 @@ function open(all: boolean) {
     li.setAttribute("role", "option");
     li.id = `combo-opt-${index}`;
     if (value === part) li.classList.add("current");
-    if (index === active && (value === part || typed)) li.classList.add("active");
     return li;
   }));
-  if (!(items[active] === part || typed)) active = -1;
   input.setAttribute("aria-expanded", "true");
   input.setAttribute("aria-controls", "combo-list");
   place();
@@ -118,7 +119,10 @@ function open(all: boolean) {
 
 function move(step: number) {
   if (!box || !items.length) return;
-  active = (active + step + items.length) % items.length;
+  if (active < 0) {
+    const current = input ? items.indexOf(currentPart(input)) : -1;
+    active = step > 0 ? (current >= 0 ? current : 0) : (current >= 0 ? current : items.length - 1);
+  } else active = (active + step + items.length) % items.length;
   box.querySelectorAll("li").forEach((li, index) => li.classList.toggle("active", index === active));
   box.querySelector(".active")?.scrollIntoView({ block: "nearest" });
   input?.setAttribute("aria-activedescendant", `combo-opt-${active}`);
@@ -178,6 +182,7 @@ export function installCombo(): void {
   });
   document.addEventListener("keydown", (event) => {
     if (event.target !== input || !input) return;
+    if (box && input.value !== openedFor) close();   // 화면이 값을 바꿨다 — 낡은 목록을 닫는다
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       if (!box) { typed = false; open(true); } else move(event.key === "ArrowDown" ? 1 : -1);
       event.preventDefault();
