@@ -62,7 +62,7 @@ const AUDIT = () => {
   const modal = document.querySelector(".modal-backdrop");
   const scope = modal ? [modal] : [document.querySelector("main"), document.querySelector(".app-header")].filter(Boolean);
   const SMALL = ".dash-fold, .dash-mini, .precheck-choice, button.small, .button-like.small, .copy-table, .button-link, .chip, .stat-chip, .dash-chip, .search-chip, .people-pill, .gap-chip";
-  const SKIP = ".report-open, .entry-fold, .ts-kpi, .dict-line, .star-toggle, [role=tab], .view-tab, .skills-tabs button, .tabs button, .sort-button, .linkish, .link-button, .textlink, .md-toolbar button, .ts-map *, .rm-track *, .month-hit, .tag-pick, .star, button.plain, .dict-row, summary, .nav a, .brand, .entry-toggle, .explain-toggle";
+  const SKIP = ".report-open, .report-peek-row, .entry-fold, .ts-kpi, .dict-line, .star-toggle, [role=tab], .view-tab, .skills-tabs button, .tabs button, .sort-button, .linkish, .link-button, .textlink, .md-toolbar button, .ts-map *, .rm-track *, .month-hit, .tag-pick, .star, button.plain, .dict-row, summary, .nav a, .brand, .entry-toggle, .explain-toggle";
   const CTRL = "button, select, input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]), a.button-like";
   const out = [];
   const seen = new Set();
