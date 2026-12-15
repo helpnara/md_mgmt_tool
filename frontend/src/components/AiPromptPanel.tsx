@@ -7,6 +7,8 @@ import { AI_LEVELS, isAiLevel, type AiLevel } from "../aiLevels";
 import { storageGet, storageSet } from "../storage";
 
 const LEVEL_KEY = "md-mgmt:ai-prompt-level";   // 458 — 마지막에 고른 서식(이 PC)
+const PAST_KEY = "md-mgmt:ai-prompt-past";     // 462 — 지난 보고 몇 건(이 PC)
+const PAST_CHOICES = [0, 1, 3, 5];
 
 /**
  * AI 에게 넘길 글을 **먼저 보여 주고** 복사하게 한다 (TODO 71).
@@ -21,15 +23,18 @@ export default function AiPromptPanel({ reportId }: { reportId: number }) {
   // 458 — 실 · 본부 · 전사 주요업무 서식. 고르면 그 서식으로 바로 다시 만든다
   const [level, setLevel] = useState<AiLevel>(() => { const kept = storageGet(LEVEL_KEY); return isAiLevel(kept) ? kept : "sil"; });
 
+  // 462 — 이 과제의 지난 확정 보고를 최근 것부터 함께(흐름을 잇고 같은 말을 되풀이하지 않게 · 받은 지시에 답하게)
+  const [past, setPast] = useState<number>(() => { const kept = Number(storageGet(PAST_KEY)); return PAST_CHOICES.includes(kept) && storageGet(PAST_KEY) !== null ? kept : 3; });
+
   useEffect(() => {
     setText(null);
     setError(null);
     setCopied(false);
     api
-      .aiPrompt(reportId, level)
+      .aiPrompt(reportId, level, past)
       .then((data) => setText(data.text))
       .catch((err: Error) => setError(err.message));
-  }, [reportId, level]);
+  }, [reportId, level, past]);
 
   async function copy() {
     if (!text) return;
@@ -52,6 +57,13 @@ export default function AiPromptPanel({ reportId }: { reportId: number }) {
           <select value={level} data-testid="ai-prompt-level"
             onChange={(event) => { const next = event.target.value as AiLevel; setLevel(next); storageSet(LEVEL_KEY, next); }}>
             {AI_LEVELS.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
+          </select>
+        </label>
+        <label className="inline-label ai-prompt-level" title="이 과제의 지난 확정 보고를 최근 것부터 함께 넣습니다 — 흐름을 잇고 같은 말을 되풀이하지 않게">
+          지난 보고
+          <select value={past} data-testid="ai-prompt-past"
+            onChange={(event) => { const next = Number(event.target.value); setPast(next); storageSet(PAST_KEY, String(next)); }}>
+            {PAST_CHOICES.map((n) => <option key={n} value={n}>{n === 0 ? "넣지 않음" : `최근 ${n}건`}</option>)}
           </select>
         </label>
         <span className="hint">

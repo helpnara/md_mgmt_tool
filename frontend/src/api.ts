@@ -495,7 +495,8 @@ export const api = {
     ),
   /** 이 보고를 AI 에게 넘길 글. **서버가 AI 를 부르지는 않는다** (TODO 71). */
   // 458 — 서식: sil(실) · bonbu(본부) · jeonsa(전사) 주요업무
-  aiPrompt: (reportId: number, level = "sil") => request<{ text: string }>(`/api/reports/${reportId}/ai-prompt?level=${level}`),
+  // 462 — past: 이 과제의 지난 확정 보고 몇 건을 함께(최근 것부터)
+  aiPrompt: (reportId: number, level = "sil", past = 3) => request<{ text: string }>(`/api/reports/${reportId}/ai-prompt?level=${level}&past=${past}`),
   people: () => request<{ people: Person[]; unregistered: { name: string; used: number; records?: number; records_by?: Record<string, number> }[] }>("/api/people"),
   // 오늘 바깥에서 접속한 주소 (TODO 233)
   peopleVisitors: () => request<{ items: Visitor[] }>("/api/people/visitors"),

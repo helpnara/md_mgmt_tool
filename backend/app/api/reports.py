@@ -57,6 +57,9 @@ def _serialize(conn: sqlite3.Connection, row: sqlite3.Row, with_body: bool = Tru
     }
     if with_body:
         data["body"] = row["body"]
+        # 462 — 보고이력에서 펼쳐 볼 때 본문 속 그림 · 첨부 경로(과제 폴더)
+        found = conn.execute("SELECT dir_name FROM project WHERE id = ?", (row["project_id"],)).fetchone()
+        data["project_dir"] = found["dir_name"] if found else None
     return data
 
 
@@ -262,6 +265,7 @@ def upload_report_attachment(
 
 @router.get("/api/reports/{report_id}/ai-prompt")
 def ai_prompt(report_id: RowId, level: str = Query("sil", pattern="^(sil|bonbu|jeonsa)$"),
+              past: int = Query(3, ge=0, le=10),
               conn: sqlite3.Connection = Depends(get_db)) -> dict:
     """이 보고를 AI 에게 넘길 글 한 덩이. **여기서 AI 를 부르지는 않는다** (TODO 71).
 
@@ -271,7 +275,8 @@ def ai_prompt(report_id: RowId, level: str = Query("sil", pattern="^(sil|bonbu|j
 
     try:
         # 458 — 서식: 실 · 본부 · 전사 주요업무
-        return {"text": prompt_svc.build(conn, report_id, level), "level": level}
+        # 458 — 서식 · 462 — 지난 확정 보고 몇 건(최근 것부터)을 함께
+        return {"text": prompt_svc.build(conn, report_id, level, past), "level": level, "past": past}
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="보고를 찾을 수 없습니다.") from exc
 

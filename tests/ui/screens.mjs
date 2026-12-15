@@ -585,6 +585,45 @@ async function main() {
     });
   });
 
+  await check("보고이력 줄을 누르면 펼쳐 읽고 [과제로 가기] · [닫기] · 여럿 함께 · AI 요약 프롬프트에 지난 확정 보고(최근 것부터) (462)", async () => {
+    const made = [];
+    for (const [date, body] of [["2026-02-02", "## 진행\n- 462 첫 보고 본문"], ["2026-03-02", "## 진행\n- 462 둘째 보고 본문"]]) {
+      const r = await api.post(`/api/projects/${seeded.projectA}/reports/draft`, { report_date: date, audience: "462 회의" });
+      await api.patch(`/api/reports/${r.id}`, { body });
+      await api.post(`/api/reports/${r.id}/freeze`);
+      made.push(r.id);
+    }
+    const draft = await api.post(`/api/projects/${seeded.projectA}/reports/draft`, { report_date: "2026-04-06", audience: "462 회의" });
+    made.push(draft.id);
+    try {
+      await go("#/history?audience=" + encodeURIComponent("462 회의") + "&state=frozen");
+      await page.locator(".history-list .history-row").first().waitFor({ timeout: 8000 });
+      const rows = page.locator(".history-list .history-row");
+      await rows.nth(0).click();
+      await rows.nth(1).click();
+      await page.waitForTimeout(800);
+      equal(await page.locator(".report-peek.open").count(), 2, "여럿 함께 펼침");
+      expect((await page.locator(".report-peek.open").first().innerText()).includes("462 둘째 보고 본문"), "본문을 그 자리에서");
+      await page.locator(".report-peek.open").first().getByRole("button", { name: "닫기" }).click();
+      equal(await page.locator(".report-peek.open").count(), 1, "[닫기]");
+      await page.locator(".report-peek.open .history-go").click();
+      await page.waitForTimeout(1000);
+      expect(page.url().includes(`report=`) && page.url().includes("back=history"), `과제로 가기: ${page.url()}`);
+      // AI 요약 프롬프트 — 초안 아래 지난 확정 보고(최근 것부터), 고르기로 0 건
+      await go(`#/projects/${seeded.projectA}?report=${draft.id}`);
+      await page.getByRole("button", { name: "AI 요약 프롬프트" }).click();
+      await page.waitForTimeout(900);
+      const text = await page.locator(".ai-prompt-box").inputValue();
+      expect(text.includes("--- 지난 보고(최근 것부터)") && text.indexOf("462 둘째") < text.indexOf("462 첫"), "지난 보고가 최근 것부터");
+      await page.locator("[data-testid=ai-prompt-past]").selectOption("0");
+      await page.waitForTimeout(800);
+      expect(!(await page.locator(".ai-prompt-box").inputValue()).includes("--- 지난 보고"), "넣지 않음");
+      await page.locator("[data-testid=ai-prompt-past]").selectOption("3");
+    } finally {
+      for (const id of made) { await api.post(`/api/reports/${id}/unfreeze`).catch(() => {}); await api.delete(`/api/reports/${id}`).catch(() => {}); }
+    }
+  });
+
   await check("AI 요약 프롬프트 — 실 · 본부 · 전사 주요업무 서식을 따로 적고, 보고 편집에서 골라 쓴다 (458)", async () => {
     await api.put("/api/settings", { ai_prompt_bonbu_prefix: "본부 시험 지시문", ai_prompt_jeonsa_prefix: "" });
     try {
@@ -810,7 +849,7 @@ async function main() {
 
   await check("보고 이력에서 연 보고는 보고 이력으로 돌아간다", async () => {
     await go("#/history");
-    await page.locator(".history-list a").first().click();
+    await page.locator(".history-list .history-row").first().click(); await page.locator(".history-list .history-go").first().click();   // 462 — 펼치고 [과제로 가기]
     await page.waitForTimeout(900);
     equal((await backLabel()).trim(), "← 보고이력", "뒤로 가기 문구");
     await page.locator(".back").first().click();
@@ -843,7 +882,7 @@ async function main() {
     expect(page.url().includes("audience="), `조건이 주소에 없습니다: ${page.url()}`);
 
     // 보고를 열었다가 뒤로 가기 — 조건이 살아 있어야 한다
-    await page.locator(".history-list a").first().click();
+    await page.locator(".history-list .history-row").first().click(); await page.locator(".history-list .history-go").first().click();   // 462 — 펼치고 [과제로 가기]
     await page.waitForTimeout(900);
     await page.locator(".back").first().click();
     await page.waitForTimeout(900);
@@ -991,7 +1030,7 @@ async function main() {
 
   await check("보고를 지정해 열면 그 자리로 데려간다 (맨 위로 덮어쓰지 않는다)", async () => {
     await go("#/history");
-    await page.locator(".history-list a").first().click();
+    await page.locator(".history-list .history-row").first().click(); await page.locator(".history-list .history-go").first().click();   // 462 — 펼치고 [과제로 가기]
     await page.waitForTimeout(1200);
     expect(await page.locator(".report-editor").count() > 0, "보고가 열리지 않았습니다");
     // 문서 자리로 데려가는 동작이 살아 있어야 한다 — 맨 위로 올려 버리면 안 된다.

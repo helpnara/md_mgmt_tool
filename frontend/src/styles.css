@@ -890,7 +890,7 @@ html:has(:is(.app-header, .bulk-bar, .exp-actionbar) :focus) { scroll-padding-to
   color: var(--text);
 }
 .history-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.history-list a {
+.history-list .history-row {
   display: flex;
   gap: 12px;
   align-items: baseline;
@@ -903,9 +903,9 @@ html:has(:is(.app-header, .bulk-bar, .exp-actionbar) :focus) { scroll-padding-to
   text-decoration: none;
 }
 /* 확정된 보고와 작성 중인 초안은 성격이 다르다. 왼쪽 띠로 구분한다. */
-.history-list li.frozen a { border-left-color: var(--accent); }
-.history-list li.draft a { border-left-color: var(--warn); }
-.history-list a:hover { background: var(--accent-soft); }
+.history-list li.frozen .history-row { border-left-color: var(--accent); }
+.history-list li.draft .history-row { border-left-color: var(--warn); }
+.history-list .history-row:hover { background: var(--accent-soft); }
 .history-date { flex: none; font-variant-numeric: tabular-nums; font-weight: 600; }
 .history-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .history-project { font-weight: 500; }
@@ -4350,3 +4350,15 @@ input[list], input[data-combo-list] {
 .combo-list li.current::after { content: " ✓"; color: var(--primary-500); }
 /* 461 — 크롬이 자동완성 칸에 마우스를 올리면 자기 화살표를 하나 더 그렸다(우리 ▾ 와 둘). 날짜 칸의 달력 단추는 list 가 없어 그대로 */
 input[list]::-webkit-calendar-picker-indicator, input[data-combo-list]::-webkit-calendar-picker-indicator { display: none !important; }
+
+/* 462 — 보고 펼쳐 보기(ReportPeek): 줄은 단추지만 모양은 전의 목록 줄 그대로(왼쪽 정렬 · 흰 바탕 · 왼쪽 색 띠) */
+.report-peek-row { width: 100%; height: auto; min-height: 0; text-align: left; font: inherit; font-weight: 400; color: inherit; cursor: pointer; }
+.history-list .history-row { align-items: baseline; }
+.report-peek-caret { flex: none; align-self: center; margin-left: 4px; color: var(--muted); font-size: var(--fs-xs); }
+.report-peek.open > .report-peek-row { border-bottom-left-radius: 0; border-bottom-right-radius: 0; background: var(--accent-soft); }
+.report-peek-body { padding: 12px 16px; border: 1px solid var(--border); border-top: 0; border-left: 3px solid var(--accent);
+  border-radius: 0 0 var(--radius) var(--radius); background: var(--surface); }
+.history-list li.draft .report-peek-body { border-left-color: var(--warn); }
+.report-peek-body .markdown { max-height: 420px; overflow: auto; }
+.report-peek-feedback { margin: 10px 0 0; padding: 8px 10px; border-radius: var(--radius); background: var(--warning-50); font-size: var(--fs-sm); }
+.report-peek-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }

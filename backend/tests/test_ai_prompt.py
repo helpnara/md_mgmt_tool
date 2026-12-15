@@ -93,3 +93,35 @@ def test_prompt_levels_sil_bonbu_jeonsa(client):
     assert "전사 주요업무" in jeonsa and jeonsa.rstrip().endswith("표 없이 문장으로.")
     defaults = client.get("/api/settings/defaults").json()["ai_prompt_prefixes"]
     assert set(defaults) == {"sil", "bonbu", "jeonsa"}
+
+
+def test_prompt_carries_past_frozen_reports_newest_first(client):
+    """462 — 초안 + 이 과제의 지난 확정 보고(최근 것부터, 기본 3건). 작성 중인 다른 초안 · 다른 과제 · 뒤 날짜는 넣지 않는다."""
+    project = _project(client)
+    other = _project(client, "다른 과제")
+    ids = {}
+    for date, audience, body in [("2026-07-01", "본부장", "7월 보고 본문"), ("2026-08-01", "전사 주요업무 보고", "8월 보고 본문"),
+                                 ("2026-08-15", "본부장", "8월 중순 본문"), ("2026-06-01", "본부장", "6월 보고 본문")]:
+        made = _report(client, project["id"], date=date, audience=audience)
+        client.patch(f"/api/reports/{made['id']}", json={"body": body})
+        client.post(f"/api/reports/{made['id']}/freeze")
+        ids[date] = made["id"]
+    client.patch(f"/api/reports/{ids['2026-08-01']}", json={"feedback": "원가 근거를 보완할 것"})
+    other_report = _report(client, other["id"], date="2026-08-10")
+    client.patch(f"/api/reports/{other_report['id']}", json={"body": "다른 과제 본문"})
+    client.post(f"/api/reports/{other_report['id']}/freeze")
+    draft = _report(client, project["id"], date="2026-09-08")
+    url = f"/api/reports/{draft['id']}/ai-prompt"
+
+    text = client.get(url).json()["text"]
+    assert "--- 지난 보고(최근 것부터)" in text
+    order = [text.index(word) for word in ("8월 중순 본문", "8월 보고 본문", "7월 보고 본문")]
+    assert order == sorted(order)                                       # 최근 것부터
+    assert "6월 보고 본문" not in text                                  # 기본 3건
+    assert "다른 과제 본문" not in text                                 # 같은 과제만
+    assert "받은 지시: 원가 근거를 보완할 것 (아직 답하지 않음)" in text
+    assert text.index("--- 진행 내용 ---") < text.index("--- 지난 보고")   # 이번 진행 다음
+    assert "6월 보고 본문" in client.get(url, params={"past": 5}).json()["text"]
+    assert "--- 지난 보고" not in client.get(url, params={"past": 0}).json()["text"]
+    # 지난 보고 쪽에서 프롬프트를 만들면 그보다 뒤의 보고는 들지 않는다
+    assert "8월 중순 본문" not in client.get(f"/api/reports/{ids['2026-08-01']}/ai-prompt").json()["text"]
