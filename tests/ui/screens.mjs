@@ -7955,6 +7955,42 @@ async function main() {
     expect(gap >= 0 && gap < 60, `사유 상자와 [빼기] 사이: ${gap}px`);
   });
 
+  await check("과제접수 목록 — 검토 담당 열 · 거르기 · 칸 폭이 정해져 표가 상자를 넘지 않고 머리글 · 짧은 칸은 한 줄 (468)", async () => {
+    const list = (await api.get("/api/intakes?scope=pool")).items;
+    const target = list[0];
+    await api.patch(`/api/intakes/${target.id}`, { reviewers: ["권경락", "가팀원", "나팀원"] });
+    try {
+      for (const width of [1100, 1440, 1920]) {
+        await page.setViewportSize({ width, height: 900 });
+        await go("#/intakes");
+        const table = page.locator("table.intake-table").first();
+        await table.waitFor({ timeout: 8000 });
+        const info = await table.evaluate((t) => ({
+          table: t.getBoundingClientRect().width, box: (t.closest(".table-scroll") ?? t.parentElement).getBoundingClientRect().width,
+          tallHead: [...t.querySelectorAll("thead th")].filter((th) => th.offsetParent && th.getBoundingClientRect().height > 48).map((th) => th.innerText),
+          tallCells: [...t.querySelectorAll("tbody td:not(.fill-col)")].filter((td) => td.offsetParent && td.scrollHeight > 0 && getComputedStyle(td).whiteSpace !== "nowrap").length,
+        }));
+        expect(info.table <= info.box + 1, `${width}px 표 ${info.table} > 상자 ${info.box}`);
+        equal(info.tallHead.length, 0, `${width}px 두 줄 머리글: ${info.tallHead.join(", ")}`);
+        equal(info.tallCells, 0, `${width}px 줄바꿈하는 짧은 칸`);
+        const cell = page.locator(`tr[data-intake="${target.id}"] [data-testid=reviewers-cell]`);
+        expect((await cell.innerText()).includes("외 2") && (await cell.getAttribute("title")) === "권경락, 가팀원, 나팀원", `${width}px 검토 담당 칸: ${await cell.innerText()}`);
+        const narrow = width < 1280;
+        equal(await page.locator(".intake-table th.c-class").isVisible(), !narrow, `${width}px 성격 · 분류 열`);
+      }
+      await page.setViewportSize({ width: 1500, height: 900 });
+      await go("#/intakes?reviewer=none");
+      await page.locator("table.intake-table").first().waitFor({ timeout: 8000 });
+      equal(await page.locator(`tr[data-intake="${target.id}"]`).count(), 0, "미지정으로 거르면 맡은 접수는 빠진다");
+      await go(`#/intakes?reviewer=${encodeURIComponent("가팀원")}`);
+      await page.locator(`tr[data-intake="${target.id}"]`).waitFor({ timeout: 8000 });
+      equal(await page.locator("tbody tr[data-intake]").count(), 1, "가팀원이 맡은 접수만");
+    } finally {
+      await api.patch(`/api/intakes/${target.id}`, { reviewers: [] });
+      await page.setViewportSize({ width: 1500, height: 900 });
+    }
+  });
+
   console.log("\n[76] 표 폭 다시 · 명부 두 단 · 설정 반영 작은 보완 (TODO 278 · 276)");
 
   await check("보고대상 · 접수 표 — 제목 칸이 절반을 넘지 않고, 다른 칸은 줄바꿈 없이 한 줄 (278)", async () => {
@@ -8813,10 +8849,18 @@ async function main() {
       const ga = await people.first().innerText();
       expect(ga.includes("가팀원") && ga.includes("과제 2개") && ga.includes("가 과제") && ga.includes("진행일지 추가 · 개요 수정"), `가팀원 묶음: ${ga}`);
       expect((await people.nth(1).innerText()).includes("접수 나 접수"), "접수 줄");
-      await page.locator("[data-testid=edit-kind]", { hasText: "접수" }).click();
+      const chip = page.locator("[data-testid=edit-kind]", { hasText: "접수" });
+      const other = page.locator("[data-testid=edit-kind]", { hasText: "진행일지" });
+      await chip.click();
       equal(await people.count(), 1, "접수 칩 — 나팀원만");
-      await page.locator("[data-testid=edit-kind]", { hasText: "접수" }).click();
+      // 467 — 눌린 칩은 채운 모양 · ✓, 안 눌린 칩은 흰 바탕 · 걸러 보는 중 한 줄
+      const bg = (loc) => loc.evaluate((el) => getComputedStyle(el).backgroundColor);
+      expect((await bg(chip)) !== (await bg(other)), `눌린 칩 ${await bg(chip)} · 안 눌린 칩 ${await bg(other)}`);
+      expect(await chip.evaluate((el) => getComputedStyle(el, "::before").content.includes("✓")), "눌린 칩에 ✓");
+      expect((await page.locator("[data-testid=edit-kind-note]").innerText()).includes("접수만 보는 중"), "걸러 보는 중");
+      await chip.click();
       equal(await people.count(), 2, "다시 누르면 전체");
+      equal(await page.locator("[data-testid=edit-kind-note]").count(), 0, "전체면 안내 없음");
       await people.first().locator("[data-testid=edits-seen-person]").click();
       equal(await people.count(), 1, "가팀원 모두 확인 → 접힘");
       expect((await page.locator("[data-testid=edits-seen-toggle]").innerText()).includes("확인한 것 3줄"), "확인한 것 3줄");

@@ -2941,7 +2941,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--primary-500); 
 .dict-search { flex: 1; min-width: 0; }
 .dict-axes { display: flex; flex-wrap: wrap; gap: 6px; }
 .dict-axes .chip { padding: 2px 10px; min-height: var(--control-h-sm); border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--card); font-size: var(--fs-xs); }
-.dict-axes .chip.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .dict-axes .chip b { color: var(--muted); font-weight: 500; margin-left: 2px; }
 .dict-list { list-style: none; margin: 0; padding: 2px; max-height: 380px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); }
 .dict-item + .dict-item { border-top: 1px solid var(--border); }
@@ -3033,8 +3032,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--primary-500); 
 .cleanup-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 6px 0 8px; }
 .cleanup-tools .dict-search { max-width: 260px; }
 .cleanup-tools .chip, .cleanup-actions .chip { padding: 3px 10px; min-height: var(--control-h-sm); border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--card); font-size: var(--fs-xs); font-weight: 500; color: var(--text); }
-.cleanup-tools .chip.on, .cleanup-actions .chip.on { border-color: var(--accent); color: var(--accent); font-weight: 600; background: var(--accent-soft); }
-.cleanup-actions .chip.on.danger { border-color: var(--danger); color: var(--danger); background: var(--danger-50); }
 .cleanup-actions .ai-chip { border-style: dashed; border-color: var(--ai-300, var(--accent)); }
 .cleanup-bulk { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 10px; margin-bottom: 8px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--accent-soft); }
 .cleanup-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); max-height: 560px; overflow-y: auto; }
@@ -3914,7 +3911,6 @@ input.task-box:disabled { cursor: default; }
 .ts-map-head h3 { margin: 0; font-size: var(--fs-md); }
 .ts-map-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .ts-map-chips .chip { padding: 1px 9px; min-height: 24px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--card); font-size: var(--fs-xs); color: var(--muted); }
-.ts-map-chips .chip.on { background: var(--neutral-800); border-color: var(--neutral-800); color: var(--neutral-0); }
 .ts-map-plot { position: relative; width: 100%; }
 .ts-map-plot svg { display: block; }
 .ts-map-now { fill: var(--primary-50); }
@@ -3970,7 +3966,6 @@ svg .ts-st-gone, svg .ts-st-idle { fill: var(--neutral-500); }
 .dict-nogroup { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--warning-500); background: var(--warning-50); border-radius: var(--radius); font-size: var(--fs-sm); }
 .dict-nogroup-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .dict-nogroup-actions .chip { padding: 2px 10px; min-height: var(--control-h-sm); border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--card); font-size: var(--fs-xs); }
-.dict-nogroup-actions .chip.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .dict-nogroup-tag { flex: none; padding: 0 6px; border-radius: var(--radius-control); background: var(--warning-100); color: var(--warning-700); font-size: var(--fs-xs); }
 .dict-group-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; font-size: var(--fs-xs); }
 .dict-group-suggest .chip { padding: 2px 10px; min-height: var(--control-h-sm); border: 1px dashed var(--accent); border-radius: var(--radius-pill); background: var(--card); color: var(--accent); }
@@ -3990,7 +3985,6 @@ svg .ts-st-gone, svg .ts-st-idle { fill: var(--neutral-500); }
 .skill-tag-browser-head .ghost { margin-left: auto; }
 .skill-tag-axes, .skill-tag-chips, .skill-tag-close { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 6px 0; }
 .skill-tag-browser .chip { padding: 2px 10px; min-height: var(--control-h-sm); border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--card); font-size: var(--fs-xs); }
-.skill-tag-browser .chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .skill-tag-group { margin: 2px 0; }
 .skill-tag-group-head { font-size: var(--fs-sm); font-weight: 600; }
 /* 410 — 경험 상세 단추 줄: 화면 위에 붙어 내려가도 보인다. [저장] · [확정하기] | [지우기] */
@@ -4365,7 +4359,7 @@ input[list]::-webkit-calendar-picker-indicator, input[data-combo-list]::-webkit-
 .report-peek-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
 
 /* 466 — 팀장 홈 "팀원이 고친 것": 사람 → 과제 두 단 · 종류 칩 · 확인한 것 접기 */
-.edit-kinds { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
+.edit-kinds { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 8px; }
 .home-edits.edit-people > li.edit-person { display: block; padding: 6px 0; }
 .edit-person-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .edit-target { margin: 4px 0 2px 18px; padding-left: 10px; border-left: 2px solid var(--border); }
@@ -4374,3 +4368,39 @@ input[list]::-webkit-calendar-picker-indicator, input[data-combo-list]::-webkit-
 .edit-lines > li.edit-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 0; border-top: 0; font-size: var(--fs-sm); }
 .edit-lines > li.edit-line .edit-preview { flex-basis: 100%; }
 .edit-seen-toggle { margin-top: 6px; }
+
+/* 467 — 누르는 칩(button.chip)은 화면 어디서나 같은 두 모양: 안 눌림 = 흰 바탕 · 테두리, 눌림 = 채움(파랑) · 흰 글자 · ✓.
+   전에는 화면마다 달라(옅은 파랑 글자 · 검정 채움 · 표시 없음) 지금 무엇으로 걸렀는지 알기 어려웠다. 지우기 칩은 빨강 채움 */
+button.chip { border: 1px solid var(--border-strong); background: var(--surface); color: var(--neutral-800); font-weight: 500; }
+button.chip:hover { border-color: var(--accent); filter: none; }
+button.chip:is(.on, [aria-pressed="true"], [aria-selected="true"]) { background: var(--accent); border-color: var(--accent); color: var(--neutral-0); font-weight: 600; }
+button.chip:is(.on, [aria-pressed="true"], [aria-selected="true"])::before { content: "✓ "; }
+button.chip.on.danger { background: var(--danger); border-color: var(--danger); color: var(--neutral-0); }
+button.chip:is(.on, [aria-pressed="true"], [aria-selected="true"]) :is(b, .muted) { color: inherit; }
+.edit-kind-note { font-size: var(--fs-xs); color: var(--muted); }
+
+/* 468 — 과제접수 목록: 칸마다 정해 둔 폭(table-layout: fixed). 짧은 칸은 한 줄, 과제명만 남는 폭을 가진다.
+   이름 · 소속 · 분류 · 검토 담당은 한 줄 말줄임(마우스를 올리면 전체). 머리글도 한 줄 */
+.intake-table.fixed-cols { table-layout: fixed; width: 100%; }
+.intake-table.fixed-cols col.col-pick { width: 36px; }
+.intake-table.fixed-cols :is(th, td).pick-col { padding-left: 0; padding-right: 0; text-overflow: clip; }
+.intake-table.fixed-cols col.col-intake-id { width: 112px; }
+.intake-table.fixed-cols col.col-title { width: auto; }
+.intake-table.fixed-cols col.col-leader { width: 124px; }
+.intake-table.fixed-cols col.col-reviewers { width: 116px; }
+.intake-table.fixed-cols col.col-class { width: 168px; }
+.intake-table.fixed-cols col.col-priority { width: 76px; }
+.intake-table.fixed-cols col.col-precheck { width: 90px; }
+.intake-table.fixed-cols col.col-status { width: 72px; }
+.intake-table.fixed-cols col.col-received { width: 98px; }
+.intake-table.fixed-cols col.col-age { width: 70px; }
+.intake-table.fixed-cols col.col-logs { width: 52px; }
+.intake-table.fixed-cols col.col-effect { width: 92px; }
+.intake-table.fixed-cols > thead > tr > th { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.intake-table.fixed-cols > tbody > tr > td:not(.fill-col), .intake-table.fixed-cols > tfoot > tr > :is(td, th) { white-space: nowrap; }
+.intake-table.fixed-cols td.clip { overflow: hidden; text-overflow: ellipsis; }
+.intake-table.fixed-cols td.fill-col { word-break: keep-all; overflow-wrap: anywhere; }
+@media (max-width: 1279px) {
+  .intake-table.fixed-cols :is(col, th, td).c-class, .intake-table.fixed-cols :is(col, th, td).c-effect { display: none; }
+}
+.intake-table.fixed-cols .nowrap { white-space: nowrap; }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import IntakeStatsCard from "./IntakeStatsCard";
 import { api } from "../api";
 import { isReadonly } from "../readonly";
@@ -14,7 +14,8 @@ import IntakeForm from "./IntakeForm";
 import SortHeader, { type SortState } from "./SortHeader";
 import LeftTag from "./LeftTag";
 import { splitPeople } from "../people";
-import { getMe } from "../me";
+import { getMe, isManager } from "../me";
+import { isDeparted } from "../inputRules";
 
 /**
  * 과제 접수 풀 (TODO 136).
@@ -44,6 +45,8 @@ const DEFAULTS = {
   stale: "",
   decided_year: "",
   q: "",
+  // 468 — 검토 담당(이름) · none = 아무도 안 맡은 것
+  reviewer: "",
   sort: "age",
   // 열 머리를 누르면 방향도 정한다 — 비우면 그 정렬의 기본 방향 (TODO 154, 과제목록과 같은 방식)
   order: "",
@@ -61,6 +64,11 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
   // 465 — 팀원 PC: 내가 검토 담당인 접수를 표시하고, [내가 검토할 접수만] 으로 좁힌다(기본 꺼짐 — 공유가 먼저, 454 와 같음)
   const myIntakes = getMe().role === "member" ? getMe().intakes ?? [] : [];
   const [reviewOnly, setReviewOnly] = useState(false);
+  // 468 — 검토 담당 고르기의 이름: 명부의 떠나지 않은 사람
+  const reviewerNames = useMemo(
+    () => meta.people.filter((name) => !(meta.people_left ?? []).some((p) => p.name === name && isDeparted(p))),
+    [meta.people, meta.people_left],
+  );
   const [filters, setFilters] = useState<Filters>(() => readFilters(new URLSearchParams(query)));
   const [data, setData] = useState<IntakeListing | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -303,6 +311,14 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
               내가 검토할 접수만 <b>{myIntakes.length}</b>
             </button>
           )}
+          {/* 468 — 검토 담당으로 거르기(팀장): 사람마다 · 아무도 안 맡은 것 */}
+          {isManager() && (
+            <select value={filters.reviewer} onChange={(e) => set({ reviewer: e.target.value })} aria-label="검토 담당" data-testid="reviewer-filter">
+              <option value="">검토 담당 전체</option>
+              <option value="none">검토 담당 미지정</option>
+              {reviewerNames.map((name) => <option key={name} value={name}>{name}</option>)}
+            </select>
+          )}
           <form
             className="inline-search"
             onSubmit={(e) => {
@@ -326,6 +342,7 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
             <option value="effect">요청 효과 큰 순</option>
             <option value="decided">최근 판정순</option>
             <option value="id">접수 번호순</option>
+            <option value="reviewer">검토 담당순</option>
           </select>
           {narrowed && (
             <button
@@ -369,13 +386,24 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
       {data && data.items.length > 0 && (
         <>
           <div className="table-scroll">
-            <table className="grid intake-table nowrap-rest">
-              {/* 칸 폭은 번호가 아니라 **이름표**로 잡는다 — 칸이 늘거나 줄어도 밀리지 않는다 (134 · 139) */}
+            <table className="grid intake-table fixed-cols">
+              {/* 468 — 칸마다 폭을 **정해 둔다**(table-layout: fixed). 짧은 칸은 한 줄, 남는 폭은 과제명만 가진다.
+                  전에는 글자 길이대로 늘어 좁은 화면에서 과제명이 75px 로 눌려 글자마다 줄이 바뀌고 표가 상자를 넘쳤다.
+                  좁은 화면(1280 아래)에서는 성격 · 분류 · 요청 효과를 접는다(.c-class · .c-effect) */}
               <colgroup>
                 <col className="col-pick" />
                 <col className="col-intake-id" />
                 <col className="col-title" />
-                <col span={9} />
+                <col className="col-leader" />
+                <col className="col-reviewers" />
+                <col className="col-class c-class" />
+                <col className="col-priority" />
+                <col className="col-precheck" />
+                <col className="col-status" />
+                <col className="col-received" />
+                <col className="col-age" />
+                <col className="col-logs" />
+                <col className="col-effect c-effect" />
               </colgroup>
               <thead>
                 <tr>
@@ -383,7 +411,8 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
                   <SortHeader {...header("id")}>접수 번호</SortHeader>
                   <SortHeader {...header("title")}>과제명</SortHeader>
                   <th className="col-leader">과제리더 · 소속</th>
-                  <th className="col-class">성격 · 분류</th>
+                  <SortHeader {...header("reviewer")} className="col-reviewers">검토 담당</SortHeader>
+                  <th className="col-class c-class">성격 · 분류</th>
                   <SortHeader {...header("priority")} className="one-line">중요도</SortHeader>
                   <SortHeader {...header("precheck", "desc")} className="num">
                     <span title="사전점검 체크리스트 — 다 매겼을 때의 합계(100점)">사전점검</span>
@@ -392,7 +421,7 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
                   <SortHeader {...header("received", "desc")} className="one-line">접수일</SortHeader>
                   <SortHeader {...header("age")} className="num">경과</SortHeader>
                   <th className="num">검토</th>
-                  <SortHeader {...header("effect", "desc")} className="num">
+                  <SortHeader {...header("effect", "desc")} className="num c-effect">
                     <span title="요청자 추정 — 과제로 옮기지 않습니다">요청 효과</span>
                   </SortHeader>
                 </tr>
@@ -426,15 +455,18 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
                       </a>
                       {myIntakes.includes(item.id) && <span className="mine-tag own" title="내가 검토 담당인 접수">검토 담당</span>}
                       {item.status === "started" && item.project_id && (
-                        <span className="muted"> → {item.project_id}</span>
+                        <span className="muted nowrap"> → {item.project_id}</span>
                       )}
                     </td>
-                    <td className="col-leader">
+                    <td className="col-leader clip" title={[item.leader, item.leader_team].filter(Boolean).join(" · ") || undefined}>
                       {item.leader ?? <span className="muted">{DASH}</span>}
                       {splitPeople(item.leader ?? "").map((name) => <LeftTag key={name} name={name} />)}
                       {item.leader_team && <span className="muted"> · {item.leader_team}</span>}
                     </td>
-                    <td className="muted col-class">{[item.nature, item.category].filter(Boolean).join(" · ") || DASH}</td>
+                    <ReviewersCell names={item.reviewers ?? []} />
+                    <td className="muted col-class c-class clip" title={[item.nature, item.category].filter(Boolean).join(" · ") || undefined}>
+                      {[item.nature, item.category].filter(Boolean).join(" · ") || DASH}
+                    </td>
                     <td className="one-line">{item.priority ? <span className={`priority priority-${item.priority}`}>{item.priority}</span> : <span className="muted">{DASH}</span>}</td>
                     {/* 사전점검 — 다 매겼으면 점수와 구간 점, 매기는 중이면 7/10 (TODO 155) */}
                     <td className="num precheck-col">
@@ -462,7 +494,7 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
                       {item.in_pool && item.age_days !== null ? sinceText(item.age_days) : DASH}
                     </td>
                     <td className="num muted">{cellCount(item.log_count)}</td>
-                    <td className="num muted">{cellEffect(item.effect_request)}</td>
+                    <td className="num muted c-effect">{cellEffect(item.effect_request)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -474,6 +506,7 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
                   null,
                   null,
                   null,
+                  { text: DASH, className: "c-class" },
                   null,
                   null,
                   null,
@@ -482,7 +515,7 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
                   { text: cellCount(sumBy(data.items, (item) => item.log_count)), className: "num" },
                   {
                     text: cellEffect(sumBy(data.items, (item) => item.effect_request)),
-                    className: "num",
+                    className: "num c-effect",
                     title: "요청자 추정의 합 — 참고용입니다",
                   },
                 ]}
@@ -496,5 +529,19 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
         </>
       )}
     </section>
+  );
+}
+
+/** 468 — 검토 담당 칸: 한 이름 + "외 n"(마우스를 올리면 모두) — 둘을 쓰면 칸이 좁아 "외 n" 이 잘렸다.
+ * 팀원 PC 면 내 이름을 앞에 진하게 */
+function ReviewersCell({ names }: { names: string[] }) {
+  if (names.length === 0) return <td className="col-reviewers muted">{DASH}</td>;
+  const me = getMe().role === "member" ? getMe().name : "";
+  const first = names.includes(me) ? me : names[0];
+  return (
+    <td className="col-reviewers clip" title={names.join(", ")} data-testid="reviewers-cell">
+      {first === me ? <b>{first}</b> : first}
+      {names.length > 1 && <span className="muted"> 외 {names.length - 1}</span>}
+    </td>
   );
 }

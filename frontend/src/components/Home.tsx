@@ -832,6 +832,12 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
                     </button>
                   );
                 })}
+                {/* 467 — 걸러 보는 중이면 그렇다고 한 줄 */}
+                {editKindOn && (
+                  <span className="edit-kind-note" data-testid="edit-kind-note">
+                    {editKindOn}만 보는 중 · <button type="button" className="link-button" onClick={() => setEditKindOn(null)}>전체</button>
+                  </span>
+                )}
               </div>
             )}
             {fresh.length > 0 ? renderGroups(fresh, false) : <p className="muted">새로 고친 것이 없습니다 — 모두 확인했습니다.</p>}

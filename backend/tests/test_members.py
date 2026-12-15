@@ -555,3 +555,17 @@ def test_intake_reviewer_member_writes(team):
     edits = edits.get("items", edits) if isinstance(edits, dict) else edits
     line = next(item for item in edits if item.get("intake_id") == mine)
     assert line["intake_title"] == "검토할 접수" and line["name"] == "가팀원"
+
+
+def test_intake_list_reviewer_filter_and_sort(team):
+    """468 — 접수 목록의 검토 담당: 이름으로 · 아무도 안 맡은 것(none) · 이름 순 정렬(빈 것은 맨 뒤)."""
+    owner = team["owner"]
+    a = owner.post("/api/intakes", json={"title": "가 맡음", "reviewers": ["가팀원"]}).json()["id"]
+    b = owner.post("/api/intakes", json={"title": "둘이 맡음", "reviewers": ["나팀원", "가팀원"]}).json()["id"]
+    c = owner.post("/api/intakes", json={"title": "아무도"}).json()["id"]
+    ids = lambda **params: [item["id"] for item in owner.get("/api/intakes", params=params).json()["items"]]
+    assert set(ids(reviewer="가팀원")) == {a, b}
+    assert ids(reviewer="나팀원") == [b]
+    assert ids(reviewer="팀원") == []          # 이름의 일부로는 걸리지 않는다
+    assert c in ids(reviewer="none") and a not in ids(reviewer="none")
+    assert ids(sort="reviewer")[-1] == c

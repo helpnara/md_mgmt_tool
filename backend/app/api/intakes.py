@@ -171,6 +171,8 @@ SORTS = {
     "decided": "COALESCE(i.decided_on, '') DESC, i.id DESC",
     # 사전점검 높은 순 (TODO 155) — 다 매기지 않은 것은 맨 뒤
     "precheck": "CASE WHEN i.precheck_score IS NULL THEN 1 ELSE 0 END, i.precheck_score DESC, i.id ASC",
+    # 468 — 검토 담당 이름 순, 아무도 안 맡은 것은 맨 뒤
+    "reviewer": "CASE WHEN COALESCE(i.reviewers, '') = '' THEN 1 ELSE 0 END, i.reviewers ASC, i.id ASC",
 }
 
 
@@ -192,6 +194,8 @@ def list_intakes(
     # 판정일의 연도 — 요약의 "올해 착수 N" 이 이리로 이어진다 (세는 곳과 거르는 곳이 같아야 한다)
     decided_year: str | None = Query(None, pattern=r"^(\d{4})?$"),
     q: str | None = None,
+    # 468 — 검토 담당(이름) · none = 아무도 안 맡은 것
+    reviewer: str | None = None,
     sort: str = Query("age"),
     order: str | None = Query(None, pattern="^(asc|desc)$"),
 ) -> dict:
@@ -227,6 +231,12 @@ def list_intakes(
         params.append(year)
     if picked:
         where.append("i.picked = 1")
+    if reviewer == "none":
+        where.append("COALESCE(TRIM(i.reviewers), '') = ''")
+    elif reviewer:
+        # 쉼표 목록 안의 한 이름 — 앞뒤에 쉼표를 붙여 다른 이름의 일부와 헷갈리지 않게
+        where.append("(', ' || COALESCE(i.reviewers, '') || ',') LIKE ?")
+        params.append(f"%, {reviewer.strip()},%")
     if decided_year:
         where.append("SUBSTR(i.decided_on, 1, 4) = ?")
         params.append(decided_year)
@@ -237,7 +247,7 @@ def list_intakes(
         params.extend([needle] * 6)
     clause = f"WHERE {' AND '.join(where)}" if where else ""
     order_by = SORTS.get(sort, SORTS["age"])
-    if order == "desc" and sort in ("age", "id", "title", "status"):
+    if order == "desc" and sort in ("age", "id", "title", "status", "reviewer"):
         order_by = order_by.replace(" ASC", " DESC")
     elif order == "asc" and sort in ("received", "decided"):
         order_by = order_by.replace(" DESC", " ASC")
