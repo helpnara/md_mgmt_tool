@@ -7968,13 +7968,22 @@ async function main() {
         const info = await table.evaluate((t) => ({
           table: t.getBoundingClientRect().width, box: (t.closest(".table-scroll") ?? t.parentElement).getBoundingClientRect().width,
           tallHead: [...t.querySelectorAll("thead th")].filter((th) => th.offsetParent && th.getBoundingClientRect().height > 48).map((th) => th.innerText),
-          tallCells: [...t.querySelectorAll("tbody td:not(.fill-col)")].filter((td) => td.offsetParent && td.scrollHeight > 0 && getComputedStyle(td).whiteSpace !== "nowrap").length,
+          tallCells: [...t.querySelectorAll("tbody td:not(.fill-col):not(.wrap-cell):not(.id-wrap)")].filter((td) => td.offsetParent && td.scrollHeight > 0 && getComputedStyle(td).whiteSpace !== "nowrap").length,
+          // 469 — 번호 · 과제명 · 이름 칸끼리 글자가 겹치지 않는다
+          overlaps: [...t.querySelectorAll("tbody tr")].filter((tr) => {
+            const id = tr.querySelector("td.intake-id a"), title = tr.querySelector("td.fill-col a");
+            return id && title && id.getBoundingClientRect().right > title.getBoundingClientRect().left + 1 && id.getBoundingClientRect().bottom > title.getBoundingClientRect().top;
+          }).length,
+          ellipsis: [...t.querySelectorAll("tbody td.col-leader, tbody td.col-reviewers")].filter((td) => td.scrollWidth > td.clientWidth + 1).length,
         }));
         expect(info.table <= info.box + 1, `${width}px 표 ${info.table} > 상자 ${info.box}`);
         equal(info.tallHead.length, 0, `${width}px 두 줄 머리글: ${info.tallHead.join(", ")}`);
         equal(info.tallCells, 0, `${width}px 줄바꿈하는 짧은 칸`);
+        equal(info.overlaps, 0, `${width}px 번호와 과제명이 겹침`);
+        equal(info.ellipsis, 0, `${width}px 이름 칸이 잘림`);
         const cell = page.locator(`tr[data-intake="${target.id}"] [data-testid=reviewers-cell]`);
-        expect((await cell.innerText()).includes("외 2") && (await cell.getAttribute("title")) === "권경락, 가팀원, 나팀원", `${width}px 검토 담당 칸: ${await cell.innerText()}`);
+        const names = (await cell.innerText()).replace(/\s+/g, "");
+        expect(names === "권경락,가팀원,나팀원", `${width}px 검토 담당 칸(모두 · 말줄임 없음): ${await cell.innerText()}`);
         const narrow = width < 1280;
         equal(await page.locator(".intake-table th.c-class").isVisible(), !narrow, `${width}px 성격 · 분류 열`);
       }
@@ -7985,6 +7994,23 @@ async function main() {
       await go(`#/intakes?reviewer=${encodeURIComponent("가팀원")}`);
       await page.locator(`tr[data-intake="${target.id}"]`).waitFor({ timeout: 8000 });
       equal(await page.locator("tbody tr[data-intake]").count(), 1, "가팀원이 맡은 접수만");
+      // 469 — 팀 코드가 붙은 긴 번호도 과제명과 겹치지 않고 일련번호가 보인다
+      const before = await api.get("/api/settings");
+      await api.put("/api/settings", { project_code: "스마트팩토리추진팀AX" });
+      try {
+        const long = await api.post("/api/intakes", { title: "긴 번호 접수" });
+        await go("#/intakes");
+        const row = page.locator(`tr[data-intake="${long.id}"]`);
+        await row.waitFor({ timeout: 8000 });
+        const r = await row.evaluate((tr) => {
+          const id = tr.querySelector("td.intake-id"), a = id.querySelector("a"), title = tr.querySelector("td.fill-col a");
+          return { inside: a.getBoundingClientRect().right <= id.getBoundingClientRect().right + 1, apart: a.getBoundingClientRect().right <= title.getBoundingClientRect().left, text: a.innerText.replace(/\s+/g, "") };
+        });
+        expect(r.inside && r.apart && r.text === long.id, `긴 번호 ${JSON.stringify(r)} · ${long.id}`);
+        await fetch(`${BASE}/api/intakes/${long.id}/archive`, { method: "POST" });
+      } finally {
+        await api.put("/api/settings", { project_code: before.project_code ?? "" });
+      }
     } finally {
       await api.patch(`/api/intakes/${target.id}`, { reviewers: [] });
       await page.setViewportSize({ width: 1500, height: 900 });
@@ -8829,7 +8855,7 @@ async function main() {
     }
   });
 
-  await check("홈 '팀원이 고친 것' — 안 본 것만 · 사람 → 과제 묶음 · 종류 칩 · 이 사람 모두 확인 (466)", async () => {
+  await check("홈 '팀원이 고친 것' — 안 본 것만 · 과제 → 사람 → 한 일 · 종류 칩 · 이 과제 모두 확인 (466 · 467 · 470)", async () => {
     const stamp = Date.now();
     const mk = (name, action, pid, title, at, extra = {}) => ({ at, name, action, project_id: pid, project_title: title, entry_id: null, count: 1,
       first_at: at, first_real: "", first_base: "", key: `${name}|${pid}|${action}|${at}|${stamp}`, ...extra });
@@ -8843,27 +8869,28 @@ async function main() {
     try {
       await page.evaluate(() => { try { localStorage.removeItem("md-mgmt-edit-seen"); } catch { /* 없음 */ } });
       await go("#/"); await page.reload();
-      const people = page.locator("[data-testid=edit-person]");
-      await people.first().waitFor({ timeout: 8000 });
-      equal(await people.count(), 2, "사람 둘");
-      const ga = await people.first().innerText();
-      expect(ga.includes("가팀원") && ga.includes("과제 2개") && ga.includes("가 과제") && ga.includes("진행일지 추가 · 개요 수정"), `가팀원 묶음: ${ga}`);
-      expect((await people.nth(1).innerText()).includes("접수 나 접수"), "접수 줄");
+      const targets = page.locator("[data-testid=edit-target]");
+      await targets.first().waitFor({ timeout: 8000 });
+      equal(await targets.count(), 3, "과제 둘 · 접수 하나");
+      const first = await targets.first().innerText();
+      expect(first.includes("가 과제") && first.includes("가팀원") && first.includes("진행일지 추가 · 개요 수정"), `과제 → 사람 → 한 일: ${first}`);
+      expect((await targets.nth(2).innerText()).includes("접수 나 접수") && (await targets.nth(2).innerText()).includes("나팀원"), "접수 묶음");
+      const people = targets;
       const chip = page.locator("[data-testid=edit-kind]", { hasText: "접수" });
       const other = page.locator("[data-testid=edit-kind]", { hasText: "진행일지" });
       await chip.click();
-      equal(await people.count(), 1, "접수 칩 — 나팀원만");
+      equal(await people.count(), 1, "접수 칩 — 접수 묶음만");
       // 467 — 눌린 칩은 채운 모양 · ✓, 안 눌린 칩은 흰 바탕 · 걸러 보는 중 한 줄
       const bg = (loc) => loc.evaluate((el) => getComputedStyle(el).backgroundColor);
       expect((await bg(chip)) !== (await bg(other)), `눌린 칩 ${await bg(chip)} · 안 눌린 칩 ${await bg(other)}`);
       expect(await chip.evaluate((el) => getComputedStyle(el, "::before").content.includes("✓")), "눌린 칩에 ✓");
       expect((await page.locator("[data-testid=edit-kind-note]").innerText()).includes("접수만 보는 중"), "걸러 보는 중");
       await chip.click();
-      equal(await people.count(), 2, "다시 누르면 전체");
+      equal(await people.count(), 3, "다시 누르면 전체");
       equal(await page.locator("[data-testid=edit-kind-note]").count(), 0, "전체면 안내 없음");
-      await people.first().locator("[data-testid=edits-seen-person]").click();
-      equal(await people.count(), 1, "가팀원 모두 확인 → 접힘");
-      expect((await page.locator("[data-testid=edits-seen-toggle]").innerText()).includes("확인한 것 3줄"), "확인한 것 3줄");
+      await people.first().locator("[data-testid=edits-seen-target]").click();
+      equal(await people.count(), 2, "가 과제 모두 확인 → 접힘");
+      expect((await page.locator("[data-testid=edits-seen-toggle]").innerText()).includes("확인한 것 2줄"), "확인한 것 2줄");
     } finally {
       await page.unroute("**/api/edits/recent");
     }

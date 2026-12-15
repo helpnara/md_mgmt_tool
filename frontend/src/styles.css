@@ -4409,3 +4409,12 @@ button.chip:is(.on, [aria-pressed="true"], [aria-selected="true"]) :is(b, .muted
   .intake-table.fixed-cols { min-width: 840px; }
 }
 .intake-table.fixed-cols .nowrap { white-space: nowrap; }
+
+/* 469 — 사람 이름 칸(과제리더 · 소속 · 검토 담당)은 말줄임 없이 모두 — 길면 이름 사이에서 줄바꿈(이름 하나는 끊지 않는다) */
+.intake-table.fixed-cols > tbody > tr > td.wrap-cell { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
+.intake-table.fixed-cols td.wrap-cell .name-chunk { white-space: nowrap; }
+.intake-table.fixed-cols td.wrap-cell .name-chunk + .name-chunk { margin-left: 4px; }
+.intake-table.fixed-cols > tbody > tr > td.intake-id.id-wrap { white-space: normal; word-break: keep-all; }
+/* 469 — 접수 번호 칸 폭을 재는 보이지 않는 글자(번호 링크와 같은 글꼴) */
+.intake-id-probe { position: absolute; left: -9999px; top: 0; visibility: hidden; white-space: nowrap;
+  font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; }

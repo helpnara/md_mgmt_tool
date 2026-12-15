@@ -754,23 +754,26 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
             </li>
           );
         };
-        // 사람 → 과제(접수) 두 단. 사람 순서는 마지막으로 고친 때가 새로운 사람 먼저, 과제도 같음
+        // 470 — 과제(접수) → 사람 → 한 일 세 단. 궁금한 것은 "어느 과제에서 누가 무엇을 했나" 라서 과제가 맨 위.
+        // 과제 순서는 마지막으로 고친 때가 새로운 것 먼저, 사람도 같음
         const groups = (items: EditItem[]) => {
-          const people: { name: string; leader: boolean; last: string; targets: { key: string; title: string; href: string | null; items: EditItem[] }[] }[] = [];
+          const targets: { key: string; title: string; href: string | null; last: string;
+            people: { name: string; leader: boolean; items: EditItem[] }[] }[] = [];
           for (const item of items) {
-            let person = people.find((p) => p.name === item.name);
-            if (!person) { person = { name: item.name, leader: Boolean(item.leader), last: item.at, targets: [] }; people.push(person); }
             const tkey = item.project_id ? `p:${item.project_id}` : item.intake_id ? `i:${item.intake_id}` : "etc";
-            let target = person.targets.find((t) => t.key === tkey);
+            let target = targets.find((t) => t.key === tkey);
             if (!target) {
               target = { key: tkey,
                 title: item.project_id ? item.project_title ?? item.project_id : item.intake_id ? `접수 ${item.intake_title ?? item.intake_id}` : "그 밖",
-                href: item.project_id ? projectLink(item.project_id) : item.intake_id ? screenLink(`intakes/${item.intake_id}`) : null, items: [] };
-              person.targets.push(target);
+                href: item.project_id ? projectLink(item.project_id) : item.intake_id ? screenLink(`intakes/${item.intake_id}`) : null,
+                last: item.at, people: [] };
+              targets.push(target);
             }
-            target.items.push(item);
+            let person = target.people.find((p) => p.name === item.name);
+            if (!person) { person = { name: item.name, leader: Boolean(item.leader), items: [] }; target.people.push(person); }
+            person.items.push(item);
           }
-          return people;
+          return targets;
         };
         const summary = (items: EditItem[]) => {
           const counts = new Map<string, number>();
@@ -779,31 +782,32 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
         };
         const renderGroups = (items: EditItem[], seenPart: boolean) => (
           <ul className="home-stale home-edits edit-people">
-            {groups(items).map((person) => {
-              const foldKey = `${seenPart ? "s" : "n"}:${person.name}`;
+            {groups(items).map((target) => {
+              const foldKey = `${seenPart ? "s" : "n"}:${target.key}`;
               const folded = editFold.has(foldKey);
-              const keys = person.targets.flatMap((t) => t.items.map((i) => i.key ?? "")).filter(Boolean);
-              const total = person.targets.reduce((n, t) => n + t.items.length, 0);
+              const all = target.people.flatMap((p) => p.items);
+              const keys = all.map((i) => i.key ?? "").filter(Boolean);
               return (
-                <li key={foldKey} className="edit-person" data-testid="edit-person">
+                <li key={foldKey} className="edit-person" data-testid="edit-target">
                   <div className="edit-person-head">
-                    <button type="button" className="link-button edit-fold" aria-expanded={!folded}
+                    <button type="button" className="link-button edit-fold" aria-expanded={!folded} aria-label={folded ? "펼치기" : "접기"}
                       onClick={() => setEditFold((now) => { const next = new Set(now); if (next.has(foldKey)) next.delete(foldKey); else next.add(foldKey); return next; })}>
-                      {folded ? "▸" : "▾"} <b>{person.name}</b>
+                      {folded ? "▸" : "▾"}
                     </button>
-                    {person.leader && <span className="tag leader-tag" title="명부의 팀장 — 서버 PC 가 아닌 곳(팀장 줄에 적은 IP)에서 고친 것">팀장</span>}
-                    <span className="muted">{seenPart ? "확인한 것" : "새로"} {total}줄 · {person.targets.length === 1 ? person.targets[0].title : `과제 ${person.targets.length}개`} · 마지막 {person.last.slice(5, 16).replace("T", " ")}</span>
+                    {target.href ? <a href={target.href} className="edit-target-title">{target.title}</a> : <b>{target.title}</b>}
+                    <span className="muted">{seenPart ? "확인한 것" : "새로"} {all.length}줄 · {target.people.map((p) => p.name).join(", ")} · 마지막 {target.last.slice(5, 16).replace("T", " ")}</span>
                     {!seenPart && keys.length > 0 && (
-                      <button type="button" className="ghost small" data-testid="edits-seen-person" onClick={() => markSeen(keys)}>이 사람 모두 확인</button>
+                      <button type="button" className="ghost small" data-testid="edits-seen-target" onClick={() => markSeen(keys)}>이 과제 모두 확인</button>
                     )}
                   </div>
-                  {!folded && person.targets.map((target) => (
-                    <div key={target.key} className="edit-target">
+                  {!folded && target.people.map((person) => (
+                    <div key={person.name} className="edit-target" data-testid="edit-person">
                       <div className="edit-target-head">
-                        {target.href ? <a href={target.href}>{target.title}</a> : <span>{target.title}</span>}
-                        <span className="muted"> — {summary(target.items)}</span>
+                        <b>{person.name}</b>
+                        {person.leader && <span className="tag leader-tag" title="명부의 팀장 — 서버 PC 가 아닌 곳(팀장 줄에 적은 IP)에서 고친 것">팀장</span>}
+                        <span className="muted"> — {summary(person.items)}</span>
                       </div>
-                      <ul className="edit-lines">{target.items.map(renderLine)}</ul>
+                      <ul className="edit-lines">{person.items.map(renderLine)}</ul>
                     </div>
                   ))}
                 </li>
@@ -815,7 +819,7 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
           <section className="wk-box wk-info" data-tone={"info"}>
             <p className="hint">
               <b>팀원이 고친 것{fresh.length > 0 ? ` — 새로 ${fresh.length}줄` : ""}</b> 최근 7일, 명부에 IP 를 적은 PC 에서 담당 과제의 진행일지 · 첨부 · 개요 · 역할, 검토 담당 접수를 고친 기록입니다.
-              사람 → 과제로 묶었고, 본 줄은 아래 "확인한 것" 으로 접힙니다. 줄을 누르면 <b>바뀐 곳이 표시된 채</b> 열리고, [바뀐 곳 ▾] 로 여기서 미리 봅니다.
+              과제 → 사람 → 한 일로 묶었고, 본 줄은 아래 "확인한 것" 으로 접힙니다. 줄을 누르면 <b>바뀐 곳이 표시된 채</b> 열리고, [바뀐 곳 ▾] 로 여기서 미리 봅니다.
               {fresh.length > 0 && (
                 <> <button type="button" className="link-button" data-testid="edits-seen-all"
                   onClick={() => markSeen(fresh.map((item) => item.key ?? "").filter(Boolean))}>모두 확인</button></>

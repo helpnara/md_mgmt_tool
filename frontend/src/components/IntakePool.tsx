@@ -71,6 +71,27 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
   );
   const [filters, setFilters] = useState<Filters>(() => readFilters(new URLSearchParams(query)));
   const [data, setData] = useState<IntakeListing | null>(null);
+  // 468 · 469 — 접수 번호 칸은 **가장 긴 번호에 맞춘 폭**. 팀 코드가 붙으면(R2026-소재-001) 번호가 길어져, 112px 로
+  // 못 박았더니 번호가 과제명 칸으로 넘쳐 글자가 겹쳤다. 실제 글꼴로 재서 정한다(좌우 여백 14 + 14, 여유 6)
+  const idWidth = useMemo(() => {
+    const ids = data?.items.map((item) => item.id) ?? [];
+    if (ids.length === 0) return 0;
+    try {
+      // 화면과 같은 글꼴 · 크기 · 굵기로 DOM 에서 잰다(캔버스는 한글 대체 글꼴 폭이 달라 짧게 나왔다)
+      const probe = document.createElement("span");
+      probe.className = "intake-id-probe";
+      document.body.appendChild(probe);
+      let widest = 0;
+      for (const id of ids) {
+        probe.textContent = id;
+        widest = Math.max(widest, probe.getBoundingClientRect().width);
+      }
+      probe.remove();
+      return Math.min(220, Math.max(112, Math.ceil(widest) + 32));   // 좌우 여백 14 + 14, 여유 4 · 아주 긴 팀 코드는 220px 에서 하이픈 자리 줄바꿈
+    } catch {
+      return 0;
+    }
+  }, [data]);
   const [error, setError] = useState<string | null>(null);
   const [showStats, setShowStats] = useState(false);
   const [creating, setCreating] = useState(() => new URLSearchParams(query).get("new") === "1");
@@ -392,7 +413,7 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
                   좁은 화면(1280 아래)에서는 성격 · 분류 · 요청 효과를 접는다(.c-class · .c-effect) */}
               <colgroup>
                 <col className="col-pick" />
-                <col className="col-intake-id" />
+                <col className="col-intake-id" style={idWidth ? { width: idWidth } : undefined} />
                 <col className="col-title" />
                 <col className="col-leader" />
                 <col className="col-reviewers" />
@@ -446,8 +467,13 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
                       )}
                     </td>
                     {/* 과제의 번호 딱지(.project-id, 11px)를 빌려 쓰면 제 칸에서는 작고 흐리다 (TODO 139) */}
-                    <td className="intake-id">
-                      <a href={screenLink(`intakes/${item.id}`)}>{item.id}</a>
+                    {/* 469 — 번호가 칸(최대 220px)보다 길면 말줄임 대신 하이픈 자리에서 줄을 바꾼다 — 끝의 일련번호가 가려지면 안 된다 */}
+                    <td className="intake-id id-wrap">
+                      <a href={screenLink(`intakes/${item.id}`)}>
+                        {item.id.split("-").map((part, index, parts) => (
+                          <span key={index}>{part}{index < parts.length - 1 ? "-" : ""}{index < parts.length - 1 && <wbr />}</span>
+                        ))}
+                      </a>
                     </td>
                     <td className="fill-col">
                       <a className="intake-title" href={screenLink(`intakes/${item.id}`)}>
@@ -458,7 +484,7 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
                         <span className="muted nowrap"> → {item.project_id}</span>
                       )}
                     </td>
-                    <td className="col-leader clip" title={[item.leader, item.leader_team].filter(Boolean).join(" · ") || undefined}>
+                    <td className="col-leader wrap-cell">
                       {item.leader ?? <span className="muted">{DASH}</span>}
                       {splitPeople(item.leader ?? "").map((name) => <LeftTag key={name} name={name} />)}
                       {item.leader_team && <span className="muted"> · {item.leader_team}</span>}
@@ -532,16 +558,17 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
   );
 }
 
-/** 468 — 검토 담당 칸: 한 이름 + "외 n"(마우스를 올리면 모두) — 둘을 쓰면 칸이 좁아 "외 n" 이 잘렸다.
+/** 468 · 469 — 검토 담당 칸: 이름을 **모두** 보인다(말줄임 · "외 n" 없이 — 사용자 결정). 길면 이름 사이에서 줄을 바꾼다.
  * 팀원 PC 면 내 이름을 앞에 진하게 */
 function ReviewersCell({ names }: { names: string[] }) {
   if (names.length === 0) return <td className="col-reviewers muted">{DASH}</td>;
   const me = getMe().role === "member" ? getMe().name : "";
-  const first = names.includes(me) ? me : names[0];
+  const ordered = names.includes(me) ? [me, ...names.filter((name) => name !== me)] : names;
   return (
-    <td className="col-reviewers clip" title={names.join(", ")} data-testid="reviewers-cell">
-      {first === me ? <b>{first}</b> : first}
-      {names.length > 1 && <span className="muted"> 외 {names.length - 1}</span>}
+    <td className="col-reviewers wrap-cell" data-testid="reviewers-cell">
+      {ordered.map((name, index) => (
+        <span key={name} className="name-chunk">{name === me ? <b>{name}</b> : name}{index < ordered.length - 1 ? "," : ""}</span>
+      ))}
     </td>
   );
 }
