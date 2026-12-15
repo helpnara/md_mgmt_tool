@@ -295,6 +295,8 @@ export default function App() {
       api.meta()
         .then((loaded) => setMeta((now) => (now && JSON.stringify(now) === JSON.stringify(loaded) ? now : loaded)))
         .catch(() => undefined);
+      // 463 — 팀원 PC 의 "내 과제 · 참여 과제"도 다시 받는다(그사이 맡거나 넘겨준 과제). 다음 화면부터 반영
+      api.me().then((who) => { if (who) setMe(who); }).catch(() => undefined);
     };
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);

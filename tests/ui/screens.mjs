@@ -6451,7 +6451,7 @@ async function main() {
         await member.waitForTimeout(1200);
         const saved = (await call("GET", `/api/projects/${gone.id}`)).contributions.find((row) => row.name === "가팀원");
         equal(saved?.did, "- 463 넘겨주기 전 한 일", "저장된 회고");
-        await member.goto(`${outside}/#/person/${encodeURIComponent("가팀원")}`); await member.waitForTimeout(1500);
+        await member.goto(`${outside}/#/person/${encodeURIComponent("가팀원")}`); await member.reload(); await member.waitForTimeout(1500);
         const row = member.locator(".person-project", { hasText: "가팀원이 넘겨준 과제" });
         equal(await row.getByRole("button", { name: /^(적기|고치기)$/ }).filter({ visible: true }).count(), 1, "내 이력에서도 [고치기]");
       });
