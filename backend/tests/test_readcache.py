@@ -35,3 +35,24 @@ def test_remote_and_local_do_not_share_an_answer(tmp_path, monkeypatch):
         assert remote.get("/api/meta").json()["vault"] == ""
         assert local.get("/api/meta").json()["vault"], "바깥의 답이 주인의 답을 덮지 않는다"
     get_settings.cache_clear()
+
+
+def test_entries_are_capped(monkeypatch):
+    """487 A8 — 개수 상한: 넘치면 오래 넣은 것부터 버린다."""
+    monkeypatch.setattr(readcache, "MAX_ENTRIES", 3)
+    readcache.bump()
+    ver = readcache.version()
+    for n in range(5):
+        readcache.put(("k", n), ver, 200, b"x", {})
+    assert readcache.stats()["entries"] == 3
+    assert readcache.get(("k", 0)) is None and readcache.get(("k", 4)) is not None
+
+
+def test_api_answers_are_gzipped(client):
+    """487 A7 — /api/ 의 큰 JSON 답은 gzip, 작은 답은 그대로."""
+    for n in range(30):
+        client.post("/api/projects", json={"title": f"압축 시험 과제 {n}"})
+    big = client.get("/api/projects", headers={"Accept-Encoding": "gzip"})
+    assert big.headers.get("content-encoding") == "gzip" and len(big.json()) == 30
+    small = client.get("/api/settings", headers={"Accept-Encoding": "gzip"})
+    assert small.status_code == 200

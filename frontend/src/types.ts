@@ -2319,6 +2319,13 @@ export interface MailDraft extends Omit<MailDraftSummary, "attachments" | "sugge
   candidates: MailCandidate[];
   fetched_at: string;
 }
+/** 484-1 — 과제 후보 맞힘률(분류 기록에서) */
+export interface MailHitStats {
+  mapped: number; top1: number; top3: number; outside: number;
+  top1_rate: number | null; top3_rate: number | null; outside_rate: number | null;
+  misses: { at: string; mail_date: string; subject: string; from_address: string; chosen_project: string; chosen_rank: number; top_project: string; top_reasons: string[] }[];
+}
+
 export interface MailFetchOptions {
   fetch_mode: "manual" | "auto";
   interval_min: number;

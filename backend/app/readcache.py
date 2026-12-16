@@ -18,6 +18,9 @@ CACHEABLE = frozenset({
     "/api/activities/summary", "/api/intakes", "/api/reports",
 })
 TTL_SECONDS = 5.0
+# 487 A8(느린 가족 TODO 27 D) — 개수 상한. 450 C 뒤로 뒤에서 도는 알림은 판을 올리지 않아, 고치지 않고 오래 켜 두고
+# 거르기(물음표 뒤)를 여러 가지로 바꾸면 답이 조금씩 쌓였다. 넘치면 시간 지난 것부터, 그래도 넘치면 오래 넣은 것부터 버린다.
+MAX_ENTRIES = 256
 
 _lock = threading.Lock()
 _version = 0
@@ -65,7 +68,14 @@ def get(key: tuple):
 def put(key: tuple, ver: int, status: int, body: bytes, headers: dict[str, str]) -> None:
     with _lock:
         if ver == _version:  # 계산하는 동안 쓰기가 지나갔으면 넣지 않는다
-            _entries[key] = (ver, time.monotonic(), status, body, headers)
+            now = time.monotonic()
+            _entries.pop(key, None)  # 다시 넣으면 "가장 최근" 자리로
+            _entries[key] = (ver, now, status, body, headers)
+            if len(_entries) > MAX_ENTRIES:
+                for old in [k for k, v in _entries.items() if v[0] != _version or now - v[1] > TTL_SECONDS]:
+                    _entries.pop(old, None)
+                while len(_entries) > MAX_ENTRIES:
+                    _entries.pop(next(iter(_entries)))
 
 
 def stats() -> dict[str, int]:

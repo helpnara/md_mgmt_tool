@@ -75,8 +75,15 @@ function loadPlaywright() {
 // 틀을 들여오면 설치할 것이 늘어난다. 필요한 것은 "무엇이 왜 틀렸나" 뿐이다.
 const results = [];
 let current = "";
+// 487 A10 — 묶음을 골라 돌린다: `UI_ONLY="메일 초안,483" node tests/ui/screens.mjs`.
+// 쉼표로 나눈 말이 **묶음 제목**([76] …)이나 **시험 이름**에 들어 있으면 돌리고 나머지는 건너뛴다(고친 곳을 빨리 다시 볼 때만 —
+// 앞 묶음이 만든 자료에 기대는 시험은 혼자서는 실패할 수 있고, 빌드 전에는 늘 전체를 돌린다).
+const ONLY = (process.env.UI_ONLY || "").split(",").map((word) => word.trim()).filter(Boolean);
+let section = "", skipped = 0;
+{ const log = console.log; console.log = (...args) => { if (typeof args[0] === "string" && args[0].startsWith("\n[")) section = args[0]; log(...args); }; }
 
 async function check(name, fn) {
+  if (ONLY.length && !ONLY.some((word) => section.includes(word) || name.includes(word))) { skipped += 1; return; }
   current = name;
   try {
     await fn();
@@ -6802,7 +6809,11 @@ async function main() {
 
   console.log("\n[56] 담당과 역할 — 역할 · 담당 기간 · 끝날 때 회고 세 줄 · 금액 아닌 성과 (TODO 237)");
   {
-    const before = (await api.get("/api/people")).people;
+    let before = (await api.get("/api/people")).people;
+    if (!before.length) {  // 골라 돌릴 때(UI_ONLY) — 명부를 채우는 앞 시험을 건너뛰었으면 두 사람만 넣는다
+      await api.put("/api/people", { people: [{ name: "권경락" }, { name: "김현우" }] });
+      before = (await api.get("/api/people")).people;
+    }
     const leader = before.find((person) => person.name === "권경락") ?? before[0];
     try {
       await api.put("/api/people", { people: before.map((person) => ({ ...person, leader: person.name === leader.name })) });
@@ -8269,6 +8280,19 @@ async function main() {
     await page.locator("[data-testid=mail-already-done]").waitFor({ timeout: 8000 });
     equal(await entryCount(), countBefore, "일지를 새로 만들지 않음");
     expect((await (await fetch(`${BASE}/api/mail-drafts/log.csv`)).text()).includes("이미 진행일지 반영"), "맞힌 과제로 기록");
+    // 484-1 — 과제 후보 맞힘률
+    await go("#/mail");
+    const hitText = await page.locator("[data-testid=mail-hit] summary").innerText();
+    expect(hitText.includes("1순위") && hitText.includes("3개 안") && hitText.includes("후보 밖"), `맞힘률: ${hitText}`);
+  });
+
+  await check("글꼴 — Pretendard 를 프로그램에 싣고 화면 글자가 그 글꼴 (487 A1)", async () => {
+    await go("#/");
+    await page.evaluate(() => document.fonts.ready);
+    const loaded = await page.evaluate(() => document.fonts.check('16px "Pretendard"', "가나다") && [...document.fonts].some((f) => f.family.replace(/"/g, "") === "Pretendard" && f.status === "loaded"));
+    expect(loaded, "Pretendard 글꼴 파일을 읽음");
+    const res = await fetch(`${BASE}/api/projects`, { headers: { "Accept-Encoding": "gzip" } });
+    expect(res.ok, "API 답(압축 미들웨어 뒤)도 그대로 읽힘 (487 A7)");
   });
 
   console.log("\n[76] 표 폭 다시 · 명부 두 단 · 설정 반영 작은 보완 (TODO 278 · 276)");
@@ -10354,7 +10378,7 @@ async function main() {
   await rm(`${vault}-backup`, { recursive: true, force: true });
 
   const failed = results.filter((item) => !item.ok);
-  console.log(`\n${results.length - failed.length}건 통과, ${failed.length}건 실패`);
+  console.log(`\n${results.length - failed.length}건 통과, ${failed.length}건 실패${ONLY.length ? ` · 골라 돌림(UI_ONLY) — ${skipped}건 건너뜀` : ""}`);
   if (failed.length > 0) {
     for (const item of failed) console.log(`  ✗ ${item.name}\n      ${item.reason}`);
     process.exit(1);

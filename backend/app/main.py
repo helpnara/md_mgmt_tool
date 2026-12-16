@@ -613,3 +613,40 @@ if FRONTEND_DIST.exists():
         # 들고 있으면 옛 묶음(assets/index-<해시>.js)을 계속 부른다 — "새 기능이 안 보인다".
         # 묶음 파일은 이름에 해시가 있어 캐시해도 안전하다. 진입점만 매번 확인하게 한다.
         return FileResponse(FRONTEND_DIST / "index.html", media_type="text/html", headers={"Cache-Control": "no-cache"})
+
+
+# ── 487 A7(느린 가족 TODO 27 B) — API 답 압축(gzip) ─────────────────────────────────────────────────
+# 화면 묶음(JS · CSS)은 미리 압축한 .gz 를 보내는데 API 답(JSON)은 그대로 갔다. **맨 바깥**에 둔다(위 미들웨어 · 답 나눠 쓰기가
+# 만든 답을 마지막에 줄인다). /api/ 만, 1KB 넘는 답만. 받는 파일(zip · 그림 · 엑셀 · PDF …)은 건드리지 않는다.
+from starlette.middleware.gzip import GZipMiddleware  # noqa: E402
+
+_NO_GZIP_TYPES = (
+    "application/zip", "application/x-zip-compressed", "application/gzip", "application/x-gzip", "application/octet-stream",
+    "application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml", "video/mp4", "audio/mpeg",
+    "message/rfc822",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.ms-excel", "application/msword", "application/vnd.ms-powerpoint", "application/x-hwp",
+    "text/event-stream",
+)
+
+
+class _ApiGzip:
+    """/api/ 아래의 답만 GZipMiddleware 로(그 밖 — 화면 파일 · 첨부 경로는 그대로)."""
+
+    def __init__(self, app) -> None:  # noqa: ANN001
+        self.plain = app
+        try:
+            self.gzip = GZipMiddleware(app, minimum_size=1024, exclude_content_types=_NO_GZIP_TYPES)
+        except TypeError:  # 옛 starlette — 빼는 종류 지정이 없으면 압축하지 않는다(받는 파일을 다시 압축하지 않게)
+            self.gzip = None
+
+    async def __call__(self, scope, receive, send) -> None:  # noqa: ANN001
+        if self.gzip is not None and scope["type"] == "http" and scope.get("path", "").startswith("/api/"):
+            await self.gzip(scope, receive, send)
+        else:
+            await self.plain(scope, receive, send)
+
+
+app.add_middleware(_ApiGzip)

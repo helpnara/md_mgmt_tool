@@ -903,9 +903,25 @@ def log_stats() -> dict[str, Any]:
     senders = sorted(({"address": k, **v, "total": v["saved"] + v["ignored"]} for k, v in by_sender.items()),
                      key=lambda x: (-x["total"], x["address"]))[:30]
     first_hit = sum(1 for r in saved if r.get("chosen_rank") == 1)
+    # 484-1 — 맞힘률: 과제를 고른 결정(저장 · 이미 반영) 가운데 1순위 · 3개 안 · 후보 밖. 같은 초안을 여러 번 정했으면 마지막 것만
+    last: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        last[r.get("draft") or str(len(last))] = r
+    mapped = [r for r in last.values() if r["decision"] in MAPPED_DECISIONS and r.get("chosen_project")]
+    top1 = sum(1 for r in mapped if r.get("chosen_rank") == 1)
+    top3 = sum(1 for r in mapped if (r.get("chosen_rank") or 0) >= 1)
+    rate = (lambda n: round(n / len(mapped), 2) if mapped else None)
+    misses = []
+    for r in sorted((r for r in mapped if r.get("chosen_rank") != 1), key=lambda x: x.get("at", ""), reverse=True)[:10]:
+        cands = r.get("candidates") or []
+        misses.append({"at": r.get("at", ""), "mail_date": r.get("mail_date", ""), "subject": r.get("subject", ""),
+                       "from_address": r.get("from_address", ""), "chosen_project": r["chosen_project"], "chosen_rank": r.get("chosen_rank") or 0,
+                       "top_project": cands[0]["project_id"] if cands else "", "top_reasons": cands[0]["reasons"] if cands else []})
     return {"decisions": len(rows), "saved": len(saved), "ignored": len(decided) - len(saved),
             "first_candidate_hit": first_hit, "first_candidate_rate": round(first_hit / len(saved), 2) if saved else None,
-            "senders": senders}
+            "senders": senders,
+            "hit": {"mapped": len(mapped), "top1": top1, "top3": top3, "outside": len(mapped) - top3,
+                    "top1_rate": rate(top1), "top3_rate": rate(top3), "outside_rate": rate(len(mapped) - top3), "misses": misses}}
 
 
 # ── 정리 ──────────────────────────────────────────────────────────────

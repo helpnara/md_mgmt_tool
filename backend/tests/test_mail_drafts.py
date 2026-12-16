@@ -264,6 +264,9 @@ def test_already_in_timeline_counts_as_correct(env):
     assert listing["counts"]["already"] == 1 and all(i["id"] != item["id"] for i in listing["items"])
     stats = owner.get("/api/mail-drafts/stats").json()
     assert stats["saved"] == 1
+    hit = stats["hit"]   # 484-1 — 맞힘률: 이미 반영도 과제를 고른 결정
+    assert hit["mapped"] == 1 and hit["top1"] + (hit["top3"] - hit["top1"]) + hit["outside"] == 1
+    assert len(hit["misses"]) == (0 if hit["top1"] == 1 else 1)
     assert "이미 진행일지 반영" in owner.get("/api/mail-drafts/log.csv").text
     # 회신은 그 과제를 먼저 권한다(학습)
     box.append(_mail("RE: 전극봉 주간 공유", 0, sender=("박도윤", "doyun@example.com"), in_reply_to="<already-1@example.com>"))

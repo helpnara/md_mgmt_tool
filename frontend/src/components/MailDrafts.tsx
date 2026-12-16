@@ -5,7 +5,7 @@ import { api } from "../api";
 import { isManager } from "../me";
 import { notifyError, notifyInfo } from "../notify";
 import { projectLink } from "../nav";
-import type { MailDraft, MailDraftListing, MailFetchJob, Project, StatusInfo } from "../types";
+import type { MailDraft, MailDraftListing, MailFetchJob, MailHitStats, Project, StatusInfo } from "../types";
 import IconTitle from "./IconTitle";
 
 /**
@@ -42,7 +42,9 @@ export default function MailDrafts({ query }: { query: string }) {
   const [statuses, setStatuses] = useState<StatusInfo[]>([]);
   useEffect(() => { api.meta().then((m) => setStatuses(m.statuses)).catch(() => undefined); }, []);
 
+  const [hit, setHit] = useState<MailHitStats | null>(null);
   const load = useCallback(() => {
+    api.mailDraftStats().then((s) => setHit(s.hit)).catch(() => undefined);
     api.mailDrafts({ status, q, project: focusProject })
       .then((data) => {
         setListing(data);
@@ -150,6 +152,7 @@ export default function MailDrafts({ query }: { query: string }) {
           {listing && <> · 가져오기: {listing.options.fetch_mode === "auto" ? `자동(${listing.options.interval_min}분)` : "누를 때만"}</>}
         </p>
         {job?.running && <FetchProgress job={job} onCancel={() => void api.cancelMailFetch().then(setJob)} />}
+        {hit && <HitRate hit={hit} titles={titles} />}
         {listing && (
           <details className="mail-options">
             <summary>가져오기 방식 — {listing.options.fetch_mode === "auto" ? `자동 ${listing.options.interval_min}분` : "누를 때만"} · 기본 기간 {listing.options.days_default}일</summary>
@@ -217,6 +220,37 @@ export default function MailDrafts({ query }: { query: string }) {
         )}
       </div>
     </section>
+  );
+}
+
+/** 484-1 — 과제 후보 맞힘률: 과제를 고른 결정(저장 · 이미 반영) 가운데 1순위 · 3개 안 · 후보 밖, 최근 틀린 예 */
+function HitRate({ hit, titles }: { hit: MailHitStats; titles: Map<string, string> }) {
+  const pct = (rate: number | null) => (rate === null ? "-" : `${Math.round(rate * 100)}%`);
+  return (
+    <details className="mail-options" data-testid="mail-hit">
+      <summary>
+        과제 후보 맞힘률 — {hit.mapped === 0 ? "아직 과제를 고른 메일이 없습니다"
+          : <>1순위 <b>{pct(hit.top1_rate)}</b> · 3개 안 {pct(hit.top3_rate)} · 후보 밖 {pct(hit.outside_rate)} <span className="muted">({hit.mapped}건)</span></>}
+      </summary>
+      {hit.misses.length === 0 ? <p className="hint">틀린 예가 없습니다.</p> : (
+        <div className="mail-miss-wrap">
+          <table className="mail-miss-table">
+            <thead><tr><th>메일 날짜</th><th>제목</th><th>1순위였던 과제 · 까닭</th><th>고른 과제</th></tr></thead>
+            <tbody>
+              {hit.misses.map((m) => (
+                <tr key={`${m.at}-${m.subject}`}>
+                  <td className="nowrap">{m.mail_date.slice(0, 10)}</td>
+                  <td>{m.subject}<div className="muted">{m.from_address}</div></td>
+                  <td>{m.top_project ? <>{m.top_project} {titles.get(m.top_project) ?? ""}<div className="muted">{m.top_reasons.join(" · ")}</div></> : <span className="muted">후보 없음</span>}</td>
+                  <td>{m.chosen_project} {titles.get(m.chosen_project) ?? ""} <span className="muted">{m.chosen_rank ? `(${m.chosen_rank}순위)` : "(후보 밖)"}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="hint">과제를 고른 메일(진행일지로 저장 · 이미 반영)만 셉니다. 틀린 예는 최근 10건 — 후보 규칙을 고칠 자료입니다(484).</p>
+    </details>
   );
 }
 
