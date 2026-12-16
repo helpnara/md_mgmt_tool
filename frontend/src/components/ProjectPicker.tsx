@@ -1,11 +1,14 @@
 import { useMemo, useRef, useState } from "react";
-import type { Project, StatusInfo } from "../types";
+import type { StatusInfo } from "../types";
+
+/** 490 — 과제와 (검토 중인) 접수를 함께 고른다. statusLabel 이 있으면 그대로 */
+export interface PickItem { id: string; title: string; status: string; kind?: "project" | "intake"; statusLabel?: string }
 
 /** 483 — 과제 고르기: 번호 · 이름으로 찾고, 줄마다 작은 번호 + 과제 이름 + 상태(머리 띠 검색과 같은 느낌) */
 const flat = (text: string) => text.toLowerCase().replace(/\s+/g, "");
 
 export default function ProjectPicker({ projects, statuses = [], value, onPick, placeholder = "과제 번호 · 이름으로 찾기", testId }: {
-  projects: Project[];
+  projects: PickItem[];
   statuses?: StatusInfo[];
   value: string;
   onPick: (id: string) => void;
@@ -25,9 +28,9 @@ export default function ProjectPicker({ projects, statuses = [], value, onPick, 
     const done = new Set(statuses.filter((s) => s.collapsed).map((s) => s.key));
     return [...hits].sort((a, b) => Number(done.has(a.status)) - Number(done.has(b.status)) || b.id.localeCompare(a.id)).slice(0, 30);
   }, [projects, statuses, query]);
-  const label = (key: string) => statuses.find((s) => s.key === key)?.label ?? key;
+  const label = (p: PickItem) => p.statusLabel ?? statuses.find((s) => s.key === p.status)?.label ?? p.status;
 
-  const pick = (p: Project) => { onPick(p.id); setQuery(""); setOpen(false); };
+  const pick = (p: PickItem) => { onPick(p.id); setQuery(""); setOpen(false); };
   const move = (step: number) => {
     const next = Math.max(0, Math.min(matches.length - 1, active + step));
     setActive(next);
@@ -48,7 +51,7 @@ export default function ProjectPicker({ projects, statuses = [], value, onPick, 
         }} />
       {chosen && !open && (
         <span className="project-picker-chosen" data-testid={testId ? `${testId}-chosen` : undefined}>
-          <small className="muted">{chosen.id}</small> {chosen.title}
+          <small className="muted">{chosen.id}</small> {chosen.kind === "intake" && <span className="tag intake-tag">접수</span>} {chosen.title}
         </span>
       )}
       {open && (
@@ -59,7 +62,7 @@ export default function ProjectPicker({ projects, statuses = [], value, onPick, 
               onMouseDown={(e) => { e.preventDefault(); pick(p); }} onMouseEnter={() => setActive(index)}>
               <small className="project-picker-id">{p.id}</small>
               <span className="project-picker-title">{p.title}</span>
-              <span className="tag">{label(p.status)}</span>
+              {p.kind === "intake" && <span className="tag intake-tag">접수</span>}<span className="tag">{label(p)}</span>
             </li>
           ))}
         </ul>

@@ -273,3 +273,25 @@ def test_already_in_timeline_counts_as_correct(env):
     _fetch(owner, 7)
     reply = next(i for i in owner.get("/api/mail-drafts").json()["items"] if i["subject"].startswith("RE:"))
     assert reply["suggested"]["project_id"] == p1
+
+
+def test_intake_in_review_is_a_target(env):
+    """490 — 아직 판정 전인 접수도 후보 · 저장 대상: 메일 1통 = 그 접수의 검토기록 1개 + 첨부."""
+    owner, box = env["owner"], env["box"]
+    intake = owner.post("/api/intakes", json={"title": "용접 불량 자동 판정 요청", "leader": "박요청", "leader_team": "품질팀"}).json()["id"]
+    box.append(_mail(f"[{intake}] 용접 불량 사진 보내드립니다", 1, sender=("박요청", "req@example.com"), pdf=True,
+                     message_id="<intake-1@example.com>"))
+    _fetch(owner, 7)
+    item = next(i for i in owner.get("/api/mail-drafts").json()["items"] if "용접" in i["subject"])
+    draft = owner.get(f"/api/mail-drafts/{item['id']}").json()
+    top = draft["candidates"][0]
+    assert top["project_id"] == intake and top["kind"] == "intake"
+    assert any("접수 번호" in r for r in top["reasons"]) and any("요청자 박요청" in r for r in top["reasons"])
+    saved = owner.post(f"/api/mail-drafts/{item['id']}/save", json={"project_id": intake}).json()
+    assert saved["kind"] == "intake" and saved["attachments"] == 1
+    detail = owner.get(f"/api/intakes/{intake}").json()
+    logs = detail.get("logs") or owner.get(f"/api/intakes/{intake}/logs").json()
+    mine = next(log for log in logs if "용접 불량" in log["title"])
+    assert "점검결과.pdf" in mine["body"] and mine["date"] == (clock.now() - timedelta(days=1)).date().isoformat()
+    # 판정이 난 접수는 대상이 아님
+    assert owner.post("/api/mail-drafts/assign", json={"ids": [item["id"]], "project_id": "R1999-001"}).status_code == 404

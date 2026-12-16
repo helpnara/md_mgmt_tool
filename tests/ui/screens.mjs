@@ -8229,19 +8229,25 @@ async function main() {
     expect((await pickRow.locator(".project-picker-id").innerText()).trim() === seeded.projectA, "작은 번호 + 이름 줄");
     await pickRow.click();
     expect((await page.locator("[data-testid=mail-project-input-chosen]").innerText()).includes(titleA), "고른 과제 이름이 보임");
+    // 485 에서 쓸 두 번째 메일 — 저장 뒤 다음 초안으로 넘어가는지(491)도 이것으로 본다
+    const eml2 = eml.replace("<screens-477@example.com>", "<screens-485@example.com>").replace(b64("RE: 477 점검 결과 공유"), b64("485 주간 공유"));
+    const form2 = new FormData();
+    form2.append("file", new Blob([eml2]), "485.eml");
+    await fetch(`${BASE}/api/mail-drafts/import`, { method: "POST", body: form2 });
+    await go("#/mail");
+    await page.locator("[data-testid=mail-item]", { hasText: "477 점검 결과 공유" }).locator(".mail-item-open").click();
+    await page.locator("[data-testid=mail-detail]", { hasText: "477 점검 결과 공유" }).waitFor({ timeout: 8000 });
+    await page.locator("[data-testid=mail-project-input]").fill(titleA.slice(0, 4));
+    await page.locator("[data-testid=mail-project-input-list] li", { hasText: titleA }).first().click();
     await page.locator("[data-testid=mail-save]").click();
-    await page.locator("[data-testid=mail-saved]").waitFor({ timeout: 8000 });
+    // 491 — 저장하면 다음 초안(485)이 바로 열린다
+    await page.locator("[data-testid=mail-detail]", { hasText: "485 주간 공유" }).waitFor({ timeout: 8000 });
     const entries = await api.get(`/api/projects/${seeded.projectA}/entries`);
     const list = Array.isArray(entries) ? entries : entries.items;
     const saved = list.find((e) => e.title === "477 점검 결과 공유");
     expect(saved && saved.body.includes("477.pdf"), "진행일지 + 첨부 링크");
     const csv = await (await fetch(`${BASE}/api/mail-drafts/log.csv`)).text();
     expect(csv.includes("진행일지로 저장") && csv.includes("seoyeon@example.com"), "분류 기록");
-    // 485 에서 쓸 두 번째 메일 — 482 에서도 목록에 남아 있게 먼저 넣는다
-    const eml2 = eml.replace("<screens-477@example.com>", "<screens-485@example.com>").replace(b64("RE: 477 점검 결과 공유"), b64("485 주간 공유"));
-    const form2 = new FormData();
-    form2.append("file", new Blob([eml2]), "485.eml");
-    await fetch(`${BASE}/api/mail-drafts/import`, { method: "POST", body: form2 });
     // 482 → 489 — 초안이 많아도 목록 · 초안을 오가기 쉽게
     await page.setViewportSize({ width: 1440, height: 900 });
     await go("#/mail");
@@ -8285,7 +8291,8 @@ async function main() {
     const entryCount = async () => { const r = await api.get(`/api/projects/${seeded.projectA}/entries`); return (Array.isArray(r) ? r : r.items).length; };
     const countBefore = await entryCount();
     await page.locator("[data-testid=mail-already]").click();
-    await page.locator("[data-testid=mail-already-done]").waitFor({ timeout: 8000 });
+    // 491 — 남은 초안이 없으면 초안 칸이 닫힌다
+    await page.locator(".mail-detail", { hasText: "왼쪽에서 초안을 고르세요" }).waitFor({ timeout: 8000 });
     equal(await entryCount(), countBefore, "일지를 새로 만들지 않음");
     expect((await (await fetch(`${BASE}/api/mail-drafts/log.csv`)).text()).includes("이미 진행일지 반영"), "맞힌 과제로 기록");
     // 484-1 — 과제 후보 맞힘률

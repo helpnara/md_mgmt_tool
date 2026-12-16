@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import ProjectPicker from "./ProjectPicker";
+import ProjectPicker, { type PickItem } from "./ProjectPicker";
 import { Inbox, Mail } from "lucide-react";
 import { api } from "../api";
 import { isManager } from "../me";
@@ -23,6 +23,9 @@ const STATUS_CHIPS: { key: string; label: string }[] = [
   { key: "all", label: "전체" },
 ];
 const DAY_CHOICES = [7, 14, 30];
+/** 490 — 접수 번호(R2026-…-001)면 접수. 넣는 곳이 접수면 검토기록, 과제면 진행일지 */
+const isIntake = (id: string) => /^R\d{4}-/.test(id);
+const targetLink = (id: string) => (isIntake(id) ? `#/intakes/${encodeURIComponent(id)}` : projectLink(id));
 
 export default function MailDrafts({ query }: { query: string }) {
   const params = new URLSearchParams(query);
@@ -39,6 +42,7 @@ export default function MailDrafts({ query }: { query: string }) {
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [bulkProject, setBulkProject] = useState("");
   const [projects, setProjects] = useState<Project[]>([]);
+  const [intakes, setIntakes] = useState<PickItem[]>([]);
   const [statuses, setStatuses] = useState<StatusInfo[]>([]);
   useEffect(() => { api.meta().then((m) => setStatuses(m.statuses)).catch(() => undefined); }, []);
 
@@ -56,6 +60,9 @@ export default function MailDrafts({ query }: { query: string }) {
   useEffect(load, [load]);
   useEffect(() => {
     api.listProjects({ year: "all" }).then(setProjects).catch(() => setProjects([]));
+    // 490 — 아직 판정 전인 접수(풀)도 넣을 곳으로
+    api.intakes({ scope: "pool" }).then((l) => setIntakes(l.items.map((i) => ({ id: i.id, title: i.title, status: i.status, kind: "intake" as const, statusLabel: i.status_label }))))
+      .catch(() => setIntakes([]));
     if (isManager()) api.mailFetchStatus().then((now) => { if (now.running) setJob(now); }).catch(() => undefined);
   }, []);
   useEffect(() => {
@@ -97,7 +104,8 @@ export default function MailDrafts({ query }: { query: string }) {
     return () => { window.removeEventListener("resize", fit); watch.disconnect(); };
   }, []);
 
-  const titles = useMemo(() => new Map(projects.map((p) => [p.id, p.title])), [projects]);
+  const targets = useMemo<PickItem[]>(() => [...intakes, ...projects], [projects, intakes]);
+  const titles = useMemo(() => new Map(targets.map((p) => [p.id, p.title])), [targets]);
   const groups = useMemo(() => {
     const out = new Map<string, MailDraftListing["items"]>();
     for (const item of listing?.items ?? []) {
@@ -106,6 +114,16 @@ export default function MailDrafts({ query }: { query: string }) {
     }
     return [...out.entries()].sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)));
   }, [listing]);
+
+  // 491 — 결정(저장 · 이미 반영 · 관련 없음 · 나중에)하면 목록의 다음 초안을 바로 연다(하나씩 검수할 때 목록을 다시 누르지 않게).
+  // 보이는 순서(묶음 순서 그대로)에서 바로 아래, 없으면 바로 위. 다음이 없으면 닫는다.
+  const advance = (fromId: string) => {
+    const order = groups.flatMap(([, items]) => items.filter((i) => i.status === "new" || i.status === "later").map((i) => i.id));
+    const at = order.indexOf(fromId);
+    const next = at >= 0 ? (order[at + 1] ?? order[at - 1] ?? null) : (order[0] ?? null);
+    setSelected(next && next !== fromId ? next : null);
+    load();
+  };
 
   if (!isManager()) return <section className="card"><p className="muted">메일 초안함은 서버 · 팀장 PC 에서만 씁니다.</p></section>;
 
@@ -205,7 +223,7 @@ export default function MailDrafts({ query }: { query: string }) {
           {checked.size > 0 && (
             <div className="mail-bulk" data-testid="mail-bulk">
               <span>고른 {checked.size}건 →</span>
-              <ProjectPicker projects={projects} statuses={statuses} value={bulkProject} onPick={setBulkProject} testId="mail-bulk-project" />
+              <ProjectPicker projects={targets} statuses={statuses} value={bulkProject} onPick={setBulkProject} testId="mail-bulk-project" />
               <button type="button" className="primary small" disabled={!bulkProject} onClick={() => void assign()}>이 과제로 한꺼번에</button>
               <button type="button" className="ghost small" onClick={() => setChecked(new Set())}>고르기 풀기</button>
             </div>
@@ -235,7 +253,7 @@ export default function MailDrafts({ query }: { query: string }) {
           ))}
         </div>
         {selected ? (
-          <DraftPanel key={selected} id={selected} titles={titles} projects={projects} statuses={statuses} focusProject={focusProject} onChanged={load} />
+          <DraftPanel key={selected} id={selected} titles={titles} projects={targets} statuses={statuses} focusProject={focusProject} onChanged={load} onDecided={() => advance(selected)} />
         ) : (
           <div className="card mail-detail muted">왼쪽에서 초안을 고르세요.</div>
         )}
@@ -275,7 +293,7 @@ function HitRate({ hit, titles }: { hit: MailHitStats; titles: Map<string, strin
   );
 }
 
-function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged }: { id: string; titles: Map<string, string>; projects: Project[]; statuses: StatusInfo[]; focusProject: string; onChanged: () => void }) {
+function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged, onDecided }: { id: string; titles: Map<string, string>; projects: PickItem[]; statuses: StatusInfo[]; onDecided: () => void; focusProject: string; onChanged: () => void }) {
   const [draft, setDraft] = useState<MailDraft | null>(null);
   const [form, setForm] = useState({ title: "", body: "", project_id: "", include: new Set<string>() });
   const [busy, setBusy] = useState(false);
@@ -298,9 +316,9 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged }:
     setBusy(true);
     try {
       const res = await api.saveMailDraft(id, { project_id: form.project_id, title: form.title, body: form.body, include: [...form.include] });
-      notifyInfo(`${res.project_id} 에 진행일지로 저장했습니다${res.attachments ? ` · 첨부 ${res.attachments}개` : ""}.`);
+      notifyInfo(`${res.project_id} 에 ${isIntake(res.project_id) ? "검토기록" : "진행일지"}으로 저장했습니다${res.attachments ? ` · 첨부 ${res.attachments}개` : ""}.`);
       setDraft({ ...draft, status: "saved", status_label: "저장됨", entry_id: res.entry_id, project_id: res.project_id });
-      onChanged();
+      onDecided();
     } catch (err) {
       notifyError((err as Error).message);
     } finally {
@@ -313,7 +331,7 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged }:
     try {
       setDraft(await api.alreadyMailDraft(id, form.project_id));
       notifyInfo(`${form.project_id} 에 이미 반영된 메일로 넘겼습니다 — 맞힌 과제로 기록했습니다.`);
-      onChanged();
+      onDecided();
     } catch (err) {
       notifyError((err as Error).message);
     } finally {
@@ -324,7 +342,7 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged }:
     setBusy(true);
     try {
       setDraft(await api.decideMailDraft(id, status));
-      onChanged();
+      if (status === "new") onChanged(); else onDecided();
     } catch (err) {
       notifyError((err as Error).message);
     } finally {
@@ -347,13 +365,13 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged }:
       </details>
       {done ? (
         <p className="hint llm-ok" data-testid="mail-saved">
-          ✓ {draft.project_id} {titles.get(draft.project_id) ?? ""} 의 진행일지로 저장했습니다 —{" "}
-          <a href={projectLink(draft.project_id, draft.entry_id ? { entry: String(draft.entry_id) } : {})}>열어 보기</a>
+          ✓ {draft.project_id} {titles.get(draft.project_id) ?? ""} 의 {isIntake(draft.project_id) ? "검토기록" : "진행일지"}으로 저장했습니다 —{" "}
+          <a href={isIntake(draft.project_id) ? targetLink(draft.project_id) : projectLink(draft.project_id, draft.entry_id ? { entry: String(draft.entry_id) } : {})}>열어 보기</a>
         </p>
       ) : draft.status === "already" ? (
         <p className="hint llm-ok" data-testid="mail-already-done">
           ✓ {draft.project_id} {titles.get(draft.project_id) ?? ""} 의 진행일지에 이미 반영된 메일로 넘겼습니다(맞힌 과제로 기록) —{" "}
-          <a href={projectLink(draft.project_id)}>과제 열기</a>
+          <a href={targetLink(draft.project_id)}>{isIntake(draft.project_id) ? "접수 열기" : "과제 열기"}</a>
         </p>
       ) : draft.status === "ignored" ? null : (
         <>
@@ -362,7 +380,7 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged }:
             {draft.candidates.map((c, index) => (
               <label key={c.project_id} className="check-label mail-candidate">
                 <input type="radio" name={`project-${id}`} checked={form.project_id === c.project_id} onChange={() => setForm({ ...form, project_id: c.project_id })} />
-                <span><b>{c.project_id}</b> {c.title} <span className="muted">— {index === 0 ? "가장 가까움 · " : ""}{c.reasons.join(" · ")}</span></span>
+                <span><b>{c.project_id}</b> {c.kind === "intake" && <span className="tag intake-tag">접수</span>} {c.title} <span className="muted">— {index === 0 ? "가장 가까움 · " : ""}{c.reasons.join(" · ")}</span></span>
               </label>
             ))}
             {draft.candidates.length === 0 && <span className="muted">권할 과제를 찾지 못했습니다 — 아래에서 고르세요.</span>}
@@ -398,7 +416,7 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged }:
             <button type="button" className="ghost" disabled={busy || !form.project_id} data-testid="mail-already"
               title="이 메일은 이미 고른 과제의 진행일지에 넣었습니다 — 일지는 만들지 않고 넘깁니다" onClick={() => void already()}>이미 진행일지 반영 완료</button>
             <button type="button" className="primary" disabled={busy || !form.project_id} data-testid="mail-save" onClick={() => void save()}>
-              {busy ? "저장 중…" : "진행일지로 저장"}
+              {busy ? "저장 중…" : isIntake(form.project_id) ? "검토기록으로 저장" : "진행일지로 저장"}
             </button>
           </div>
         </>

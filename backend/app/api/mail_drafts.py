@@ -131,8 +131,8 @@ def put_options(payload: OptionsIn, request: Request) -> dict:
 @router.post("/assign")
 def assign(payload: AssignIn, request: Request, conn: sqlite3.Connection = Depends(get_db)) -> dict:
     _manager(request)
-    if conn.execute("SELECT 1 FROM project WHERE id = ?", (payload.project_id,)).fetchone() is None:
-        raise HTTPException(status_code=404, detail="과제를 찾을 수 없습니다.")
+    if svc.target_kind(conn, payload.project_id) is None:   # 490 — 과제 또는 아직 판정 전인 접수
+        raise HTTPException(status_code=404, detail="과제(또는 검토 중인 접수)를 찾을 수 없습니다.")
     return {"assigned": _run(lambda: svc.assign(payload.ids, payload.project_id))}
 
 
@@ -174,6 +174,6 @@ def download(draft_id: str, name: str, request: Request):
 def mark_already(draft_id: str, payload: AlreadyIn, request: Request, conn: sqlite3.Connection = Depends(get_db)) -> dict:
     """485 — 이미 진행일지에 넣은 메일: 일지는 만들지 않고 넘김(바르게 맞힌 경우로 기록)."""
     user = _manager(request)
-    if conn.execute("SELECT 1 FROM project WHERE id = ?", (payload.project_id,)).fetchone() is None:
-        raise HTTPException(status_code=404, detail="과제를 찾을 수 없습니다.")
+    if svc.target_kind(conn, payload.project_id) is None:   # 490 — 과제 또는 아직 판정 전인 접수
+        raise HTTPException(status_code=404, detail="과제(또는 검토 중인 접수)를 찾을 수 없습니다.")
     return _run(lambda: svc.mark_already(draft_id, payload.project_id, user.name or settings_service.current_author()))

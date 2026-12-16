@@ -4538,3 +4538,6 @@ button.chip:is(.on, [aria-pressed="true"], [aria-selected="true"]) :is(b, .muted
 .mail-meta-row > .mail-options { margin-top: 0; }
 .mail-meta-row > .mail-options[open] { flex-basis: 100%; }
 .mail-meta-row > .mail-progress { flex-basis: 100%; }
+
+/* 490 — 메일 초안의 넣을 곳이 접수(검토 중)일 때 */
+.tag.intake-tag { background: var(--ai-50); color: var(--ai-600); border-color: var(--ai-200); }

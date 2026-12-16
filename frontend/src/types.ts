@@ -2294,7 +2294,7 @@ export interface MailTestResult {
 
 /** 477 — 메일 초안함(474 ①) */
 export interface MailPerson { name: string; address: string }
-export interface MailCandidate { project_id: string; title: string; score: number; reasons: string[] }
+export interface MailCandidate { project_id: string; title: string; score: number; reasons: string[]; /** 490 — 접수(검토 중)도 후보 */ kind?: "project" | "intake" }
 export interface MailDraftSummary {
   id: string;
   date: string;

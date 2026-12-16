@@ -285,6 +285,21 @@ def parse_message(raw: bytes) -> dict[str, Any]:
 # ── 과제 후보 ─────────────────────────────────────────────────────────
 
 _PROJECT_ID = re.compile(r"\b(\d{4}-(?:[0-9A-Za-z가-힣]+-)?\d{3})\b")
+_INTAKE_ID = re.compile(r"\b(R\d{4}-(?:[0-9A-Za-z가-힣]+-)?\d{3})\b")   # 490 — 접수 번호 R2026-소재-001
+
+
+def target_kind(conn: sqlite3.Connection, target_id: str) -> str | None:
+    """490 — 넣을 곳이 과제인가 · (아직 판정 전) 접수인가. 없거나 판정이 난 접수면 None."""
+    if not target_id:
+        return None
+    if conn.execute("SELECT 1 FROM project WHERE id = ?", (target_id,)).fetchone():
+        return "project"
+    from ..config import INTAKE_POOL_STATUSES
+
+    row = conn.execute("SELECT status FROM intake WHERE id = ?", (target_id,)).fetchone()
+    if row is not None and row["status"] in INTAKE_POOL_STATUSES:
+        return "intake"
+    return None
 _WORD = re.compile(r"[0-9A-Za-z가-힣]{2,}")
 _STOP = {"관련", "건의", "요청", "회의", "공유", "결과", "자료", "검토", "보고", "일정", "확인", "문의", "안내", "the", "and", "for"}
 
@@ -293,8 +308,17 @@ def candidates(conn: sqlite3.Connection, parsed: dict[str, Any], state: dict[str
     """과제 후보 1 ~ 3 과 까닭 — 고르는 것은 사람(474). 강한 순: 같은 스레드 · 제목의 과제 번호 · 지난번 같은 보낸 사람 ·
     과제 이름 · 태그 낱말 · 담당 · 유관부서 사람."""
     state = state or _state()
-    projects = {row["id"]: dict(row) for row in conn.execute(
+    projects = {row["id"]: {**dict(row), "kind": "project"} for row in conn.execute(
         "SELECT id, title, status FROM project WHERE status NOT IN ('dropped')")}
+    # 490 — 아직 판정 전인 접수도 후보(메일로 미리 정보를 주고받는다). 요청자(접수 리더)가 메일에 있으면 더 가깝게
+    from ..config import INTAKE_POOL_STATUSES
+
+    marks_pool = ",".join("?" * len(INTAKE_POOL_STATUSES))
+    intake_leaders: dict[str, str] = {}
+    for row in conn.execute(f"SELECT id, title, status, leader FROM intake WHERE status IN ({marks_pool})", list(INTAKE_POOL_STATUSES)):
+        projects[row["id"]] = {"id": row["id"], "title": row["title"], "status": row["status"], "kind": "intake"}
+        if row["leader"]:
+            intake_leaders[row["id"]] = row["leader"]
     if not projects:
         return []
     scores: dict[str, float] = {}
@@ -314,6 +338,8 @@ def candidates(conn: sqlite3.Connection, parsed: dict[str, Any], state: dict[str
     subject = parsed.get("subject", "")
     for pid in _PROJECT_ID.findall(subject):
         add(pid, 90, f"제목에 과제 번호 {pid}")
+    for iid in _INTAKE_ID.findall(subject):
+        add(iid, 90, f"제목에 접수 번호 {iid}")
     sender = parsed.get("from", {}).get("address", "")
     if sender and sender in state["senders"]:
         add(state["senders"][sender], 40, "지난번 이 보낸 사람의 메일을 넣은 과제")
@@ -344,9 +370,12 @@ def candidates(conn: sqlite3.Connection, parsed: dict[str, Any], state: dict[str
             add(row["project_id"], 15, f"담당 {row['name']}")
         for row in conn.execute(f"SELECT project_id, person FROM project_partner WHERE person IN ({marks})", list(names)):
             add(row["project_id"], 12, f"유관부서 {row['person']}")
+        for iid, leader in intake_leaders.items():
+            if leader in names:
+                add(iid, 20, f"요청자 {leader}")
     order = sorted(scores, key=lambda pid: (-scores[pid], projects[pid]["status"] in ("done",), pid))[:3]
     return [{"project_id": pid, "title": projects[pid]["title"], "score": round(scores[pid], 1),
-             "reasons": reasons.get(pid, [])} for pid in order]
+             "reasons": reasons.get(pid, []), "kind": projects[pid].get("kind", "project")} for pid in order]
 
 
 # ── 초안 만들기 ────────────────────────────────────────────────────────
@@ -745,6 +774,48 @@ def decide(draft_id: str, status: str, who: str) -> dict[str, Any]:
     return public(draft)
 
 
+def _finish_saved(draft: dict[str, Any], target_id: str, entry_id: Any, links: int) -> int:
+    """저장 뒤 공통 — 상태 · 학습(스레드 · 보낸 사람). `_lock` 안에서 부른다. 몇 번째 후보였나를 돌려준다."""
+    rank = next((i + 1 for i, c in enumerate(draft.get("candidates", [])) if c["project_id"] == target_id), 0)
+    draft.update(status="saved", decided_at=clock.now().isoformat(timespec="seconds"), entry_id=entry_id, project_id=target_id,
+                 saved_rank=rank, saved_attachments=links)
+    _save(draft)
+    state = _state()
+    state["seen"][draft["key"]] = {"status": "saved", "at": draft["decided_at"], "project_id": target_id, "entry_id": entry_id}
+    if draft.get("message_id"):
+        state["threads"][draft["message_id"]] = target_id
+    if draft["from"]["address"]:
+        state["senders"][draft["from"]["address"]] = target_id
+    _save_state(state)
+    return rank
+
+
+def _save_to_intake(conn: sqlite3.Connection, draft: dict[str, Any], intake_id: str, title: str, body: str, date: str,
+                    include: set[str], author: str) -> dict[str, Any]:
+    """490 — 검토 중인 접수의 **검토기록**으로: 메일 1통 = 기록 1개(날짜 = 메일 날짜, 작성자 = 저장한 사람), 고른 첨부는 그 접수의 첨부로."""
+    from . import intakes as intake_svc
+
+    try:
+        name = intake_svc.create_log(conn, intake_id, {"date": date, "title": title, "body": body, "author": author})
+        links = []
+        for item in draft["attachments"]:
+            if item["name"] not in include:
+                continue
+            path = _draft_dir(draft["id"]) / "files" / item["name"]
+            if not path.is_file():
+                continue
+            with path.open("rb") as source:
+                saved = intake_svc.save_attachment(conn, intake_id, item["name"], source)
+            links.append(saved["markdown_log"])
+        if links:
+            intake_svc.update_log(conn, intake_id, name, {"body": body.rstrip() + "\n\n**첨부**\n\n" + "\n".join(f"- {link}" for link in links) + "\n"})
+    except (ValueError, KeyError, intake_svc.IntakeClosedError) as exc:
+        raise MailDraftError(f"검토기록을 만들지 못했습니다: {exc}") from exc
+    rank = _finish_saved(draft, intake_id, name, len(links))
+    _log_decision(draft, "진행일지로 저장", author)
+    return {"entry_id": name, "project_id": intake_id, "attachments": len(links), "rank": rank, "kind": "intake"}
+
+
 def mark_already(draft_id: str, project_id: str, who: str) -> dict[str, Any]:
     """485 [이미 진행일지 반영 완료] — 진행일지는 만들지 않고 넘긴다. 고른 과제는 바르게 맞힌 경우로 분류 기록 · 학습(스레드 · 보낸 사람)에."""
     if not project_id:
@@ -785,13 +856,16 @@ def save_to_entry(conn: sqlite3.Connection, draft_id: str, payload: dict[str, An
         if draft["status"] in ("saved", "already"):
             raise MailDraftError(f"이미 진행일지로 저장한 메일입니다(일지 {draft.get('entry_id')}).", 409)
         project_id = str(payload.get("project_id") or draft.get("project_id") or "").strip()
-        if not project_id or conn.execute("SELECT 1 FROM project WHERE id = ?", (project_id,)).fetchone() is None:
-            raise MailDraftError("저장할 과제를 골라 주세요.")
+        kind = target_kind(conn, project_id)
+        if kind is None:
+            raise MailDraftError("저장할 과제(또는 검토 중인 접수)를 골라 주세요.")
         title = str(payload.get("title") or draft["title"]).strip()[:100] or "메일"
         body = str(payload.get("body") if payload.get("body") is not None else draft["body"])
         # 날짜 = 메일 날짜. 메일 서버 시각이 앞서 오늘보다 뒤면 오늘로(진행일지는 오늘보다 뒤일 수 없다)
         date = min(str(payload.get("date") or draft["date"][:10])[:10], clock.today().isoformat())
         include = set(payload["include"]) if payload.get("include") is not None else {a["name"] for a in draft["attachments"] if a["include"]}
+        if kind == "intake":
+            return _save_to_intake(conn, draft, project_id, title, body, date, include, author)
         try:
             entry_id = entry_svc.create_entry(conn, project_id, {"date": date, "title": title, "body": body, "author": author})
         except ValueError as exc:
