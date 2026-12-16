@@ -1,6 +1,6 @@
 import type { PresenceHolder, PresencePerson, NeedSuggest, Candidates, EducationView, PersonShape, EditDiff, Growth, GrowthGoal, Snapshot, SnapshotItem, Succession, SuccessionPlan, TeamReminders, ModeStatus, UpdateStatus, UpdateCheck, UpdateJob, TeamSkills, SkillMap, TeamSkillTarget, YearCard, YearCardListing, YearCardLines, ToolDictionary, RestoreJob, RunningTask, DemotePlan, Roadmap, Meeting, MeetingListing, Activity, ActivitySummary, AppSettings, BackupStatus, Dashboard, Home, MonthGrid, DocumentVersion, Entry, ErrorEntry, LinkFixReport, Meta, OpenDraft, Project, RenumberPlan, Report, ReportCandidate, ReportDiff, ReportHistoryItem, SearchResults, SpreadsheetPreview, Person, ProjectTypeRow, TrashItem, YearFix, FolderListing, Intake, IntakeDetail, IntakeListing, PromotionPlan, Partner, Experience, ExperienceListing, ExperiencePrompt, ExperienceResponseFile, ImportDecision, ImportPreview, SkillDictionary, UnknownTag, TagDecision, TagProposal, ExportOptions, ExportResult, ExportLogRow, AnonymizeCandidates, BackupJob, BackupEstimate, OpenTask, IntakeStats, MemberRequestItem, RestoreProjectItem, AccessStats, AccessLogRow } from "./types";
 import type { Attachment } from "./upload";
-import type { LlmChatResult, LlmSettings, Contribution, EditItem, Health, Me, MyGrowth, MyWork, PersonHistory, TeamNotice, TeamNoticesActive, RestoreResult, RetroDue, Visitor, YearReview } from "./types";
+import type { MailSettings, MailTestResult, LlmChatResult, LlmSettings, Contribution, EditItem, Health, Me, MyGrowth, MyWork, PersonHistory, TeamNotice, TeamNoticesActive, RestoreResult, RetroDue, Visitor, YearReview } from "./types";
 import { notifyError, notifyInfo } from "./notify";
 import { isManager } from "./me";
 
@@ -548,6 +548,11 @@ export const api = {
     ping: { ok: boolean; model: string; elapsed_ms: number; message: string } }>("/api/llm/models", { method: "POST" }),
   llmChat: (body: { prompt: string; system?: string; temperature?: number | null; max_tokens?: number | null }) =>
     request<LlmChatResult>("/api/llm/chat", { method: "POST", body: JSON.stringify(body) }),
+  /** 475 — 메일 서버(IMAP) 연결 시험(관리자만) — 비밀번호는 돌려받지 않는다 */
+  mailSettings: () => request<MailSettings>("/api/mailbox"),
+  saveMailSettings: (body: Partial<Omit<MailSettings, "owner" | "has_password" | "config_file">> & { password?: string; clear_password?: boolean }) =>
+    request<MailSettings>("/api/mailbox", { method: "PUT", body: JSON.stringify(body) }),
+  mailTest: () => request<MailTestResult>("/api/mailbox/test", { method: "POST" }),
   /** 375 — 접속 현황(관리자만) */
   accessStats: (params: Record<string, string>) =>
     request<AccessStats>(`/api/access-stats?${new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString()}`),

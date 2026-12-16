@@ -4442,3 +4442,13 @@ button.chip:is(.on, [aria-pressed="true"], [aria-selected="true"]) :is(b, .muted
 /* 473 — [AI 요약 프롬프트] 아래 사내 LLM 답 */
 .ai-summary { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
 .ai-summary .ai-summary-box { background: var(--neutral-50); font: inherit; line-height: 1.6; }
+
+/* 475 — 설정 › 시험: 메일 서버 연결(IMAP) — 두 칸 아래 가로 전체 */
+.llm-test > .mail-card { grid-column: 1 / -1; }
+.mail-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 0.7fr); gap: 0 12px; }
+.mail-grid .mail-user, .mail-grid .mail-pass { grid-column: span 1; }
+.mail-grid .mail-folder { grid-column: span 1; }
+@media (max-width: 900px) { .mail-grid { grid-template-columns: minmax(0, 1fr); } }
+.mail-result { margin-top: 10px; }
+.mail-table td.nowrap { white-space: nowrap; }
+.mail-table :is(th, td):not(.fill-col) { width: 1%; white-space: nowrap; }

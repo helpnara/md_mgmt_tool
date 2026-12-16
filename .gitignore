@@ -5,6 +5,7 @@
 /demo-vault/
 /data-mode.json
 /llm-config.json
+/mail-config.json
 *.sqlite3
 *.sqlite3-wal
 *.sqlite3-shm

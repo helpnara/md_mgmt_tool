@@ -8119,6 +8119,47 @@ async function main() {
     }
   });
 
+  await check("설정 › 시험 — 메일 서버 연결(IMAP): 저장 · 비밀번호는 돌려주지 않음 · 못 닿으면 까닭 · 결과 표 (475)", async () => {
+    let configFile = "";
+    try {
+      await go("#/settings?tab=test");
+      await page.locator("[data-testid=mail-settings]").waitFor({ timeout: 8000 });
+      // 보안을 STARTTLS 로 바꾸면 포트가 143 으로
+      await page.locator("[data-testid=mail-security]").selectOption("starttls");
+      equal(await page.locator("[data-testid=mail-port]").inputValue(), "143", "STARTTLS 포트");
+      await page.locator("[data-testid=mail-security]").selectOption("ssl");
+      await page.locator("[data-testid=mail-host]").fill("127.0.0.1");
+      await page.locator("[data-testid=mail-port]").fill("9");
+      await page.locator("[data-testid=mail-user]").fill("leader@example.com");
+      await page.locator("[data-testid=mail-password]").fill("screens-pw");
+      await page.locator("[data-testid=mail-save]").click();
+      await page.waitForFunction(() => document.querySelector("[data-testid=mail-password]")?.getAttribute("placeholder")?.includes("저장됨"), null, { timeout: 8000 });
+      const stored = await api.get("/api/mailbox");
+      configFile = stored.config_file;
+      expect(stored.has_password && !JSON.stringify(stored).includes("screens-pw"), "비밀번호를 돌려주지 않음");
+      await page.locator("[data-testid=mail-test]").click();
+      await page.locator("[data-testid=mail-error]").waitFor({ timeout: 30000 });
+      expect((await page.locator("[data-testid=mail-error]").innerText()).includes("127.0.0.1:9"), "못 닿으면 주소와 까닭");
+      // 결과 표 — 실제 메일 서버 대신 응답을 바꿔 끼워 모양만 본다
+      await page.route("**/api/mailbox/test", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+        ok: true, elapsed_ms: 12, steps: ["연결", "로그인", "폴더 목록", "폴더 열기(읽기 전용)", "최근 메일 머리"], capabilities: ["IMAP4REV1"],
+        folders: ["INBOX", "받은편지함/느린나이테"], folder: "INBOX", total: 2,
+        messages: [{ date: "2026-12-16 09:30", from: "김서연", address: "s@example.com", subject: "주간 설비 점검 결과", attachments: 2 }] }) }));
+      try {
+        await page.locator("[data-testid=mail-test]").click();
+        await page.locator("[data-testid=mail-messages]").waitFor({ timeout: 8000 });
+        const row = await page.locator("[data-testid=mail-messages] tbody tr").first().innerText();
+        expect(row.includes("김서연") && row.includes("주간 설비 점검 결과") && row.includes("2"), `메일 줄: ${row}`);
+        expect((await page.locator("[data-testid=mail-result]").innerText()).includes("폴더 2개"), "폴더 수");
+      } finally {
+        await page.unroute("**/api/mailbox/test");
+      }
+    } finally {
+      await api.put("/api/mailbox", { host: "", user: "", clear_password: true }).catch(() => {});
+      if (configFile) await rm(configFile, { force: true });
+    }
+  });
+
   console.log("\n[76] 표 폭 다시 · 명부 두 단 · 설정 반영 작은 보완 (TODO 278 · 276)");
 
   await check("보고대상 · 접수 표 — 제목 칸이 절반을 넘지 않고, 다른 칸은 줄바꿈 없이 한 줄 (278)", async () => {

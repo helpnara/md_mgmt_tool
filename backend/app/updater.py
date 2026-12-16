@@ -31,7 +31,7 @@ APPLIED_DIR = "적용됨"
 ROLLBACK_DIR = "되돌리기"
 WORK_DIR = ".work"
 # 업데이트가 건드리지 않는 것(설치 폴더 맨 위 이름) — 데이터 · 모드 · 파이썬 환경 · 업데이트 폴더
-PROTECTED = {"vault", "demo-vault", "data-mode.json", "llm-config.json", ".venv", "venv", "updates", ".git", "node_modules"}  # 471 — LLM 설정 · API 키
+PROTECTED = {"vault", "demo-vault", "data-mode.json", "llm-config.json", "mail-config.json", ".venv", "venv", "updates", ".git", "node_modules"}  # 471 — LLM 설정 · API 키
 NAME_RE = re.compile(r"^느린나이테-(\d{8})-v(\d+)")
 KEEP_APPLIED = 3      # 302 — `적용됨` 에 남길 판 수(zip + .sha256 한 쌍씩)
 KEEP_ROLLBACK = 2     # 302 — `되돌리기` 에 남길 개수([이전 판으로]는 가장 최근 것을 쓴다)

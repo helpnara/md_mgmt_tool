@@ -2262,3 +2262,27 @@ export interface LlmChatResult {
   /** 472 — 실제로 보낸 모델 이름(비었으면 서버 기본) */
   sent_model?: string;
 }
+
+/** 475 — 메일 서버(IMAP) 연결 설정(사람별 — 지금은 팀장). 비밀번호는 돌려주지 않는다 */
+export interface MailSettings {
+  owner: string;
+  host: string;
+  port: number;
+  security: "ssl" | "starttls" | "none";
+  verify_tls: boolean;
+  user: string;
+  folder: string;
+  has_password: boolean;
+  config_file: string;
+}
+
+export interface MailTestResult {
+  ok: boolean;
+  elapsed_ms: number;
+  steps: string[];
+  capabilities: string[];
+  folders: string[];
+  folder: string;
+  total: number;
+  messages: { date: string; from: string; address: string; subject: string; attachments: number }[];
+}

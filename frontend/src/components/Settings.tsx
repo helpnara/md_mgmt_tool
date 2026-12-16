@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import AccessDashboard from "./AccessDashboard";
 import LlmTestCard from "./LlmTestCard";
+import MailTestCard from "./MailTestCard";
 import RestoreProjectCard from "./RestoreProjectCard";
 import ReportCycleCard from "./ReportCycleCard";
 import TeamSummaryCard from "./TeamSummaryCard";
@@ -57,7 +58,7 @@ const SETTINGS_TABS: { key: SettingsTab; label: string; title: string }[] = [
   // 375 — 서버 PC(관리자)만 보이는 탭
   { key: "access", label: "접속 현황", title: "누가 · 언제 · 어디서 들어와 무엇을 했나 — 다른 PC 의 접속 · 보안 · 응답 속도 (서버 PC 에서만)" },
   // 471 — 서버 PC(관리자)만: 사내 LLM 연동 시험
-  { key: "test", label: "시험", title: "새 기능을 붙이기 전에 시험해 보는 자리 — 사내 LLM 연결 · 프롬프트 보내 보기 (서버 PC 에서만)" },
+  { key: "test", label: "시험", title: "새 기능을 붙이기 전에 시험해 보는 자리 — 사내 LLM 연결 · 프롬프트 보내 보기 · 메일 서버 연결 (서버 PC 에서만)" },
 ];
 /** 375 — 접속 현황 탭은 관리자(서버 PC)에게만 */
 const visibleTabs = () => SETTINGS_TABS.filter((item) => (item.key !== "access" && item.key !== "test") || isAdmin());
@@ -387,7 +388,7 @@ export default function Settings({ meta, onSaved, back, query = "" }: { meta: Me
 
       {/* 375 — 접속 현황(관리자만). 찾기에는 섞지 않는다(카드가 아니라 현황판) */}
       {tab === "access" && isAdmin() && !searching && <AccessDashboard />}
-      {tab === "test" && isAdmin() && !searching && <div className="settings-grid llm-test"><LlmTestCard /></div>}
+      {tab === "test" && isAdmin() && !searching && <div className="settings-grid llm-test"><LlmTestCard /><MailTestCard /></div>}
 
       {(tab === "check" || searching) && (
         <>
