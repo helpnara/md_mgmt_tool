@@ -8219,6 +8219,18 @@ async function main() {
     expect(saved && saved.body.includes("477.pdf"), "진행일지 + 첨부 링크");
     const csv = await (await fetch(`${BASE}/api/mail-drafts/log.csv`)).text();
     expect(csv.includes("진행일지로 저장") && csv.includes("seoyeon@example.com"), "분류 기록");
+    // 482 — 목록을 내려도 오른쪽 초안이 화면을 따라온다(머리 띠 아래에 붙음)
+    await page.setViewportSize({ width: 1440, height: 600 });
+    await go("#/mail");
+    await page.locator("[data-testid=mail-item] .mail-item-open").first().click();
+    await page.locator("[data-testid=mail-detail]").waitFor({ timeout: 8000 });
+    const sticky = await page.locator("[data-testid=mail-detail]").evaluate((el) => getComputedStyle(el).position);
+    equal(sticky, "sticky", "초안 칸이 화면을 따라옴");
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.waitForTimeout(200);
+    const top = await page.locator("[data-testid=mail-detail]").evaluate((el) => el.getBoundingClientRect().top);
+    expect(top >= 0 && top < 200, `내린 뒤에도 초안 칸이 화면 위쪽에: ${top}`);
+    await page.setViewportSize({ width: 1440, height: 900 });
     // 481 — 가져오는 동안 진행(단계 · 수 · [멈추기]) — 메일 서버 대신 진행 응답을 바꿔 끼워 모양을 본다
     const running = { running: true, stage: "받은편지함 훑는 중", days: 14, total: 2840, scanned: 412, found: 37, fetched: 37, made: 0, already: 5, cancel: false, elapsed_s: 23 };
     await page.route("**/api/mail-drafts/fetch", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(running) }));
