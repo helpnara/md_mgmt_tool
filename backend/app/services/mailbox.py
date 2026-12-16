@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import email
 import imaplib
+import poplib
 import json
 import os
 import re
@@ -30,8 +31,11 @@ from ..config import program_home
 
 CONFIG_FILE = "mail-config.json"
 SECURITY = ("ssl", "starttls", "none")
-ACCOUNT_DEFAULTS: dict[str, Any] = {"host": "", "port": 993, "security": "ssl", "verify_tls": True,
+# 476 — 사내 Exchange 가 IMAP(993 · 143)을 막고 POP3(995)만 연 곳이 있다 → 둘 다
+PROTOCOLS = ("imap", "pop3")
+ACCOUNT_DEFAULTS: dict[str, Any] = {"protocol": "imap", "host": "", "port": 993, "security": "ssl", "verify_tls": True,
                                     "user": "", "password": "", "folder": "INBOX"}
+POP3_FOLDER = "받은편지함"
 RECENT = 10
 CONNECT_TIMEOUT = 20
 
@@ -80,7 +84,7 @@ def _write(data: dict[str, Any]) -> None:
 
 def public(owner: str) -> dict[str, Any]:
     data = load(owner)
-    return {"owner": owner, "host": data["host"], "port": data["port"], "security": data["security"],
+    return {"owner": owner, "protocol": data["protocol"], "host": data["host"], "port": data["port"], "security": data["security"],
             "verify_tls": data["verify_tls"], "user": data["user"], "folder": data["folder"],
             "has_password": bool(data["password"]), "config_file": str(config_path())}
 
@@ -95,8 +99,12 @@ def save(owner: str, changes: dict[str, Any]) -> dict[str, Any]:
     if changes.get("port") is not None:
         port = int(changes["port"])
         if not 1 <= port <= 65535:
-            raise MailError("포트는 1 ~ 65535 사이로 적어 주세요(IMAP 은 보통 993).", 400)
+            raise MailError("포트는 1 ~ 65535 사이로 적어 주세요(IMAP 은 보통 993, POP3 는 995).", 400)
         data["port"] = port
+    if changes.get("protocol") is not None:
+        if changes["protocol"] not in PROTOCOLS:
+            raise MailError("방식은 IMAP · POP3 중 하나입니다.", 400)
+        data["protocol"] = changes["protocol"]
     if changes.get("security") is not None:
         if changes["security"] not in SECURITY:
             raise MailError("보안 방식이 올바르지 않습니다.", 400)
@@ -212,8 +220,31 @@ def _connect(data: dict[str, Any]) -> imaplib.IMAP4:
     return client
 
 
+def _context(data: dict[str, Any]) -> ssl.SSLContext:
+    context = ssl.create_default_context()
+    if not data["verify_tls"]:
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+    return context
+
+
+def _connect_pop(data: dict[str, Any]) -> poplib.POP3:
+    if data["security"] == "ssl":
+        return poplib.POP3_SSL(data["host"], data["port"], context=_context(data), timeout=CONNECT_TIMEOUT)
+    client = poplib.POP3(data["host"], data["port"], timeout=CONNECT_TIMEOUT)
+    if data["security"] == "starttls":
+        client.stls(context=_context(data))
+    return client
+
+
 def _explain(exc: Exception, data: dict[str, Any]) -> MailError:
     where = f"{data['host']}:{data['port']}"
+    text = str(exc)
+    # 476 — 방식이 어긋남: IMAP 으로 붙었는데 POP3 가 답함(+OK …) · POP3 로 붙었는데 IMAP 이 답함(* OK …)
+    if data["protocol"] == "imap" and "+OK" in text:
+        return MailError(f"이 포트({where})는 IMAP 이 아니라 POP3 서버입니다 — 방식을 POP3 로 바꾸거나 IMAP 포트(993)로 바꿔 주세요. 서버 첫인사: {text}", 400)
+    if data["protocol"] == "pop3" and ("* OK" in text or "IMAP" in text.upper()):
+        return MailError(f"이 포트({where})는 POP3 가 아니라 IMAP 서버입니다 — 방식을 IMAP 으로 바꿔 주세요. 서버 첫인사: {text}", 400)
     if isinstance(exc, ssl.SSLCertVerificationError):
         return MailError(f"메일 서버 인증서를 믿을 수 없습니다({where}) — 사내 인증서라면 [인증서 확인] 을 끄고 다시 시험해 보세요. {exc}")
     if isinstance(exc, ssl.SSLError):
@@ -223,10 +254,74 @@ def _explain(exc: Exception, data: dict[str, Any]) -> MailError:
     if isinstance(exc, socket.gaierror):
         return MailError(f"메일 서버 이름을 찾지 못했습니다({data['host']}) — 주소를 확인해 주세요.")
     if isinstance(exc, ConnectionRefusedError):
-        return MailError(f"메일 서버가 연결을 거절했습니다({where}) — 포트가 맞는지, IMAP 이 켜져 있는지 확인해 주세요.")
+        return MailError(f"메일 서버가 연결을 거절했습니다({where}) — 포트가 맞는지, {'POP3' if data['protocol'] == 'pop3' else 'IMAP'} 가 켜져 있는지 확인해 주세요(막힌 포트일 수도).")
     if isinstance(exc, OSError):
         return MailError(f"메일 서버에 연결하지 못했습니다({where}): {exc}")
     return MailError(f"메일 서버와 주고받다 실패했습니다: {type(exc).__name__} {exc}")
+
+
+def _head(raw: bytes, attachments: int | None) -> dict[str, Any]:
+    head = email.message_from_bytes(raw)
+    name, address = parseaddr(_text(head.get("From")))
+    try:
+        when = parsedate_to_datetime(head.get("Date")).strftime("%Y-%m-%d %H:%M") if head.get("Date") else ""
+    except (TypeError, ValueError):
+        when = ""
+    content_type = (head.get("Content-Type") or "").lower()
+    return {"date": when, "from": name or address, "address": address, "subject": _text(head.get("Subject")) or "(제목 없음)",
+            "attachments": attachments,
+            # POP3 는 머리만으로 첨부 수를 셀 수 없다 — multipart/mixed 면 "있음(추정)"
+            "has_attachments": attachments > 0 if attachments is not None else content_type.startswith("multipart/mixed")}
+
+
+def _test_pop3(data: dict[str, Any]) -> dict[str, Any]:
+    """476 — POP3: 연결 → 로그인 → 메일 수(STAT) · 고유 번호(UIDL) → 최근 10통 머리(TOP n 0).
+    **지우지 않는다**(DELE 를 쓰지 않으므로 QUIT 해도 그대로). POP3 에는 폴더가 없어 받은편지함만."""
+    steps: list[str] = []
+    started = time.perf_counter()
+    try:
+        client = _connect_pop(data)
+    except Exception as exc:  # noqa: BLE001
+        raise _explain(exc, data) from exc
+    steps.append("연결")
+    try:
+        welcome = client.getwelcome().decode("utf-8", errors="replace")
+        try:
+            capabilities = sorted(client.capa().keys())
+        except poplib.error_proto:
+            capabilities = []
+        try:
+            client.user(data["user"])
+            client.pass_(data["password"])
+        except poplib.error_proto as exc:
+            raise MailError(f"로그인에 실패했습니다: {exc}. 사용자 이름(썬더버드 계정 설정의 '사용자 이름', 보통 메일 주소 전체 또는 도메인\\사번) · 비밀번호를 확인해 주세요.", 400) from exc
+        steps.append("로그인")
+        total, _size = client.stat()
+        try:
+            uids = {int(line.split()[0]): line.split()[1].decode("ascii", errors="replace")
+                    for line in client.uidl()[1] if len(line.split()) >= 2}
+        except poplib.error_proto:
+            uids = {}
+        steps.append("메일 수 · 고유 번호")
+        messages = []
+        for number in range(total, max(0, total - RECENT), -1):   # 새 것 먼저(POP3 번호는 오래된 것부터)
+            _resp, lines, _octets = client.top(number, 0)
+            item = _head(b"\r\n".join(lines) + b"\r\n\r\n", None)
+            item["uid"] = uids.get(number, "")
+            messages.append(item)
+        steps.append("최근 메일 머리")
+        return {"ok": True, "protocol": "pop3", "elapsed_ms": round((time.perf_counter() - started) * 1000), "steps": steps,
+                "capabilities": capabilities, "welcome": welcome, "folders": [POP3_FOLDER], "folder": POP3_FOLDER,
+                "total": total, "messages": messages, "uidl": bool(uids)}
+    except MailError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise _explain(exc, data) from exc
+    finally:
+        try:
+            client.quit()
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def test(owner: str) -> dict[str, Any]:
@@ -236,6 +331,8 @@ def test(owner: str) -> dict[str, Any]:
         raise MailError("서버 주소와 계정을 먼저 적고 저장해 주세요.", 400)
     if not data["password"]:
         raise MailError("비밀번호를 먼저 적고 저장해 주세요.", 400)
+    if data["protocol"] == "pop3":
+        return _test_pop3(data)
     steps: list[str] = []
     started = time.perf_counter()
     try:
@@ -279,12 +376,15 @@ def test(owner: str) -> dict[str, Any]:
                         except (TypeError, ValueError):
                             when = ""
                         messages.append({"date": when, "from": name or address, "address": address,
-                                         "subject": _text(head.get("Subject")) or "(제목 없음)", "attachments": _attachments(row[0])})
+                                         "subject": _text(head.get("Subject")) or "(제목 없음)", "attachments": _attachments(row[0]),
+                                         "has_attachments": False})
                     elif isinstance(row, bytes) and messages:
                         messages[-1]["attachments"] += _attachments(row)
             messages.reverse()   # 새 것 먼저
         steps.append("최근 메일 머리")
-        return {"ok": True, "elapsed_ms": round((time.perf_counter() - started) * 1000), "steps": steps,
+        for item in messages:
+            item["has_attachments"] = item["attachments"] > 0
+        return {"ok": True, "protocol": "imap", "elapsed_ms": round((time.perf_counter() - started) * 1000), "steps": steps,
                 "capabilities": capabilities, "folders": folders[:200], "folder": data["folder"],
                 "total": total, "messages": messages}
     except MailError:

@@ -137,3 +137,72 @@ def test_only_server_pc(env):
     for who in ("leader", "member"):
         assert env[who].get("/api/mailbox").status_code == 403, who
         assert env[who].post("/api/mailbox/test").status_code == 403, who
+
+
+class FakePop:
+    """476 — 사내 Exchange POP3(995). 오래된 것부터 1 · 2 · 3 번."""
+
+    def __init__(self, state):
+        self.state = state
+
+    def getwelcome(self):
+        return b"+OK The Microsoft Exchange POP3 service is ready."
+
+    def capa(self):
+        return {"TOP": [], "UIDL": [], "USER": []}
+
+    def user(self, name):
+        self.state["user"] = name
+
+    def pass_(self, password):
+        if password != "pw-ok":
+            raise mailbox.poplib.error_proto("-ERR Logon failure: unknown user name or bad password.")
+
+    def stat(self):
+        return 3, 9000
+
+    def uidl(self):
+        return b"+OK", [b"1 AAA1", b"2 AAA2", b"3 AAA3"], 30
+
+    def top(self, number, lines):
+        self.state.setdefault("top", []).append((number, lines))
+        kind = b"multipart/mixed; boundary=x" if number == 3 else b"text/plain"
+        return b"+OK", HEADER.replace(b"\r\n\r\n", b"").split(b"\r\n") + [b"Content-Type: " + kind], 100
+
+    def dele(self, number):   # 쓰면 안 된다
+        self.state["dele"] = number
+
+    def quit(self):
+        self.state["quit"] = True
+
+
+def test_pop3_reads_inbox_heads_without_deleting(env, monkeypatch):
+    owner, state = env["owner"], env["state"]
+    monkeypatch.setattr(mailbox, "_connect_pop", lambda data: FakePop(state))
+    saved = owner.put("/api/mailbox", json={"protocol": "pop3", "host": "mail.example.com", "port": 995, "user": "domain\\leader",
+                                            "password": "pw-ok"}).json()
+    assert saved["protocol"] == "pop3"
+    result = owner.post("/api/mailbox/test").json()
+    assert result["protocol"] == "pop3" and result["folders"] == ["받은편지함"] and result["total"] == 3
+    assert [m["uid"] for m in result["messages"]] == ["AAA3", "AAA2", "AAA1"]          # 새 것 먼저
+    assert [n for n, _ in state["top"]] == [3, 2, 1] and all(lines == 0 for _, lines in state["top"])   # 머리만
+    assert result["messages"][0]["has_attachments"] is True and result["messages"][1]["has_attachments"] is False
+    assert result["messages"][0]["subject"] == "주간 설비 점검 결과" and result["messages"][0]["from"] == "김서연"
+    assert "dele" not in state and state["quit"] is True and state["user"] == "domain\\leader"
+    assert "POP3" in result["welcome"] and result["uidl"] is True
+    owner.put("/api/mailbox", json={"password": "wrong"})
+    bad = owner.post("/api/mailbox/test")
+    assert bad.status_code == 400 and "로그인에 실패" in bad.json()["detail"]
+
+
+def test_protocol_mismatch_explained(env, monkeypatch):
+    owner = env["owner"]
+    owner.put("/api/mailbox", json={"protocol": "imap", "host": "mail.example.com", "port": 995, "user": "u", "password": "pw-ok"})
+
+    def pop_answers(data):
+        raise imaplib.IMAP4.error("invalid greeting: +OK The Microsoft Exchange POP3 service is ready.")
+
+    monkeypatch.setattr(mailbox, "_connect", pop_answers)
+    detail = owner.post("/api/mailbox/test").json()["detail"]
+    assert "POP3 서버입니다" in detail and "방식을 POP3 로" in detail
+    assert owner.put("/api/mailbox", json={"protocol": "smtp"}).status_code == 400

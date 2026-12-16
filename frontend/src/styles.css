@@ -4445,7 +4445,8 @@ button.chip:is(.on, [aria-pressed="true"], [aria-selected="true"]) :is(b, .muted
 
 /* 475 — 설정 › 시험: 메일 서버 연결(IMAP) — 두 칸 아래 가로 전체 */
 .llm-test > .mail-card { grid-column: 1 / -1; }
-.mail-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 0.7fr); gap: 0 12px; }
+.mail-grid { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 0.7fr); gap: 0 12px; }
+.mail-grid .mail-user { grid-column: span 2; }
 .mail-grid .mail-user, .mail-grid .mail-pass { grid-column: span 1; }
 .mail-grid .mail-folder { grid-column: span 1; }
 @media (max-width: 900px) { .mail-grid { grid-template-columns: minmax(0, 1fr); } }

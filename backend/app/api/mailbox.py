@@ -16,6 +16,7 @@ def _owner() -> str:
 
 
 class MailSettings(BaseModel):
+    protocol: str | None = None   # 476 — imap · pop3
     host: str | None = Field(default=None, max_length=253)
     port: int | None = None
     security: str | None = None

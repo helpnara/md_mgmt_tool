@@ -8121,11 +8121,17 @@ async function main() {
     }
   });
 
-  await check("설정 › 시험 — 메일 서버 연결(IMAP): 저장 · 비밀번호는 돌려주지 않음 · 못 닿으면 까닭 · 결과 표 (475)", async () => {
+  await check("설정 › 시험 — 메일 서버 연결(IMAP · POP3): 방식별 포트 · 저장 · 비밀번호는 돌려주지 않음 · 못 닿으면 까닭 · 결과 표 (475 · 476)", async () => {
     let configFile = "";
     try {
       await go("#/settings?tab=test");
       await page.locator("[data-testid=mail-settings]").waitFor({ timeout: 8000 });
+      // 476 — POP3 를 고르면 995 · 폴더 칸은 받은편지함으로 잠김, IMAP 으로 돌아오면 993
+      await page.locator("[data-testid=mail-protocol]").selectOption("pop3");
+      equal(await page.locator("[data-testid=mail-port]").inputValue(), "995", "POP3 포트");
+      expect(await page.locator("[data-testid=mail-folder]").isDisabled(), "POP3 — 폴더 없음");
+      await page.locator("[data-testid=mail-protocol]").selectOption("imap");
+      equal(await page.locator("[data-testid=mail-port]").inputValue(), "993", "IMAP 포트");
       // 보안을 STARTTLS 로 바꾸면 포트가 143 으로
       await page.locator("[data-testid=mail-security]").selectOption("starttls");
       equal(await page.locator("[data-testid=mail-port]").inputValue(), "143", "STARTTLS 포트");

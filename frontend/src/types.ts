@@ -2266,6 +2266,8 @@ export interface LlmChatResult {
 /** 475 — 메일 서버(IMAP) 연결 설정(사람별 — 지금은 팀장). 비밀번호는 돌려주지 않는다 */
 export interface MailSettings {
   owner: string;
+  /** 476 — imap · pop3(사내 Exchange 가 995 만 연 경우) */
+  protocol: "imap" | "pop3";
   host: string;
   port: number;
   security: "ssl" | "starttls" | "none";
@@ -2284,5 +2286,8 @@ export interface MailTestResult {
   folders: string[];
   folder: string;
   total: number;
-  messages: { date: string; from: string; address: string; subject: string; attachments: number }[];
+  messages: { date: string; from: string; address: string; subject: string; attachments: number | null; has_attachments: boolean; uid?: string }[];
+  protocol?: "imap" | "pop3";
+  welcome?: string;
+  uidl?: boolean;
 }
