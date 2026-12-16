@@ -8210,7 +8210,14 @@ async function main() {
     await detail.waitFor({ timeout: 8000 });
     expect(!(await page.locator("[data-testid=mail-body]").inputValue()).includes("Original Message"), "회신 인용을 걷음");
     expect(await page.locator("[data-testid=mail-attachments] input[type=checkbox]").first().isChecked(), "첨부 기본 넣기");
-    await page.locator("[data-testid=mail-project-input]").fill(seeded.projectA);
+    // 483 — [다른 과제]는 이름으로 찾고, 줄에 작은 번호 + 이름
+    const titleA = (await api.get(`/api/projects/${seeded.projectA}`)).title;
+    await page.locator("[data-testid=mail-project-input]").fill(titleA.slice(0, 4));
+    const pickRow = page.locator("[data-testid=mail-project-input-list] li", { hasText: titleA }).first();
+    await pickRow.waitFor({ timeout: 8000 });
+    expect((await pickRow.locator(".project-picker-id").innerText()).trim() === seeded.projectA, "작은 번호 + 이름 줄");
+    await pickRow.click();
+    expect((await page.locator("[data-testid=mail-project-input-chosen]").innerText()).includes(titleA), "고른 과제 이름이 보임");
     await page.locator("[data-testid=mail-save]").click();
     await page.locator("[data-testid=mail-saved]").waitFor({ timeout: 8000 });
     const entries = await api.get(`/api/projects/${seeded.projectA}/entries`);

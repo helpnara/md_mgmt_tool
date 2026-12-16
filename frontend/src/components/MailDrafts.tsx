@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import ProjectPicker from "./ProjectPicker";
 import { Inbox, Mail } from "lucide-react";
 import { api } from "../api";
 import { isManager } from "../me";
@@ -177,7 +178,7 @@ export default function MailDrafts({ query }: { query: string }) {
           {checked.size > 0 && (
             <div className="mail-bulk" data-testid="mail-bulk">
               <span>고른 {checked.size}건 →</span>
-              <input list="mail-project-options" value={bulkProject} placeholder="과제 번호" onChange={(e) => setBulkProject(e.target.value)} />
+              <ProjectPicker projects={projects} value={bulkProject} onPick={setBulkProject} testId="mail-bulk-project" />
               <button type="button" className="primary small" disabled={!bulkProject} onClick={() => void assign()}>이 과제로 한꺼번에</button>
               <button type="button" className="ghost small" onClick={() => setChecked(new Set())}>고르기 풀기</button>
             </div>
@@ -205,10 +206,9 @@ export default function MailDrafts({ query }: { query: string }) {
               </ul>
             </div>
           ))}
-          <datalist id="mail-project-options">{projects.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</datalist>
         </div>
         {selected ? (
-          <DraftPanel key={selected} id={selected} titles={titles} focusProject={focusProject} onChanged={load} />
+          <DraftPanel key={selected} id={selected} titles={titles} projects={projects} focusProject={focusProject} onChanged={load} />
         ) : (
           <div className="card mail-detail muted">왼쪽에서 초안을 고르세요.</div>
         )}
@@ -217,7 +217,7 @@ export default function MailDrafts({ query }: { query: string }) {
   );
 }
 
-function DraftPanel({ id, titles, focusProject, onChanged }: { id: string; titles: Map<string, string>; focusProject: string; onChanged: () => void }) {
+function DraftPanel({ id, titles, projects, focusProject, onChanged }: { id: string; titles: Map<string, string>; projects: Project[]; focusProject: string; onChanged: () => void }) {
   const [draft, setDraft] = useState<MailDraft | null>(null);
   const [form, setForm] = useState({ title: "", body: "", project_id: "", include: new Set<string>() });
   const [busy, setBusy] = useState(false);
@@ -290,10 +290,10 @@ function DraftPanel({ id, titles, focusProject, onChanged }: { id: string; title
               </label>
             ))}
             {draft.candidates.length === 0 && <span className="muted">권할 과제를 찾지 못했습니다 — 아래에서 고르세요.</span>}
-            <label className="inline-label">다른 과제
-              <input list="mail-project-options" value={draft.candidates.some((c) => c.project_id === form.project_id) ? "" : form.project_id}
-                placeholder="과제 번호" data-testid="mail-project-input" onChange={(e) => setForm({ ...form, project_id: e.target.value.trim() })} />
-            </label>
+            <div className="inline-label mail-other-project">다른 과제
+              <ProjectPicker projects={projects} value={draft.candidates.some((c) => c.project_id === form.project_id) ? "" : form.project_id}
+                testId="mail-project-input" onPick={(pid) => setForm({ ...form, project_id: pid })} />
+            </div>
           </div>
           <label className="mail-field">제목
             <input value={form.title} maxLength={100} data-testid="mail-title" onChange={(e) => setForm({ ...form, title: e.target.value })} />

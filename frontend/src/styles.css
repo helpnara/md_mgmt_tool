@@ -4497,3 +4497,17 @@ button.chip:is(.on, [aria-pressed="true"], [aria-selected="true"]) :is(b, .muted
   .mail-layout > .mail-detail { position: sticky; top: calc(var(--header-h, 67px) + 12px);
     max-height: calc(100vh - var(--header-h, 67px) - 24px); overflow-y: auto; overscroll-behavior: contain; }
 }
+
+/* 483 — 과제 고르기(번호 작게 + 이름) */
+.project-picker { position: relative; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.project-picker > input { width: 220px; flex: none; }
+.project-picker-chosen { font-weight: 600; }
+.project-picker-chosen small { font-weight: 400; margin-right: 2px; }
+.project-picker-list { position: absolute; top: calc(100% + 4px); left: 0; z-index: 30; width: min(460px, 80vw); max-height: 320px; overflow-y: auto;
+  margin: 0; padding: 4px; list-style: none; background: var(--surface, #fff); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.12); }
+.project-picker-list li { display: flex; align-items: baseline; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.project-picker-list li.on { background: var(--accent-soft, #eef3ff); }
+.project-picker-id { color: var(--muted); font-size: 0.78em; flex: none; font-variant-numeric: tabular-nums; }
+.project-picker-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.project-picker-list li .tag { flex: none; }
+.project-picker-empty { cursor: default; }
