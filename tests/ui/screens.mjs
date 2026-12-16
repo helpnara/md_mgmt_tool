@@ -8226,22 +8226,6 @@ async function main() {
     expect(saved && saved.body.includes("477.pdf"), "진행일지 + 첨부 링크");
     const csv = await (await fetch(`${BASE}/api/mail-drafts/log.csv`)).text();
     expect(csv.includes("진행일지로 저장") && csv.includes("seoyeon@example.com"), "분류 기록");
-    // 485 — [이미 진행일지 반영 완료]: 일지는 만들지 않고 넘김, 맞힌 과제로 기록
-    const eml2 = eml.replace("<screens-477@example.com>", "<screens-485@example.com>").replace(b64("RE: 477 점검 결과 공유"), b64("485 주간 공유"));
-    const form2 = new FormData();
-    form2.append("file", new Blob([eml2]), "485.eml");
-    await fetch(`${BASE}/api/mail-drafts/import`, { method: "POST", body: form2 });
-    await go("#/mail");
-    await page.locator("[data-testid=mail-item]", { hasText: "485 주간 공유" }).locator(".mail-item-open").click();
-    await page.locator("[data-testid=mail-detail]").waitFor({ timeout: 8000 });
-    await page.locator("[data-testid=mail-project-input]").fill(titleA.slice(0, 4));
-    await page.locator("[data-testid=mail-project-input-list] li", { hasText: titleA }).first().click();
-    const entryCount = async () => { const r = await api.get(`/api/projects/${seeded.projectA}/entries`); return (Array.isArray(r) ? r : r.items).length; };
-    const countBefore = await entryCount();
-    await page.locator("[data-testid=mail-already]").click();
-    await page.locator("[data-testid=mail-already-done]").waitFor({ timeout: 8000 });
-    equal(await entryCount(), countBefore, "일지를 새로 만들지 않음");
-    expect((await (await fetch(`${BASE}/api/mail-drafts/log.csv`)).text()).includes("이미 진행일지 반영"), "맞힌 과제로 기록");
     // 482 — 목록을 내려도 오른쪽 초안이 화면을 따라온다(머리 띠 아래에 붙음)
     await page.setViewportSize({ width: 1440, height: 600 });
     await go("#/mail");
@@ -8268,6 +8252,22 @@ async function main() {
     } finally {
       await page.unroute("**/api/mail-drafts/fetch");
     }
+    // 485 — [이미 진행일지 반영 완료]: 일지는 만들지 않고 넘김, 맞힌 과제로 기록
+    const eml2 = eml.replace("<screens-477@example.com>", "<screens-485@example.com>").replace(b64("RE: 477 점검 결과 공유"), b64("485 주간 공유"));
+    const form2 = new FormData();
+    form2.append("file", new Blob([eml2]), "485.eml");
+    await fetch(`${BASE}/api/mail-drafts/import`, { method: "POST", body: form2 });
+    await go("#/mail");
+    await page.locator("[data-testid=mail-item]", { hasText: "485 주간 공유" }).locator(".mail-item-open").click();
+    await page.locator("[data-testid=mail-detail]").waitFor({ timeout: 8000 });
+    await page.locator("[data-testid=mail-project-input]").fill(titleA.slice(0, 4));
+    await page.locator("[data-testid=mail-project-input-list] li", { hasText: titleA }).first().click();
+    const entryCount = async () => { const r = await api.get(`/api/projects/${seeded.projectA}/entries`); return (Array.isArray(r) ? r : r.items).length; };
+    const countBefore = await entryCount();
+    await page.locator("[data-testid=mail-already]").click();
+    await page.locator("[data-testid=mail-already-done]").waitFor({ timeout: 8000 });
+    equal(await entryCount(), countBefore, "일지를 새로 만들지 않음");
+    expect((await (await fetch(`${BASE}/api/mail-drafts/log.csv`)).text()).includes("이미 진행일지 반영"), "맞힌 과제로 기록");
   });
 
   console.log("\n[76] 표 폭 다시 · 명부 두 단 · 설정 반영 작은 보완 (TODO 278 · 276)");

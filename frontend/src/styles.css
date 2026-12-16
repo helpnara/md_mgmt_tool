@@ -4503,10 +4503,10 @@ button.chip:is(.on, [aria-pressed="true"], [aria-selected="true"]) :is(b, .muted
 .project-picker > input { width: 220px; flex: none; }
 .project-picker-chosen { font-weight: 600; }
 .project-picker-chosen small { font-weight: 400; margin-right: 2px; }
-.project-picker-list { position: absolute; top: calc(100% + 4px); left: 0; z-index: 30; width: min(460px, 80vw); max-height: 320px; overflow-y: auto;
-  margin: 0; padding: 4px; list-style: none; background: var(--surface, #fff); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.12); }
-.project-picker-list li { display: flex; align-items: baseline; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
-.project-picker-list li.on { background: var(--accent-soft, #eef3ff); }
+.project-picker-list { position: absolute; top: calc(100% + 4px); left: 0; z-index: var(--z-dropdown); width: min(460px, 80vw); max-height: 320px; overflow-y: auto;
+  margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-3); }
+.project-picker-list li { display: flex; align-items: baseline; gap: 8px; padding: 6px 8px; border-radius: var(--radius-sm); cursor: pointer; }
+.project-picker-list li.on { background: var(--accent-soft); }
 .project-picker-id { color: var(--muted); font-size: 0.78em; flex: none; font-variant-numeric: tabular-nums; }
 .project-picker-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .project-picker-list li .tag { flex: none; }
