@@ -1675,6 +1675,20 @@ async function main() {
     equal(said, listed, "대시보드가 적은 수와 보고 대상 목록의 줄 수");
   });
 
+  await check("휴대폰 폭(390px)에서도 화면이 옆으로 밀리지 않는다 (487 A6)", async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    try {
+      const first = (await api.get("/api/projects"))[0];
+      for (const hash of ["#/", "#/intakes", "#/projects", ...(first ? [`#/projects/${first.id}`] : []), "#/roadmap", "#/reports", "#/history", "#/skills", "#/settings", "#/help"]) {
+        await go(hash);
+        const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        equal(over, 0, `${hash} 에서 가로로 ${over}px 넘침(390px)`);
+      }
+    } finally {
+      await page.setViewportSize({ width: 1440, height: 900 });
+    }
+  });
+
   await check("좁은 화면에서도 목록이 옆으로 밀리지 않는다", async () => {
     // 1366×768 에 윈도우 125% 배율이면 뷰포트가 1093px 다 — 사내 노트북의 표준 (TODO 83).
     await page.setViewportSize({ width: 1093, height: 900 });

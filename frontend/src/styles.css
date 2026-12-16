@@ -4569,3 +4569,18 @@ main h1, main h2, main h3 { letter-spacing: -0.015em; }
 .entry-actions button.ghost.danger { border-color: transparent; background: transparent; }
 .app-header .nav-toggle, .app-header .nav-toggle[aria-expanded="true"] { background: transparent; color: var(--header-text); border-color: var(--header-line); }
 .app-header .nav-toggle[aria-expanded="true"] { background: var(--header-nav-active); }
+
+/* 487 A6(느린 가족 TODO 35 U10) — 휴대폰 폭(390px)에서 화면이 옆으로 밀리지 않게. 휴대폰 화면을 따로 만들지는 않고 넘침만 막는다:
+   단추 줄은 다음 줄로, 탭 줄 · 넓은 표는 그 안에서만 옆으로 굴림 */
+@media (max-width: 600px) {
+  .detail-head { flex-wrap: wrap; }
+  .detail-actions, .entry-actions, .timeline-actions { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+  .detail-head > .detail-actions { flex: 1 1 100%; }
+  .detail-head > :first-child { flex: 1 1 100%; min-width: 0; }
+  .detail-head h1, .detail-head .meta-line { overflow-wrap: anywhere; }
+  .detail-head .meta-line { flex-wrap: wrap; white-space: normal; }
+  .detail-head .meta-line > * { white-space: normal; min-width: 0; }
+  .view-tabs, .settings-tabs { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
+  .view-tabs > *, .settings-tabs > * { flex: none; }
+  main table.grid { display: block; max-width: 100%; overflow-x: auto; }
+}
