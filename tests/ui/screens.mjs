@@ -1688,16 +1688,7 @@ async function main() {
     await page.setViewportSize({ width: 1440, height: 900 });
   });
 
-  await check("긴 vault 경로가 머리글을 무너뜨리지 않는다", async () => {
-    await go("#/");
-    const before = await page.evaluate(() => document.querySelector(".app-header").offsetHeight);
-    await page.evaluate(() => {
-      document.querySelector(".vault-path").textContent =
-        "\\\\사내서버\\연구소\\소재개발팀\\권경락\\문서\\느린나이테\\vault\\2026";
-    });
-    const after = await page.evaluate(() => document.querySelector(".app-header").offsetHeight);
-    equal(after, before, "경로가 길어지자 머리글이 줄바꿈됐다");
-  });
+  // 487 A5 — "긴 vault 경로가 머리글을 무너뜨리지 않는다"는 뺐다(경로를 머리 띠에서 뺐으므로)
 
   await check("홈이 효과 금액의 분모를 함께 적는다", async () => {
     // 화살표만 있으면 "기대 대비 달성률" 로 읽힌다 (TODO 86).

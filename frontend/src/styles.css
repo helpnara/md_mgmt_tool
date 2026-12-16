@@ -27,28 +27,36 @@
      Nimbus 값 그대로: primary(파랑) · success · warning · danger 의 interactive · surface · text, neutral 단계.
      이 앱이 더한 것: 단계 사이의 연한 칸(…-100 · -150 · -200), AI 보라(보고 단추 · 189), 갈색 confirm(확정 · 착수 — Nimbus 에 없다),
      구분 색(sky · teal · cyan · lime · indigo — 상태 · 속성 딱지처럼 서로 달라 보여야 하는 것). */
-  /* 회색 */
+  /* 회색 — 486 안 B: 살짝 푸른 쿨 그레이(회사 톤) */
   --neutral-0: #FFFFFF;
-  --neutral-50: #FAFAFA;
-  --neutral-100: #F6F6F6;
-  --neutral-150: #EEEEEE;
-  --neutral-200: #E7E7E7;
-  --neutral-300: #D1D1D1;
-  --neutral-400: #B0B0B0;
-  --neutral-500: #888888;
-  --neutral-600: #6D6D6D;
-  --neutral-700: #5D5D5D;
-  --neutral-800: #3A3A3A;
-  --neutral-900: #0A0A0A;
-  /* 파랑 — 만들기 · 저장 · 고른 것 */
-  --primary-50: #EEF5FF;
-  --primary-100: #DCEAFE;
-  --primary-200: #C2DAFD;
-  --primary-300: #96C1FC;
-  --primary-500: #0059D5;
-  --primary-600: #00429F;
-  --primary-700: #00347D;
-  --primary-800: #00255A;
+  --neutral-50: #F8F9FB;
+  --neutral-100: #F2F4F7;
+  --neutral-150: #EAEDF1;
+  --neutral-200: #E1E5EB;
+  --neutral-300: #CBD1DA;
+  --neutral-400: #A6AEBA;
+  --neutral-500: #7E8794;
+  --neutral-600: #636C79;
+  --neutral-700: #4D5562;
+  --neutral-800: #2E343D;
+  --neutral-900: #141820;
+  /* 남색 — 만들기 · 저장 · 고른 것 (486 안 B — 차분한 남색, 전 파랑 #0059D5) */
+  --primary-50: #EEF2F8;
+  --primary-100: #DCE4F0;
+  --primary-200: #BCCAE0;
+  --primary-300: #8EA5CA;
+  --primary-500: #1F3F73;
+  --primary-600: #173260;
+  --primary-700: #11274A;
+  --primary-800: #0B1B33;
+  /* 486 안 B — 남색 머리 띠 */
+  --header-bg: var(--primary-700);
+  --header-border: var(--primary-800);
+  --header-text: var(--neutral-0);
+  --header-nav: #C9D3E3;
+  --header-nav-hover: rgba(255, 255, 255, 0.10);
+  --header-nav-active: rgba(255, 255, 255, 0.16);
+  --header-line: rgba(255, 255, 255, 0.35);
   /* 초록 */
   --success-50: #F0FDF8;
   --success-100: #DEFEF2;
@@ -143,10 +151,10 @@
   --shadow-3: 0 3px 6px 0 var(--neutral-300), 0 0 1px 0 var(--neutral-500);
   --shadow-4: 0 12px 16px 0 var(--neutral-300), 0 0 1px 0 var(--neutral-500);
   --shadow-5: 0 24px 32px 0 var(--neutral-300), 0 0 1px 0 var(--neutral-500);
-  /* 글자 — Nimbus caption 12 · body 14 · 16 · 20 · 24 · 28 */
-  --fs-xs: 12px;
-  --fs-sm: 14px;
-  --fs-md: 16px;
+  /* 글자 — 486: 한 단계 키움(느린 가족 v123 과 같은 기준) — 보조 13 · 본문 15 · 큰 본문 17 · 20 · 24 · 28. 단추 · 칸 높이는 그대로 */
+  --fs-xs: 13px;
+  --fs-sm: 15px;
+  --fs-md: 17px;
   --fs-lg: 20px;
   --fs-xl: 24px;
   --fs-2xl: 28px;
@@ -290,7 +298,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 24px 28px 64px; }
 .grid tfoot .total-note { margin-left: 4px; font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
 .grid tfoot tr:hover { background: none; }
 
-.project-id { display: block; font-size: var(--fs-xs); color: var(--muted); font-family: ui-monospace, monospace; }
+.project-id { display: block; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 .project-title { font-weight: 600; }
 
 .status { display: inline-block; padding: 2px 10px; border-radius: var(--radius-pill); font-size: var(--fs-xs); background: var(--neutral-150); color: var(--neutral-800); white-space: nowrap; }
@@ -358,7 +366,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 24px 28px 64px; }
 .entry { border-left: 3px solid var(--accent); }
 .entry-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .entry-head h3 { display: inline; margin-right: 8px; font-size: var(--fs-md); }
-.entry-date { display: block; font-size: var(--fs-xs); color: var(--muted); font-family: ui-monospace, monospace; }
+.entry-date { display: block; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 .entry-actions { display: flex; gap: 6px; }
 .entry-editor { border-left: 3px solid var(--warn); }
 
@@ -451,7 +459,7 @@ button { white-space: nowrap; }
 .report-list li.draft { border-left: 3px solid var(--warn); }
 .report-open { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; background: none; border: none; color: var(--text); text-align: left; padding: 6px 8px; }
 .report-open:hover { background: var(--accent-soft); border-radius: var(--radius-control); }
-.report-date { flex: 0 0 auto; font-family: ui-monospace, monospace; font-size: var(--fs-xs); color: var(--muted); }
+.report-date { flex: 0 0 auto; font-variant-numeric: tabular-nums; font-size: var(--fs-xs); color: var(--muted); }
 .report-title { font-weight: 600; }
 .frozen-tag { margin-left: 8px; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--neutral-200); color: var(--neutral-800); font-size: var(--fs-xs); }
 .draft-tag { flex: 0 0 auto; margin-left: 8px; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--warning-150); color: var(--warning-700); font-size: var(--fs-xs); }
@@ -4216,7 +4224,7 @@ button.due-guess:hover { background: var(--neutral-50); }
 
 
 /* ── 442 글자 크게 — 토큰만 한 단계(배치는 그대로). 머리 띠 [가+] 로 켜고 이 PC 에 기억 ───────────────── */
-html.font-large { --control-h: 40px; --control-h-sm: 32px; --fs-xs: 13.5px; --fs-sm: 15.5px; --fs-md: 17px; --fs-lg: 21px; --fs-xl: 26px; --fs-2xl: 30px; }
+html.font-large { --control-h: 40px; --control-h-sm: 32px; --fs-xs: 14.5px; --fs-sm: 16.5px; --fs-md: 18.5px; --fs-lg: 21px; --fs-xl: 26px; --fs-2xl: 30px; }
 .font-toggle { min-width: 38px; padding: 0 8px; font-weight: 700; }
 .font-toggle.on { background: var(--primary-50); color: var(--primary-600); border-color: var(--primary-500); }
 
@@ -4541,3 +4549,23 @@ button.chip:is(.on, [aria-pressed="true"], [aria-selected="true"]) :is(b, .muted
 
 /* 490 — 메일 초안의 넣을 곳이 접수(검토 중)일 때 */
 .tag.intake-tag { background: var(--ai-50); color: var(--ai-600); border-color: var(--ai-200); }
+
+/* ── 486 안 B — 회사 톤: 남색 머리 띠 · 자리 맞춘 숫자 · 조용한 단추 (2026-12-16) ───────────────────────── */
+body { letter-spacing: -0.005em; }
+table, td, th { font-variant-numeric: tabular-nums; }
+main h1, main h2, main h3 { letter-spacing: -0.015em; }
+.app-header { background: var(--header-bg); border-bottom-color: var(--header-border); }
+.app-header .brand { color: var(--header-text); }
+.nav a { font-size: var(--fs-sm); font-weight: 500; }
+.app-header .nav a { color: var(--header-nav); }
+.app-header .nav a:hover { background: var(--header-nav-hover); color: var(--header-text); }
+.app-header .nav a.active { background: var(--header-nav-active); color: var(--header-text); }
+.app-header button.ghost { background: transparent; color: var(--header-text); border-color: var(--header-line); }
+.app-header button.ghost:hover:not(:disabled) { background: var(--header-nav-hover); border-color: var(--header-text); color: var(--header-text); filter: none; }
+.app-header input { border-color: transparent; }
+/* 진행일지 카드의 여러 단추 — 테두리 없는 글 단추, 올리면 단추 모양. [삭제]는 흰 바탕 빨간 글만 */
+.entry-actions button.ghost:not(.danger) { border-color: transparent; background: transparent; color: var(--neutral-700); }
+.entry-actions button.ghost:not(.danger):hover:not(:disabled) { border-color: var(--border); background: var(--surface); color: var(--text); }
+.entry-actions button.ghost.danger { border-color: transparent; background: transparent; }
+.app-header .nav-toggle, .app-header .nav-toggle[aria-expanded="true"] { background: transparent; color: var(--header-text); border-color: var(--header-line); }
+.app-header .nav-toggle[aria-expanded="true"] { background: var(--header-nav-active); }

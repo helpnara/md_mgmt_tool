@@ -399,7 +399,8 @@ export default function App() {
               if (event.key === "Escape") setPreviewOpen(false);
               else if (previewKeys.current?.(event)) event.stopPropagation(); // 358 — ↑↓ · 고른 줄의 Enter
             }}
-            placeholder="검색 ( / ) — 낱말 여럿 · 담당:이름 · 태그: · 상태: · 연도:"
+            placeholder="찾기 ( / )"
+            title="낱말 여럿 · 담당:이름 · 태그: · 상태: · 연도: 로 좁혀 찾습니다 (486 · 487 A5 — 문법은 마우스를 올리면)"
             aria-label="검색"
             ref={searchRef}
           />
@@ -418,12 +419,7 @@ export default function App() {
             공유 중 <code>{meta.share.url}</code> · 오늘 {meta.share.visitors}명
           </span>
         )}
-        {/* 길면 잘린다 — 마우스를 올리면 전체 경로가 보인다 (TODO 88). 바깥에는 경로를 주지 않는다 (191). */}
-        {meta.vault && (
-          <span className="vault-path" title={`데이터 위치: ${meta.vault}`}>
-            {meta.vault}
-          </span>
-        )}
+        {/* 487 A5 — 데이터 폴더 경로는 머리 띠에서 뺐다(설정 › 보관과 백업 › 데이터 위치에 있음). 머리 띠는 메뉴 · 찾기만 */}
         {/* 누구로 열었나 (TODO 247) — 팀장 PC 는 "팀장 · 주소", 공유를 켠 서버 PC 는 "관리자" */}
         {meInfo.role === "leader" && (
           <span className="role-chip role-leader" data-role-chip title="명부의 팀장 PC 로 알아봤습니다 — 서버 운영(데이터 위치 · 자동 백업 폴더 · 되살리기 · 팀장 지정)은 서버 PC 에서 합니다">
