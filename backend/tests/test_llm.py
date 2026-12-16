@@ -154,3 +154,27 @@ def test_connection_check_pings_saved_model(env):
     assert bad["ok"] is True and bad["ping"]["ok"] is False and "모델을 쓸 수 없습니다" in bad["ping"]["message"]
     owner.put("/api/llm", json={"model": "qwen-typo"})
     assert owner.post("/api/llm/models").json()["model_listed"] is False
+
+
+def test_report_ai_summary_through_llm(env):
+    """473 — 보고 편집 [AI 요약 프롬프트]의 글을 사내 LLM 에 보내 요약 — 서버 · 팀장 PC 만, 켜져 있을 때만."""
+    owner, seen = env["owner"], env["seen"]
+    project = owner.post("/api/projects", json={"title": "요약 시험 과제", "owners": ["가팀원"]}).json()["id"]
+    owner.post(f"/api/projects/{project}/entries", json={"date": "2026-12-15", "title": "시험 일지", "body": "설비 데이터 수집 완료"})
+    report = owner.post(f"/api/projects/{project}/reports/draft", json={"report_date": "2026-12-16"}).json()
+    rid = report["id"]
+    # 꺼져 있으면 화면은 [복사]만(llm False) · 요약은 409
+    assert owner.get(f"/api/reports/{rid}/ai-prompt").json()["llm"] is False
+    assert owner.post(f"/api/reports/{rid}/ai-summary", json={"level": "bonbu", "past": 0}).status_code == 409
+    owner.put("/api/llm", json={"url": "http://10.0.0.50:8000/v1", "enabled": True, "api_key": "sk-secret-123456", "model": "qwen-main"})
+    assert owner.get(f"/api/reports/{rid}/ai-prompt").json()["llm"] is True
+    assert env["leader"].get(f"/api/reports/{rid}/ai-prompt").json()["llm"] is True
+    done = owner.post(f"/api/reports/{rid}/ai-summary", json={"level": "bonbu", "past": 0}).json()
+    sent = json.loads(seen[-1].content)
+    prompt = owner.get(f"/api/reports/{rid}/ai-prompt", params={"level": "bonbu", "past": 0}).json()["text"].strip()
+    assert sent["messages"][-1]["content"] == prompt and done["text"] == f"답: {prompt}" and done["sent_model"] == "qwen-main"
+    # 팀장 PC 도 쓴다 · 팀원 · 읽기 전용은 못 쓴다
+    assert env["leader"].post(f"/api/reports/{rid}/ai-summary", json={"level": "sil"}).status_code == 200
+    assert env["member"].post(f"/api/reports/{rid}/ai-summary", json={"level": "sil"}).status_code == 403
+    assert env["viewer"].post(f"/api/reports/{rid}/ai-summary", json={"level": "sil"}).status_code == 403
+    assert owner.post("/api/reports/99999/ai-summary", json={"level": "sil"}).status_code == 404

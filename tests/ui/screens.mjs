@@ -660,6 +660,47 @@ async function main() {
     }
   });
 
+  await check("AI 요약 프롬프트 — 사내 LLM 이 켜져 있으면 [복사] 옆 [사내 LLM 요약], 답은 아래에 · 꺼지면 [복사]만 (473)", async () => {
+    const fake = createHttp((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => (body += chunk));
+      req.on("end", () => {
+        res.setHeader("content-type", "application/json");
+        if (req.url.endsWith("/models")) return res.end(JSON.stringify({ data: [{ id: "qwen-test" }] }));
+        const last = JSON.parse(body).messages.at(-1).content;
+        res.end(JSON.stringify({ model: "qwen-test", choices: [{ message: { content: `요약답 ${last.length}자` }, finish_reason: "stop" }],
+          usage: { total_tokens: 9 } }));
+      });
+    });
+    await new Promise((resolve) => fake.listen(0, "127.0.0.1", resolve));
+    let configFile = "";
+    try {
+      // 꺼져 있으면 [복사]만
+      await go(`#/projects/${seeded.projectA}?report=${seeded.draft}`);
+      await page.getByRole("button", { name: "AI 요약 프롬프트" }).click();
+      await page.locator(".ai-prompt-box").waitFor({ timeout: 8000 });
+      equal(await page.locator("[data-testid=ai-summary]").count(), 0, "꺼짐 — [사내 LLM 요약] 없음");
+      const saved = await api.put("/api/llm", { url: `http://127.0.0.1:${fake.address().port}`, model: "qwen-test", enabled: true });
+      configFile = saved.config_file;
+      await go(`#/projects/${seeded.projectA}?report=${seeded.draft}`);
+      await page.getByRole("button", { name: "AI 요약 프롬프트" }).click();
+      const button = page.locator("[data-testid=ai-summary]");
+      await button.waitFor({ timeout: 8000 });
+      // [복사] 오른쪽
+      const order = await page.locator(".ai-prompt-head").evaluate((row) => [...row.querySelectorAll("button")].map((b) => b.textContent.trim()));
+      expect(order.indexOf("사내 LLM 요약") === order.indexOf("복사") + 1, `단추 순서: ${order.join(", ")}`);
+      const promptLength = (await page.locator(".ai-prompt-box").first().inputValue()).trim().length;
+      await button.click();
+      await page.locator("[data-testid=ai-summary-text]").waitFor({ timeout: 8000 });
+      equal(await page.locator("[data-testid=ai-summary-text]").inputValue(), `요약답 ${promptLength}자`, "답이 프롬프트 아래에");
+      expect((await page.locator("[data-testid=ai-summary-result]").innerText()).includes("qwen-test"), "보낸 모델");
+    } finally {
+      await api.put("/api/llm", { enabled: false, url: "", model: "", clear_key: true }).catch(() => {});
+      if (configFile) await rm(configFile, { force: true });
+      fake.close();
+    }
+  });
+
   console.log("\n[2-8] 팀원 역량 이력 (TODO 72)");
 
   // 기본 연도가 올해이므로 기록도 오늘 날짜로 만든다 — 해가 바뀌어도 시험이 흔들리지 않는다.

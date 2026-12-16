@@ -264,7 +264,7 @@ def upload_report_attachment(
 
 
 @router.get("/api/reports/{report_id}/ai-prompt")
-def ai_prompt(report_id: RowId, level: str = Query("sil", pattern="^(sil|bonbu|jeonsa)$"),
+def ai_prompt(report_id: RowId, request: Request, level: str = Query("sil", pattern="^(sil|bonbu|jeonsa)$"),
               past: int = Query(3, ge=0, le=10),
               conn: sqlite3.Connection = Depends(get_db)) -> dict:
     """이 보고를 AI 에게 넘길 글 한 덩이. **여기서 AI 를 부르지는 않는다** (TODO 71).
@@ -276,9 +276,53 @@ def ai_prompt(report_id: RowId, level: str = Query("sil", pattern="^(sil|bonbu|j
     try:
         # 458 — 서식: 실 · 본부 · 전사 주요업무
         # 458 — 서식 · 462 — 지난 확정 보고 몇 건(최근 것부터)을 함께
-        return {"text": prompt_svc.build(conn, report_id, level, past), "level": level, "past": past}
+        return {"text": prompt_svc.build(conn, report_id, level, past), "level": level, "past": past,
+                # 473 — 사내 LLM 연동이 켜져 있고 보고를 쓰는 PC(서버 · 팀장)면 화면이 [사내 LLM 요약]을 세운다
+                "llm": _llm_ready(request)}
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="보고를 찾을 수 없습니다.") from exc
+
+
+def _llm_ready(request: Request) -> bool:
+    from .. import who
+    from ..services import llm
+
+    data = llm.load()
+    return bool(data["enabled"] and data["url"]) and who.of(request).role in (who.OWNER, who.LEADER)
+
+
+class AiSummaryIn(BaseModel):
+    level: str = "sil"
+    past: int = 3
+
+
+@router.post("/api/reports/{report_id}/ai-summary")
+def ai_summary(report_id: RowId, payload: AiSummaryIn, request: Request) -> dict:
+    """473 — [AI 요약 프롬프트]의 글을 사내 LLM(설정 › 시험)에 보내 요약을 받는다. 보고를 쓰는 PC(서버 · 팀장)만.
+
+    **쓰기 줄(get_db)을 잡지 않는다** — LLM 이 수십 초 걸려도 다른 저장이 기다리지 않게. 프롬프트를 만드는 동안만 DB 를 짧게 연다.
+    보낸 글 · 받은 답은 남기지 않는다(본문에 붙여 저장한 것만 보고에 남는다).
+    """
+    from .. import who
+    from ..db import connect
+    from ..services import ai_prompt as prompt_svc
+    from ..services import llm
+
+    if who.of(request).role not in (who.OWNER, who.LEADER):
+        raise HTTPException(status_code=403, detail="사내 LLM 요약은 보고를 쓰는 PC(서버 · 팀장)에서만 씁니다.")
+    if payload.level not in ("sil", "bonbu", "jeonsa") or not 0 <= payload.past <= 10:
+        raise HTTPException(status_code=400, detail="서식 · 지난 보고 수가 올바르지 않습니다.")
+    conn = connect()
+    try:
+        text = prompt_svc.build(conn, report_id, payload.level, payload.past)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="보고를 찾을 수 없습니다.") from exc
+    finally:
+        conn.close()
+    try:
+        return llm.chat(text)
+    except llm.LlmError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
 
 
 @router.get("/api/report-month-grid")

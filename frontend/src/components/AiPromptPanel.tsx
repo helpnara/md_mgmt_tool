@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { copyAsPlainText } from "../plaintext";
+import type { LlmChatResult } from "../types";
 import { COPY_FAILED } from "../clipboard";
 import { isReadonly } from "../readonly";
 import { AI_LEVELS, isAiLevel, type AiLevel } from "../aiLevels";
@@ -20,6 +21,12 @@ export default function AiPromptPanel({ reportId }: { reportId: number }) {
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null); // 불러오기 실패는 그 자리에(351 — 실행 오류가 아니다)
   const [copied, setCopied] = useState(false);
+  // 473 — 사내 LLM 연동이 켜져 있으면 [복사] 오른쪽에 [사내 LLM 요약], 답은 프롬프트 아래에
+  const [llm, setLlm] = useState(false);
+  const [summary, setSummary] = useState<LlmChatResult | null>(null);
+  const [summarizing, setSummarizing] = useState(false);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [waited, setWaited] = useState(0);
   // 458 — 실 · 본부 · 전사 주요업무 서식. 고르면 그 서식으로 바로 다시 만든다
   const [level, setLevel] = useState<AiLevel>(() => { const kept = storageGet(LEVEL_KEY); return isAiLevel(kept) ? kept : "sil"; });
 
@@ -30,11 +37,34 @@ export default function AiPromptPanel({ reportId }: { reportId: number }) {
     setText(null);
     setError(null);
     setCopied(false);
+    setSummary(null);
+    setSummaryError(null);
     api
       .aiPrompt(reportId, level, past)
-      .then((data) => setText(data.text))
+      .then((data) => { setText(data.text); setLlm(Boolean(data.llm)); })
       .catch((err: Error) => setError(err.message));
   }, [reportId, level, past]);
+
+  // 기다리는 동안 몇 초째인지 — LLM 은 수십 초 걸리기도 한다
+  useEffect(() => {
+    if (!summarizing) return;
+    setWaited(0);
+    const timer = window.setInterval(() => setWaited((n) => n + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [summarizing]);
+
+  async function summarize() {
+    setSummarizing(true);
+    setSummary(null);
+    setSummaryError(null);
+    try {
+      setSummary(await api.aiSummary(reportId, level, past));
+    } catch (err) {
+      setSummaryError((err as Error).message);
+    } finally {
+      setSummarizing(false);
+    }
+  }
 
   async function copy() {
     if (!text) return;
@@ -67,11 +97,18 @@ export default function AiPromptPanel({ reportId }: { reportId: number }) {
           </select>
         </label>
         <span className="hint">
-          아래 글을 복사해 <b>사내에서 승인된 AI 도구</b>에 붙여넣으세요. 이 도구는 AI 를 부르지 않습니다.
+          {llm
+            ? <>[사내 LLM 요약]으로 바로 요약하거나, 아래 글을 복사해 <b>사내에서 승인된 AI 도구</b>에 붙여넣으세요.</>
+            : <>아래 글을 복사해 <b>사내에서 승인된 AI 도구</b>에 붙여넣으세요. 이 도구는 AI 를 부르지 않습니다.</>}
         </span>
         <button className="ghost small" disabled={!text} onClick={() => void copy()}>
           {copied ? "복사했습니다" : "복사"}
         </button>
+        {llm && (
+          <button className="primary small" disabled={!text || summarizing} data-testid="ai-summary" onClick={() => void summarize()}>
+            {summarizing ? `요약 중… ${waited}초` : "사내 LLM 요약"}
+          </button>
+        )}
       </div>
       {text === null && !error ? (
         <p className="hint">만드는 중…</p>
@@ -79,6 +116,16 @@ export default function AiPromptPanel({ reportId }: { reportId: number }) {
         <textarea className="ai-prompt-box" value={text ?? ""} readOnly spellCheck={false} />
       )}
       {error && <p className="form-error">{error}</p>}
+      {summaryError && <p className="form-error" data-testid="ai-summary-error">{summaryError}</p>}
+      {summary && (
+        <div className="ai-summary" data-testid="ai-summary-result">
+          <p className="hint">
+            <b>사내 LLM 답</b> · {summary.sent_model || summary.model} · {(summary.elapsed_ms / 1000).toFixed(1)}초
+            {summary.usage?.total_tokens != null && ` · 토큰 ${summary.usage.total_tokens}`} — 고쳐 쓸 곳은 골라 복사해 본문에 붙이세요.
+          </p>
+          <textarea className="ai-prompt-box ai-summary-box" value={summary.text} readOnly spellCheck={false} data-testid="ai-summary-text" />
+        </div>
+      )}
       <p className="hint">
         {/* 읽기 전용 공유에서 설정 주소는 막다른 안내 페이지다 — 글자로만 (TODO 208) */}
         앞뒤에 붙는 글은 {isReadonly() ? <b>설정 → 서식 → AI 요약 프롬프트</b> : <a href="#/settings?tab=forms">설정 → 서식 → AI 요약 프롬프트</a>}에서

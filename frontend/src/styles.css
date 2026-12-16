@@ -4438,3 +4438,7 @@ button.chip:is(.on, [aria-pressed="true"], [aria-selected="true"]) :is(b, .muted
 .llm-card textarea.llm-system { min-height: 64px; height: 64px; }
 .llm-card textarea.llm-prompt { min-height: 180px; }
 .llm-options .grow { flex: 1; }
+
+/* 473 — [AI 요약 프롬프트] 아래 사내 LLM 답 */
+.ai-summary { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+.ai-summary .ai-summary-box { background: var(--neutral-50); font: inherit; line-height: 1.6; }
