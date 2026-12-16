@@ -76,9 +76,23 @@ def list_drafts(request: Request, status: str = "", q: str = "", project: str = 
 
 @router.post("/fetch")
 def fetch(payload: FetchIn, request: Request) -> dict:
-    """받은편지함에서 새 메일을 초안으로 — **쓰기 줄(get_db)을 잡지 않는다**(메일 서버를 기다리는 동안 다른 저장이 막히지 않게)."""
+    """받은편지함에서 새 메일을 초안으로 — 뒤에서 돌고(481) 진행은 GET /fetch 로. **쓰기 줄(get_db)을 잡지 않는다**."""
     _manager(request)
-    return _run(lambda: svc.fetch(_owner(), payload.days, connect))
+    return _run(lambda: svc.start_fetch(_owner(), payload.days, connect))
+
+
+@router.get("/fetch")
+def fetch_status(request: Request) -> dict:
+    """481 — 가져오기 진행(단계 · 받은편지함 메일 수 · 훑은 수 · 새 메일 · 받은 수 · 만든 초안 · 이미 본 메일)."""
+    _manager(request)
+    return svc.job_status()
+
+
+@router.post("/fetch/cancel")
+def fetch_cancel(request: Request) -> dict:
+    """481 — [멈추기]: 그때까지 받은 메일은 초안으로 넣고 멈춘다."""
+    _manager(request)
+    return svc.cancel_fetch()
 
 
 @router.post("/import", status_code=201)

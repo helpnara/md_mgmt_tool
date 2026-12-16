@@ -426,60 +426,121 @@ def _known(state: dict[str, Any], key: str) -> bool:
     return key in state["seen"] or (root() / hashlib.sha1(key.encode("utf-8")).hexdigest()[:16]).exists()
 
 
-def fetch(owner: str, days: int, connect_db) -> dict[str, Any]:
-    """받은편지함에서 기간 안의 **새** 메일을 초안으로. 메일 서버는 읽기만(지우지 않음 · 읽음 표시 안 바꿈).
-    connect_db — 과제 후보를 셀 때만 짧게 여는 DB 연결(쓰기 줄을 잡지 않는다)."""
+# ── 가져오기 작업(481 — 뒤에서 돌고 화면이 진행을 1초마다 받는다) ─────────────────
+
+_job: dict[str, Any] = {"running": False}
+_job_lock = threading.Lock()
+
+
+def _progress(**fields: Any) -> bool:
+    """진행을 적고, [멈추기]를 눌렀으면 True."""
+    with _job_lock:
+        _job.update(fields)
+        return bool(_job.get("cancel"))
+
+
+def job_status() -> dict[str, Any]:
+    with _job_lock:
+        out = dict(_job)
+    if out.get("started"):
+        out["elapsed_s"] = round((out.get("finished") or time.time()) - out["started"], 1)
+    return out
+
+
+def start_fetch(owner: str, days: int, connect_db) -> dict[str, Any]:
+    """[새 메일 가져오기] — 설정을 확인한 뒤 뒤에서 돈다. 이미 돌고 있으면 그 진행을 돌려준다."""
+    _check(owner, days)
+    with _job_lock:
+        if _job.get("running"):
+            return dict(_job)
+        _job.clear()
+        _job.update(running=True, stage="연결 중", days=days, total=None, scanned=0, found=0, fetched=0, made=0, already=0,
+                    cancel=False, started=time.time(), finished=None, result=None, error=None, cancelled=False)
+
+    def run() -> None:
+        try:
+            result = fetch(owner, days, connect_db, progress=_progress)
+            _progress(running=False, stage="끝", result=result, finished=time.time(), cancelled=bool(result.get("cancelled")))
+        except MailDraftError as exc:
+            _progress(running=False, stage="실패", error=str(exc), finished=time.time())
+        except Exception as exc:  # noqa: BLE001
+            _progress(running=False, stage="실패", error=f"{type(exc).__name__}: {exc}", finished=time.time())
+
+    threading.Thread(target=run, name="mail-fetch", daemon=True).start()
+    return job_status()
+
+
+def cancel_fetch() -> dict[str, Any]:
+    _progress(cancel=True)
+    return job_status()
+
+
+def _check(owner: str, days: int) -> dict[str, Any]:
     if not 1 <= days <= MAX_DAYS:
         raise MailDraftError(f"기간은 1 ~ {MAX_DAYS}일 사이로 골라 주세요.")
     account = mailbox.load(owner)
     if not account["host"] or not account["user"] or not account["password"]:
         raise MailDraftError("메일 서버 설정이 없습니다 — 서버 PC 의 설정 › 시험 › 메일 서버 연결에서 먼저 적고 [연결 시험] 해 주세요.")
+    return account
+
+
+def fetch(owner: str, days: int, connect_db, progress=None) -> dict[str, Any]:
+    """받은편지함에서 기간 안의 **새** 메일을 초안으로. 메일 서버는 읽기만(지우지 않음 · 읽음 표시 안 바꿈).
+    connect_db — 과제 후보를 셀 때만 짧게 여는 DB 연결(쓰기 줄을 잡지 않는다).
+    progress(**칸) — 진행을 알리고, True 를 돌려주면 멈춘다(그때까지 받은 메일은 초안으로 넣는다).
+    초안함 잠금은 상태를 적는 순간에만 — 가져오는 동안에도 다른 초안을 고치고 저장할 수 있다."""
+    account = _check(owner, days)
+    report = progress or (lambda **_: False)
     started = time.perf_counter()
     since = _since(days)
-    raws: list[tuple[str, bytes]] = []
-    scanned = already = 0
-    more = False
-    with _lock:
-        state = _state()
-        if account["protocol"] == "pop3":
-            raws, scanned, already, more = _fetch_pop3(account, since, state)
-        else:
-            raws, scanned, already, more = _fetch_imap(account, since, state)
-        made = 0
-        errors: list[str] = []
-        conn = connect_db()
-        try:
-            for key, raw in raws:
-                try:
+    state = _state()
+    if account["protocol"] == "pop3":
+        raws, scanned, already, more, cancelled = _fetch_pop3(account, since, state, report)
+    else:
+        raws, scanned, already, more, cancelled = _fetch_imap(account, since, state, report)
+    made = 0
+    errors: list[str] = []
+    report(stage="초안 만드는 중", found=len(raws))
+    conn = connect_db()
+    try:
+        for key, raw in raws:
+            try:
+                with _lock:
                     make_draft(conn, raw, key, state)
-                    made += 1
-                except Exception as exc:  # noqa: BLE001 — 한 통이 깨져도 나머지는 넣는다
-                    errors.append(f"{type(exc).__name__}: {str(exc)[:120]}")
-        finally:
-            conn.close()
-        state["last_fetch"] = {"at": clock.now().isoformat(timespec="seconds"), "days": days, "new": made, "already": already,
-                               "scanned": scanned, "more": more, "errors": len(errors), "protocol": account["protocol"]}
-        _save_state(state)
+                made += 1
+            except Exception as exc:  # noqa: BLE001 — 한 통이 깨져도 나머지는 넣는다
+                errors.append(f"{type(exc).__name__}: {str(exc)[:120]}")
+            report(made=made)
+    finally:
+        conn.close()
+    last = {"at": clock.now().isoformat(timespec="seconds"), "days": days, "new": made, "already": already,
+            "scanned": scanned, "more": more or cancelled, "errors": len(errors), "protocol": account["protocol"], "cancelled": cancelled}
+    with _lock:
+        fresh = _state()
+        fresh["last_fetch"] = last
+        _save_state(fresh)
         cleanup()
-    _log({"event": "fetch", **state["last_fetch"]})
-    return {**state["last_fetch"], "elapsed_ms": round((time.perf_counter() - started) * 1000), "error_samples": errors[:3]}
+    _log({"event": "fetch", **last})
+    return {**last, "elapsed_ms": round((time.perf_counter() - started) * 1000), "error_samples": errors[:3]}
 
 
-def _fetch_pop3(account: dict[str, Any], since: datetime, state: dict[str, Any]):
+def _fetch_pop3(account: dict[str, Any], since: datetime, state: dict[str, Any], report):
     try:
         client = mailbox._connect_pop(account)
     except Exception as exc:  # noqa: BLE001
         raise MailDraftError(str(mailbox._explain(exc, account)), 502) from exc
     raws: list[tuple[str, bytes]] = []
     scanned = already = 0
-    more = False
+    more = cancelled = False
     try:
+        report(stage="로그인")
         try:
             client.user(account["user"])
             client.pass_(account["password"])
         except mailbox.poplib.error_proto as exc:
             raise MailDraftError(f"메일 서버 로그인에 실패했습니다: {exc}", 502) from exc
         total, _ = client.stat()
+        report(stage="받은편지함 훑는 중", total=total)
         try:
             uids = {int(line.split()[0]): line.split()[1].decode("ascii", errors="replace")
                     for line in client.uidl()[1] if len(line.split()) >= 2}
@@ -487,6 +548,9 @@ def _fetch_pop3(account: dict[str, Any], since: datetime, state: dict[str, Any])
             uids = {}
         older = 0
         for number in range(total, 0, -1):          # 새 것부터 거슬러
+            if report(scanned=scanned, found=len(raws), already=already):
+                cancelled = True
+                break
             if scanned >= MAX_SCAN:
                 more = True
                 break
@@ -506,9 +570,12 @@ def _fetch_pop3(account: dict[str, Any], since: datetime, state: dict[str, Any])
             if len(raws) >= MAX_NEW_PER_FETCH:
                 more = True
                 break
+            report(stage="새 메일 받는 중")
             _resp, lines, _ = client.retr(number)     # 지우지 않는다(DELE 없음)
             raws.append((key, b"\r\n".join(lines) + b"\r\n"))
-        return raws, scanned, already, more
+            report(stage="받은편지함 훑는 중", fetched=len(raws))
+        report(scanned=scanned, found=len(raws), already=already)
+        return raws, scanned, already, more, cancelled
     except MailDraftError:
         raise
     except Exception as exc:  # noqa: BLE001
@@ -520,7 +587,7 @@ def _fetch_pop3(account: dict[str, Any], since: datetime, state: dict[str, Any])
             pass
 
 
-def _fetch_imap(account: dict[str, Any], since: datetime, state: dict[str, Any]):
+def _fetch_imap(account: dict[str, Any], since: datetime, state: dict[str, Any], report):
     try:
         client = mailbox._connect(account)
         client.login(account["user"], account["password"])
@@ -528,7 +595,7 @@ def _fetch_imap(account: dict[str, Any], since: datetime, state: dict[str, Any])
         raise MailDraftError(str(mailbox._explain(exc, account)), 502) from exc
     raws: list[tuple[str, bytes]] = []
     scanned = already = 0
-    more = False
+    more = cancelled = False
     try:
         status, info = client.select(mailbox._quote(mailbox.encode_folder("INBOX")), readonly=True)
         if status != "OK":
@@ -540,7 +607,11 @@ def _fetch_imap(account: dict[str, Any], since: datetime, state: dict[str, Any])
             validity = ""
         status, data = client.uid("search", None, "SINCE", since.strftime("%d-%b-%Y"))
         uids = (data[0] or b"").split() if status == "OK" and data else []
+        report(stage="새 메일 받는 중", total=len(uids))
         for uid in reversed(uids):
+            if report(scanned=scanned, found=len(raws), fetched=len(raws), already=already):
+                cancelled = True
+                break
             scanned += 1
             key = f"imap:{validity}:{uid.decode()}"
             if _known(state, key):
@@ -554,7 +625,7 @@ def _fetch_imap(account: dict[str, Any], since: datetime, state: dict[str, Any])
                 if isinstance(row, tuple) and len(row) >= 2:
                     raws.append((key, row[1]))
                     break
-        return raws, scanned, already, more
+        return raws, scanned, already, more, cancelled
     finally:
         try:
             client.logout()

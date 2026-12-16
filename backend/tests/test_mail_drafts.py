@@ -35,6 +35,21 @@ def _mail(subject, days_ago, sender=("김서연", "seoyeon@example.com"), body="
     return msg.as_bytes()
 
 
+def _fetch(client, days=14):
+    """481 — 가져오기는 뒤에서 돈다: 시작한 뒤 끝날 때까지 진행을 본다."""
+    import time
+
+    started = client.post("/api/mail-drafts/fetch", json={"days": days})
+    if started.status_code != 200:
+        return started
+    for _ in range(200):
+        status = client.get("/api/mail-drafts/fetch").json()
+        if not status.get("running"):
+            return status
+        time.sleep(0.05)
+    raise AssertionError("가져오기가 끝나지 않음")
+
+
 class FakePop:
     def __init__(self, box, state):
         self.box, self.state = box, state
@@ -116,10 +131,10 @@ def test_fetch_makes_drafts_newest_only_once(env):
               body="점검 결과를 공유드립니다.\n\n감사합니다.\n김서연\n\n-----Original Message-----\nFrom: 이전"),
         _mail("RE: 가열로 연소 회의", 1, sender=("최민재", "minjae@example.com")),
     ])
-    result = owner.post("/api/mail-drafts/fetch", json={"days": 14}).json()
+    result = _fetch(owner, 14)["result"]
     assert result["new"] == 2 and result["already"] == 0 and "dele" not in state
     assert sorted(state["retr"]) == [6, 7]                        # 기간 안의 것만 본문을 받는다
-    again = owner.post("/api/mail-drafts/fetch", json={"days": 14}).json()
+    again = _fetch(owner, 14)["result"]
     assert again["new"] == 0 and again["already"] == 2              # 같은 메일은 다시 넣지 않는다
     listing = owner.get("/api/mail-drafts").json()
     assert listing["counts"]["new"] == 2 and listing["last_fetch"]["new"] == 0 and listing["options"]["days_default"] == 14
@@ -137,7 +152,7 @@ def test_fetch_makes_drafts_newest_only_once(env):
 def test_save_to_entry_with_attachments_and_log(env):
     owner, box, p1, p2 = env["owner"], env["box"], env["p1"], env["p2"]
     box.append(_mail("전극봉 점검 결과", 2, pdf=True, logo=True, message_id="<thread-1@example.com>"))
-    owner.post("/api/mail-drafts/fetch", json={"days": 14})
+    _fetch(owner, 14)
     item = owner.get("/api/mail-drafts").json()["items"][0]
     # 과제를 바꿔 고름(2번째 후보이거나 후보 밖) · 본문 고침 · 첨부는 기본
     saved = owner.post(f"/api/mail-drafts/{item['id']}/save", json={"project_id": p2, "body": "고친 본문"}).json()
@@ -151,7 +166,7 @@ def test_save_to_entry_with_attachments_and_log(env):
     assert owner.get("/api/mail-drafts").json()["counts"]["saved"] == 1
     # 같은 스레드의 회신은 앞 일지의 과제를 먼저 권한다
     box.append(_mail("RE: 전극봉 점검 결과", 1, sender=("박도윤", "doyun@example.com"), in_reply_to="<thread-1@example.com>"))
-    owner.post("/api/mail-drafts/fetch", json={"days": 14})
+    _fetch(owner, 14)
     reply = next(i for i in owner.get("/api/mail-drafts").json()["items"] if i["subject"].startswith("RE:"))
     assert reply["suggested"]["project_id"] == p2
     # 분류 기록 — 저장 · 관련 없음, 특징 · 몇 번째 후보, 본문은 남기지 않음
@@ -165,7 +180,7 @@ def test_save_to_entry_with_attachments_and_log(env):
 def test_decide_assign_options_import(env):
     owner, box, p1 = env["owner"], env["box"], env["p1"]
     box.extend([_mail("메일 하나", 1), _mail("메일 둘", 1)])
-    owner.post("/api/mail-drafts/fetch", json={"days": 7})
+    _fetch(owner, 7)
     ids = [i["id"] for i in owner.get("/api/mail-drafts").json()["items"]]
     assert owner.post("/api/mail-drafts/assign", json={"ids": ids, "project_id": p1}).json()["assigned"] == 2
     assert {owner.get(f"/api/mail-drafts/{i}").json()["project_id"] for i in ids} == {p1}
@@ -190,7 +205,7 @@ def test_drafts_stay_out_of_backup(env):
     from app.services import export, restore
 
     env["box"].append(_mail("백업 시험", 1, pdf=True))
-    env["owner"].post("/api/mail-drafts/fetch", json={"days": 7})
+    _fetch(env["owner"], 7)
     files = [rel for _, rel in export._vault_files(env["vault"], True)]
     assert files and not any(".mail-drafts" in rel for rel in files)
     assert ".mail-drafts" in restore.KEEP_IN_PLACE
@@ -198,7 +213,33 @@ def test_drafts_stay_out_of_backup(env):
 
 def test_only_manager_pcs(env):
     assert env["leader"].get("/api/mail-drafts").status_code == 200
-    assert env["leader"].post("/api/mail-drafts/fetch", json={"days": 7}).status_code == 200
+    assert _fetch(env["leader"], 7)["stage"] == "끝"
     assert env["member"].get("/api/mail-drafts").status_code == 403
     assert env["member"].post("/api/mail-drafts/fetch", json={"days": 7}).status_code == 403
     assert env["owner"].post("/api/mail-drafts/fetch", json={"days": 0}).status_code == 400
+
+
+def test_fetch_progress_and_cancel(env, monkeypatch):
+    """481 — 진행: 단계 · 받은편지함 메일 수 · 훑은 수 · 새 메일 · 만든 초안 · [멈추기] 하면 그때까지 받은 것만 넣고 멈춤."""
+    owner, box = env["owner"], env["box"]
+    box.extend([_mail(f"메일 {n}", 1) for n in range(6)])
+    done = _fetch(owner, 14)
+    assert done["stage"] == "끝" and done["total"] == 6 and done["made"] == 6 and done["result"]["new"] == 6 and done["elapsed_s"] >= 0
+    box.extend([_mail(f"더 {n}", 1) for n in range(6)])
+    calls = {"n": 0}
+    real = mail_drafts._progress
+
+    def cancel_after_two(**fields):
+        if "fetched" in fields:
+            calls["n"] += 1
+            if calls["n"] >= 2:
+                mail_drafts._job["cancel"] = True
+        return real(**fields)
+
+    monkeypatch.setattr(mail_drafts, "_progress", cancel_after_two)
+    stopped = _fetch(owner, 14)
+    assert stopped["cancelled"] is True and stopped["result"]["new"] == 2 and stopped["result"]["more"] is True
+    # 설정이 없으면 시작하지 않고 바로 알린다
+    owner.put("/api/mailbox", json={"clear_password": True})
+    bad = owner.post("/api/mail-drafts/fetch", json={"days": 14})
+    assert bad.status_code == 400 and "메일 서버 설정" in bad.json()["detail"]

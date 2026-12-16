@@ -8219,6 +8219,20 @@ async function main() {
     expect(saved && saved.body.includes("477.pdf"), "진행일지 + 첨부 링크");
     const csv = await (await fetch(`${BASE}/api/mail-drafts/log.csv`)).text();
     expect(csv.includes("진행일지로 저장") && csv.includes("seoyeon@example.com"), "분류 기록");
+    // 481 — 가져오는 동안 진행(단계 · 수 · [멈추기]) — 메일 서버 대신 진행 응답을 바꿔 끼워 모양을 본다
+    const running = { running: true, stage: "받은편지함 훑는 중", days: 14, total: 2840, scanned: 412, found: 37, fetched: 37, made: 0, already: 5, cancel: false, elapsed_s: 23 };
+    await page.route("**/api/mail-drafts/fetch", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(running) }));
+    try {
+      await go("#/mail");
+      const progress = page.locator("[data-testid=mail-progress]");
+      await progress.waitFor({ timeout: 8000 });
+      const text = await progress.innerText();
+      expect(text.includes("받은편지함 훑는 중") && text.includes("2,840") && text.includes("새 메일 37"), `진행: ${text}`);
+      expect(await page.locator("[data-testid=mail-fetch-cancel]").isVisible(), "[멈추기]");
+      expect(await page.locator("[data-testid=mail-fetch]").isDisabled(), "가져오는 동안 단추 잠김");
+    } finally {
+      await page.unroute("**/api/mail-drafts/fetch");
+    }
   });
 
   console.log("\n[76] 표 폭 다시 · 명부 두 단 · 설정 반영 작은 보완 (TODO 278 · 276)");

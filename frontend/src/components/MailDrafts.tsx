@@ -4,7 +4,7 @@ import { api } from "../api";
 import { isManager } from "../me";
 import { notifyError, notifyInfo } from "../notify";
 import { projectLink } from "../nav";
-import type { MailDraft, MailDraftListing, Project } from "../types";
+import type { MailDraft, MailDraftListing, MailFetchJob, Project } from "../types";
 import IconTitle from "./IconTitle";
 
 /**
@@ -29,7 +29,9 @@ export default function MailDrafts({ query }: { query: string }) {
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
   const [days, setDays] = useState<number | null>(null);
-  const [fetching, setFetching] = useState(false);
+  // 481 — 가져오기는 뒤에서 돈다. 진행을 1초마다 받아 보인다(다른 화면에 갔다 와도 이어서)
+  const [job, setJob] = useState<MailFetchJob | null>(null);
+  const fetching = Boolean(job?.running);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
@@ -48,7 +50,25 @@ export default function MailDrafts({ query }: { query: string }) {
   useEffect(load, [load]);
   useEffect(() => {
     api.listProjects({ year: "all" }).then(setProjects).catch(() => setProjects([]));
+    if (isManager()) api.mailFetchStatus().then((now) => { if (now.running) setJob(now); }).catch(() => undefined);
   }, []);
+  useEffect(() => {
+    if (!job?.running) return;
+    const timer = window.setInterval(() => {
+      api.mailFetchStatus().then((now) => {
+        setJob(now);
+        if (!now.running) {
+          if (now.error) notifyError(now.error);
+          else if (now.result) {
+            const r = now.result;
+            notifyInfo(`${now.cancelled ? "멈췄습니다 — " : ""}새 메일 ${r.new}통을 초안함에 넣었습니다${r.already ? ` · 이미 본 메일 ${r.already}통은 건너뜀` : ""}${r.more ? " · 더 있음 — 한 번 더 누르세요" : ""}${r.errors ? ` · 읽지 못한 메일 ${r.errors}통` : ""}.`);
+          }
+          load();
+        }
+      }).catch(() => undefined);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [job?.running, load]);
 
   const titles = useMemo(() => new Map(projects.map((p) => [p.id, p.title])), [projects]);
   const groups = useMemo(() => {
@@ -63,15 +83,10 @@ export default function MailDrafts({ query }: { query: string }) {
   if (!isManager()) return <section className="card"><p className="muted">메일 초안함은 서버 · 팀장 PC 에서만 씁니다.</p></section>;
 
   const fetchMail = async () => {
-    setFetching(true);
     try {
-      const res = await api.fetchMail(days ?? 14);
-      notifyInfo(`새 메일 ${res.new}통을 초안함에 넣었습니다${res.already ? ` · 이미 본 메일 ${res.already}통은 건너뜀` : ""}${res.more ? " · 더 있음 — 한 번 더 누르세요" : ""}${res.errors ? ` · 읽지 못한 메일 ${res.errors}통` : ""}.`);
-      load();
+      setJob(await api.fetchMail(days ?? 14));
     } catch (err) {
       notifyError((err as Error).message);
-    } finally {
-      setFetching(false);
     }
   };
 
@@ -130,6 +145,7 @@ export default function MailDrafts({ query }: { query: string }) {
           {last ? `마지막 가져오기 ${last.at.replace("T", " ").slice(0, 16)} · 최근 ${last.days}일 · 새 ${last.new}통 · 이미 본 ${last.already}통` : "아직 가져온 적이 없습니다."}
           {listing && <> · 가져오기: {listing.options.fetch_mode === "auto" ? `자동(${listing.options.interval_min}분)` : "누를 때만"}</>}
         </p>
+        {job?.running && <FetchProgress job={job} onCancel={() => void api.cancelMailFetch().then(setJob)} />}
         {listing && (
           <details className="mail-options">
             <summary>가져오기 방식 — {listing.options.fetch_mode === "auto" ? `자동 ${listing.options.interval_min}분` : "누를 때만"} · 기본 기간 {listing.options.days_default}일</summary>
@@ -312,6 +328,34 @@ function DraftPanel({ id, titles, focusProject, onChanged }: { id: string; title
       {draft.status === "ignored" && (
         <p className="hint">관련 없음으로 넘긴 메일입니다. <button type="button" className="link-button" onClick={() => void decide("new")}>다시 새로</button></p>
       )}
+    </div>
+  );
+}
+
+/** 481 — 가져오기 진행: 단계 · 받은편지함 메일 수 · 훑은 수 · 새 메일 · 받은 수 · 만든 초안 · 걸린 시간 · [멈추기] */
+function FetchProgress({ job, onCancel }: { job: MailFetchJob; onCancel: () => void }) {
+  const making = job.stage === "초안 만드는 중";
+  const value = making ? job.made ?? 0 : job.scanned ?? 0;
+  const max = making ? Math.max(1, job.found ?? 0) : job.total ? Math.max(1, job.total) : 0;
+  return (
+    <div className="mail-progress" role="status" data-testid="mail-progress">
+      <div className="mail-progress-line">
+        <b className="loading-line">{job.stage ?? "준비 중"}</b>
+        <span className="muted">
+          {job.total != null && ` · 받은편지함 ${job.total.toLocaleString()}통`}
+          {` · 훑음 ${(job.scanned ?? 0).toLocaleString()}`}
+          {` · 새 메일 ${(job.found ?? 0).toLocaleString()}`}{job.fetched ? ` (받음 ${job.fetched})` : ""}
+          {job.made ? ` · 초안 ${job.made}/${job.found}` : ""}
+          {job.already ? ` · 이미 본 ${job.already}` : ""}
+          {` · ${Math.round(job.elapsed_s ?? 0)}초`}
+        </span>
+        <span className="grow" />
+        <button type="button" className="ghost small" disabled={job.cancel} onClick={onCancel} data-testid="mail-fetch-cancel">
+          {job.cancel ? "멈추는 중…" : "멈추기"}
+        </button>
+      </div>
+      {max > 0 ? <progress value={Math.min(value, max)} max={max} /> : <progress />}
+      <p className="hint">기간({job.days}일) 밖의 메일이 이어지면 거기서 멈춥니다. 멈춰도 그때까지 받은 메일은 초안으로 넣습니다.</p>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import type { PresenceHolder, PresencePerson, NeedSuggest, Candidates, EducationView, PersonShape, EditDiff, Growth, GrowthGoal, Snapshot, SnapshotItem, Succession, SuccessionPlan, TeamReminders, ModeStatus, UpdateStatus, UpdateCheck, UpdateJob, TeamSkills, SkillMap, TeamSkillTarget, YearCard, YearCardListing, YearCardLines, ToolDictionary, RestoreJob, RunningTask, DemotePlan, Roadmap, Meeting, MeetingListing, Activity, ActivitySummary, AppSettings, BackupStatus, Dashboard, Home, MonthGrid, DocumentVersion, Entry, ErrorEntry, LinkFixReport, Meta, OpenDraft, Project, RenumberPlan, Report, ReportCandidate, ReportDiff, ReportHistoryItem, SearchResults, SpreadsheetPreview, Person, ProjectTypeRow, TrashItem, YearFix, FolderListing, Intake, IntakeDetail, IntakeListing, PromotionPlan, Partner, Experience, ExperienceListing, ExperiencePrompt, ExperienceResponseFile, ImportDecision, ImportPreview, SkillDictionary, UnknownTag, TagDecision, TagProposal, ExportOptions, ExportResult, ExportLogRow, AnonymizeCandidates, BackupJob, BackupEstimate, OpenTask, IntakeStats, MemberRequestItem, RestoreProjectItem, AccessStats, AccessLogRow } from "./types";
 import type { Attachment } from "./upload";
-import type { MailDraft, MailDraftListing, MailFetchOptions, MailSettings, MailTestResult, LlmChatResult, LlmSettings, Contribution, EditItem, Health, Me, MyGrowth, MyWork, PersonHistory, TeamNotice, TeamNoticesActive, RestoreResult, RetroDue, Visitor, YearReview } from "./types";
+import type { MailDraft, MailDraftListing, MailFetchJob, MailFetchOptions, MailSettings, MailTestResult, LlmChatResult, LlmSettings, Contribution, EditItem, Health, Me, MyGrowth, MyWork, PersonHistory, TeamNotice, TeamNoticesActive, RestoreResult, RetroDue, Visitor, YearReview } from "./types";
 import { notifyError, notifyInfo } from "./notify";
 import { isManager } from "./me";
 
@@ -552,9 +552,9 @@ export const api = {
   mailDrafts: (params: { status?: string; q?: string; project?: string } = {}) =>
     request<MailDraftListing>(`/api/mail-drafts?${new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]).toString()}`),
   mailDraft: (id: string) => request<MailDraft>(`/api/mail-drafts/${id}`),
-  fetchMail: (days: number) =>
-    request<{ new: number; already: number; scanned: number; more: boolean; errors: number; elapsed_ms: number; error_samples: string[] }>(
-      "/api/mail-drafts/fetch", { method: "POST", body: JSON.stringify({ days }) }),
+  fetchMail: (days: number) => request<MailFetchJob>("/api/mail-drafts/fetch", { method: "POST", body: JSON.stringify({ days }) }),
+  mailFetchStatus: () => request<MailFetchJob>("/api/mail-drafts/fetch"),
+  cancelMailFetch: () => request<MailFetchJob>("/api/mail-drafts/fetch/cancel", { method: "POST" }),
   patchMailDraft: (id: string, body: { title?: string; body?: string; project_id?: string; include?: string[] }) =>
     request<MailDraft>(`/api/mail-drafts/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   decideMailDraft: (id: string, status: "new" | "later" | "ignored") =>

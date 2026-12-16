@@ -2328,6 +2328,23 @@ export interface MailFetchOptions {
   configured: boolean;
   protocol: string;
 }
+/** 481 — 가져오기 진행 */
+export interface MailFetchJob {
+  running: boolean;
+  stage?: string;
+  days?: number;
+  total?: number | null;
+  scanned?: number;
+  found?: number;
+  fetched?: number;
+  made?: number;
+  already?: number;
+  cancel?: boolean;
+  cancelled?: boolean;
+  elapsed_s?: number;
+  error?: string | null;
+  result?: { new: number; already: number; scanned: number; more: boolean; errors: number; cancelled?: boolean } | null;
+}
 export interface MailDraftListing {
   items: MailDraftSummary[];
   counts: Record<"new" | "later" | "saved" | "ignored", number>;
