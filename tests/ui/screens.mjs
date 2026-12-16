@@ -17,6 +17,7 @@
  */
 import { createRequire } from "node:module";
 import { connect as connectRelay, createServer as createRelay } from "node:net";
+import { createServer as createHttp } from "node:http";
 import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6672,6 +6673,8 @@ async function main() {
       });
       await check("팀장 PC 의 설정 — 명부 · 면담 설정은 있고, 데이터 위치 · 자동 백업 · 되살리기 대신 '서버 PC 에서' 안내 · 팀장 줄 잠김 (247)", async () => {
         await member.goto(`${outside}/#/settings?tab=backup`); await member.reload(); await member.waitForTimeout(1500);
+        // 471 — 시험(사내 LLM) 탭은 서버 PC 에만
+        expect(!(await member.locator(".settings-tabs").innerText()).includes("시험"), "팀장 PC 에는 시험 탭 없음");
         expect((await member.locator("[data-admin-note]").innerText()).includes("서버 PC"), "서버 운영 안내");
         equal(await member.locator("[data-restore-card]").count(), 0, "되살리기 없음");
         equal(await member.locator(".vault-box").count(), 0, "데이터 위치 없음");
@@ -8014,6 +8017,55 @@ async function main() {
     } finally {
       await api.patch(`/api/intakes/${target.id}`, { reviewers: [] });
       await page.setViewportSize({ width: 1500, height: 900 });
+    }
+  });
+
+  await check("설정 › 시험 — 사내 LLM 연결 저장 · 연결 시험 · 프롬프트 보내기 · 꺼지면 못 보냄 · 키는 끝 네 글자만 (471)", async () => {
+    // 가짜 OpenAI 호환 서버 — 받은 인증 머리와 프롬프트를 되돌려 준다
+    const fake = createHttp((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => (body += chunk));
+      req.on("end", () => {
+        res.setHeader("content-type", "application/json");
+        if (req.url.endsWith("/models")) return res.end(JSON.stringify({ data: [{ id: "qwen-test" }] }));
+        const last = JSON.parse(body).messages.at(-1).content;
+        res.end(JSON.stringify({ model: "qwen-test", choices: [{ message: { content: `답:${last}|${req.headers.authorization ?? ""}` }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 } }));
+      });
+    });
+    await new Promise((resolve) => fake.listen(0, "127.0.0.1", resolve));
+    const port = fake.address().port;
+    let configFile = "";
+    try {
+      await go("#/settings?tab=test");
+      await page.locator("[data-testid=llm-settings]").waitFor({ timeout: 8000 });
+      await page.locator("[data-testid=llm-url]").fill(`http://127.0.0.1:${port}`);
+      await page.locator("[data-testid=llm-model]").fill("qwen-test");
+      await page.locator("[data-testid=llm-key]").fill("sk-screens-9876");
+      await page.locator("[data-testid=llm-save]").click();
+      await page.waitForFunction(() => document.querySelector("[data-testid=llm-key]")?.getAttribute("placeholder")?.includes("…9876"), null, { timeout: 8000 });
+      equal(await page.locator("[data-testid=llm-key]").inputValue(), "", "저장 뒤 키 칸은 비고 끝 네 글자만");
+      expect((await page.locator("[data-testid=llm-endpoint]").innerText()).endsWith("/v1/chat/completions"), "보내는 곳");
+      const stored = await api.get("/api/llm");
+      configFile = stored.config_file;
+      expect(!JSON.stringify(stored).includes("sk-screens"), "API 응답에 키가 없다");
+      // 꺼져 있으면 [보내기]가 잠김
+      await page.locator("[data-testid=llm-prompt]").fill("주간 이슈");
+      expect(await page.locator("[data-testid=llm-send]").isDisabled(), "꺼짐 — 보내기 잠김");
+      await page.locator("[data-testid=llm-off]").waitFor({ timeout: 4000 });
+      await page.locator("[data-testid=llm-test]").click();
+      await page.waitForFunction(() => document.querySelector("[data-testid=llm-models]")?.textContent?.includes("qwen-test"), null, { timeout: 8000 });
+      await page.locator("[data-testid=llm-enabled]").check();
+      await page.locator("[data-testid=llm-save]").click();
+      await page.waitForFunction(() => !document.querySelector("[data-testid=llm-off]"), null, { timeout: 8000 });
+      await page.locator("[data-testid=llm-send]").click();
+      await page.locator("[data-testid=llm-output]").waitFor({ timeout: 8000 });
+      equal(await page.locator("[data-testid=llm-output]").innerText(), "답:주간 이슈|Bearer sk-screens-9876", "답 · 키가 실려 감");
+      expect((await page.locator("[data-testid=llm-result]").innerText()).includes("토큰 3 + 4 = 7"), "토큰");
+    } finally {
+      await api.put("/api/llm", { enabled: false, url: "", model: "", clear_key: true }).catch(() => {});
+      if (configFile) await rm(configFile, { force: true });
+      fake.close();
     }
   });
 

@@ -2238,3 +2238,25 @@ export interface TeamNotice {
   ongoing?: boolean;
 }
 export interface TeamNoticesActive { notices: TeamNotice[]; events: TeamNotice[] }
+
+/** 471 — 사내 LLM 연동 시험 설정(키는 끝 네 글자만) */
+export interface LlmSettings {
+  enabled: boolean;
+  url: string;
+  model: string;
+  timeout: number;
+  has_key: boolean;
+  key_hint: string;
+  endpoint: string;
+  config_file: string;
+}
+
+export interface LlmChatResult {
+  text: string;
+  model: string;
+  finish_reason: string | null;
+  usage: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } | null;
+  elapsed_ms: number;
+  url: string;
+  raw: string;
+}

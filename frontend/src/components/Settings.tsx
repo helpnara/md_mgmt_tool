@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import AccessDashboard from "./AccessDashboard";
+import LlmTestCard from "./LlmTestCard";
 import RestoreProjectCard from "./RestoreProjectCard";
 import ReportCycleCard from "./ReportCycleCard";
 import TeamSummaryCard from "./TeamSummaryCard";
@@ -45,7 +46,7 @@ import LabelValuesCard from "./LabelValuesCard";
 import { useNotifyError } from "../notify";
 
 /** 설정 묶음 (TODO 249 ⑤) — "" = 기본. title 은 탭 아래 한 줄 설명이기도 하다 */
-type SettingsTab = "" | "class" | "report" | "forms" | "backup" | "check" | "access";
+type SettingsTab = "" | "class" | "report" | "forms" | "backup" | "check" | "access" | "test";
 const SETTINGS_TABS: { key: SettingsTab; label: string; title: string }[] = [
   { key: "", label: "기본", title: "누가 쓰는가 · 과제를 무엇으로 가르는가 — 작성자 · 담당자 명부 · 면담 · 과제 속성 · 번호 체계 · 효과 금액" },
   { key: "class", label: "분류 · 접수", title: "스마트과제의 성격 · 분류 · 수행 방식 · 비용구분 목록 · 접수 서식 · 묵힘 기준 · 사전점검 · 역량 사전" },
@@ -55,9 +56,11 @@ const SETTINGS_TABS: { key: SettingsTab; label: string; title: string }[] = [
   { key: "check", label: "점검", title: "뭔가 안 됐을 때 볼 자리 — 실행 중인 배포본 · 최근 오류 · 첨부 링크 · 붙여넣기" },
   // 375 — 서버 PC(관리자)만 보이는 탭
   { key: "access", label: "접속 현황", title: "누가 · 언제 · 어디서 들어와 무엇을 했나 — 다른 PC 의 접속 · 보안 · 응답 속도 (서버 PC 에서만)" },
+  // 471 — 서버 PC(관리자)만: 사내 LLM 연동 시험
+  { key: "test", label: "시험", title: "새 기능을 붙이기 전에 시험해 보는 자리 — 사내 LLM 연결 · 프롬프트 보내 보기 (서버 PC 에서만)" },
 ];
 /** 375 — 접속 현황 탭은 관리자(서버 PC)에게만 */
-const visibleTabs = () => SETTINGS_TABS.filter((item) => item.key !== "access" || isAdmin());
+const visibleTabs = () => SETTINGS_TABS.filter((item) => (item.key !== "access" && item.key !== "test") || isAdmin());
 function tabFrom(params: URLSearchParams): SettingsTab {
   const value = params.get("tab") ?? "";
   return visibleTabs().some((item) => item.key === value) ? (value as SettingsTab) : "";
@@ -384,6 +387,7 @@ export default function Settings({ meta, onSaved, back, query = "" }: { meta: Me
 
       {/* 375 — 접속 현황(관리자만). 찾기에는 섞지 않는다(카드가 아니라 현황판) */}
       {tab === "access" && isAdmin() && !searching && <AccessDashboard />}
+      {tab === "test" && isAdmin() && !searching && <div className="settings-grid llm-test"><LlmTestCard /></div>}
 
       {(tab === "check" || searching) && (
         <>

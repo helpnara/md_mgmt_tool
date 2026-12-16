@@ -3454,7 +3454,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--primary-500); 
 .edit-band-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
 .edit-band-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .edit-band span.edit-diff-add, .edit-band span.edit-diff-new, .edit-band span.edit-diff-del { padding: 0 4px; border-radius: var(--radius-xs); }
-.edit-before { white-space: pre-wrap; font-size: var(--fs-sm); background: var(--neutral-50, var(--surface)); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px; max-height: 320px; overflow: auto; margin: 0; }
+.edit-before { white-space: pre-wrap; font-size: var(--fs-sm); background: var(--neutral-50); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px; max-height: 320px; overflow: auto; margin: 0; }
 .edit-inline { margin: 6px 0 10px; }
 .edit-inline-title { font-size: var(--fs-xs); font-weight: 600; color: var(--warning-700); }
 .entry.edit-new { box-shadow: inset 4px 0 0 var(--success-700); }
@@ -4418,3 +4418,23 @@ button.chip:is(.on, [aria-pressed="true"], [aria-selected="true"]) :is(b, .muted
 /* 469 — 접수 번호 칸 폭을 재는 보이지 않는 글자(번호 링크와 같은 글꼴) */
 .intake-id-probe { position: absolute; left: -9999px; top: 0; visibility: hidden; white-space: nowrap;
   font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* 471 — 설정 › 시험: 사내 LLM 연결 · 프롬프트 보내 보기 */
+.llm-test { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .llm-test { grid-template-columns: minmax(0, 1fr); } }
+.llm-card label { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: var(--fs-sm); }
+.llm-card label.check-label { flex-direction: row; align-items: center; gap: 8px; }
+.llm-card textarea { width: 100%; resize: vertical; font: inherit; }
+.llm-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; }
+.llm-grid label:first-child { grid-column: 1 / -1; }
+.llm-options { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+.llm-options label { flex-direction: row; align-items: center; margin-top: 0; }
+.llm-options input { width: 90px; }
+.llm-ok { color: var(--success-700); }
+.llm-result { margin-top: 12px; border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; background: var(--neutral-50); }
+.llm-result-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.llm-output { white-space: pre-wrap; word-break: break-word; margin: 8px 0; font: inherit; line-height: 1.6; max-height: 520px; overflow: auto; }
+.llm-raw pre { white-space: pre-wrap; word-break: break-all; font-size: var(--fs-xs); max-height: 320px; overflow: auto; }
+.llm-card textarea.llm-system { min-height: 64px; height: 64px; }
+.llm-card textarea.llm-prompt { min-height: 180px; }
+.llm-options .grow { flex: 1; }

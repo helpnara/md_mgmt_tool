@@ -1,6 +1,6 @@
 import type { PresenceHolder, PresencePerson, NeedSuggest, Candidates, EducationView, PersonShape, EditDiff, Growth, GrowthGoal, Snapshot, SnapshotItem, Succession, SuccessionPlan, TeamReminders, ModeStatus, UpdateStatus, UpdateCheck, UpdateJob, TeamSkills, SkillMap, TeamSkillTarget, YearCard, YearCardListing, YearCardLines, ToolDictionary, RestoreJob, RunningTask, DemotePlan, Roadmap, Meeting, MeetingListing, Activity, ActivitySummary, AppSettings, BackupStatus, Dashboard, Home, MonthGrid, DocumentVersion, Entry, ErrorEntry, LinkFixReport, Meta, OpenDraft, Project, RenumberPlan, Report, ReportCandidate, ReportDiff, ReportHistoryItem, SearchResults, SpreadsheetPreview, Person, ProjectTypeRow, TrashItem, YearFix, FolderListing, Intake, IntakeDetail, IntakeListing, PromotionPlan, Partner, Experience, ExperienceListing, ExperiencePrompt, ExperienceResponseFile, ImportDecision, ImportPreview, SkillDictionary, UnknownTag, TagDecision, TagProposal, ExportOptions, ExportResult, ExportLogRow, AnonymizeCandidates, BackupJob, BackupEstimate, OpenTask, IntakeStats, MemberRequestItem, RestoreProjectItem, AccessStats, AccessLogRow } from "./types";
 import type { Attachment } from "./upload";
-import type { Contribution, EditItem, Health, Me, MyGrowth, MyWork, PersonHistory, TeamNotice, TeamNoticesActive, RestoreResult, RetroDue, Visitor, YearReview } from "./types";
+import type { LlmChatResult, LlmSettings, Contribution, EditItem, Health, Me, MyGrowth, MyWork, PersonHistory, TeamNotice, TeamNoticesActive, RestoreResult, RetroDue, Visitor, YearReview } from "./types";
 import { notifyError, notifyInfo } from "./notify";
 import { isManager } from "./me";
 
@@ -537,6 +537,13 @@ export const api = {
   applyProjectRestore: (token: string, key: string, mode: "new" | "overwrite") =>
     request<{ id: string; title: string; from_id: string; renumbered: boolean; replaced: string | null }>(
       "/api/backup/restore/project", { method: "POST", body: JSON.stringify({ token, key, mode }) }),
+  /** 471 — 사내 LLM 연동 시험(관리자만) — 키는 돌려받지 않는다 */
+  llmSettings: () => request<LlmSettings>("/api/llm"),
+  saveLlmSettings: (body: { enabled?: boolean; url?: string; model?: string; timeout?: number; api_key?: string; clear_key?: boolean }) =>
+    request<LlmSettings>("/api/llm", { method: "PUT", body: JSON.stringify(body) }),
+  llmModels: () => request<{ ok: boolean; url: string; elapsed_ms: number; models: string[] }>("/api/llm/models", { method: "POST" }),
+  llmChat: (body: { prompt: string; system?: string; temperature?: number | null; max_tokens?: number | null }) =>
+    request<LlmChatResult>("/api/llm/chat", { method: "POST", body: JSON.stringify(body) }),
   /** 375 — 접속 현황(관리자만) */
   accessStats: (params: Record<string, string>) =>
     request<AccessStats>(`/api/access-stats?${new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString()}`),
