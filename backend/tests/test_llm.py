@@ -23,14 +23,16 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(share, "_seen", {})
     who.forget()
     seen: list[httpx.Request] = []
-    state = {"status": 200}
+    state = {"status": 200, "text": "invalid api key", "models": ["qwen2.5-32b", "qwen2.5-7b"], "deny_chat": False}
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request)
         if state["status"] != 200:
-            return httpx.Response(state["status"], text="invalid api key")
+            return httpx.Response(state["status"], text=state["text"])
         if request.url.path.endswith("/models"):
-            return httpx.Response(200, json={"data": [{"id": "qwen2.5-32b"}, {"id": "qwen2.5-7b"}]})
+            return httpx.Response(200, json={"data": [{"id": name} for name in state["models"]]})
+        if state["deny_chat"]:
+            return httpx.Response(403, json={"error": {"message": "key not allowed to access model", "type": "key_model_access_denied"}})
         body = json.loads(request.content)
         return httpx.Response(200, json={
             "model": body.get("model", "x"),
@@ -112,3 +114,43 @@ def test_only_server_pc(env):
         assert client.get("/api/llm").status_code == 403, who
         assert client.put("/api/llm", json={"enabled": True}).status_code == 403, who
         assert client.post("/api/llm/chat", json={"prompt": "x"}).status_code == 403, who
+
+
+def test_model_denied_and_single_model_fallback(env):
+    """472 — 모델 권한 오류는 사람 말로(보낸 모델 이름과 함께) · 모델 칸이 비었고 서버 모델이 하나면 그것으로."""
+    owner, state, seen = env["owner"], env["state"], env["seen"]
+    owner.put("/api/llm", json={"url": "http://10.0.0.50:8000/v1", "enabled": True, "api_key": "sk-secret-123456", "model": "qwen-mian"})
+    state["deny_chat"] = True
+    denied = owner.post("/api/llm/chat", json={"prompt": "x"})
+    assert denied.status_code == 502
+    detail = denied.json()["detail"]
+    assert "'qwen-mian' 모델을 쓸 수 없습니다" in detail and "key_model_access_denied" in detail and "[저장]" in detail
+    state["deny_chat"] = False
+    # 모델 칸을 비우면 — 서버 모델이 하나뿐일 때 그것으로 보낸다
+    owner.put("/api/llm", json={"model": ""})
+    state["models"] = ["qwen-main"]
+    result = owner.post("/api/llm/chat", json={"prompt": "안녕"}).json()
+    assert result["sent_model"] == "qwen-main" and json.loads(seen[-1].content)["model"] == "qwen-main"
+    # 둘 이상이면 고르지 않고 모델 없이(서버 기본)
+    state["models"] = ["a", "b"]
+    result = owner.post("/api/llm/chat", json={"prompt": "안녕"}).json()
+    assert result["sent_model"] == "" and "model" not in json.loads(seen[-1].content)
+    # 그 밖의 오류에도 보낸 모델을 붙인다
+    owner.put("/api/llm", json={"model": "qwen-main"})
+    state["status"], state["text"] = 500, "boom"
+    assert "보낸 모델: qwen-main" in owner.post("/api/llm/chat", json={"prompt": "x"}).json()["detail"]
+
+
+def test_connection_check_pings_saved_model(env):
+    """472 — [연결 시험]은 목록만이 아니라 저장된 모델로 짧은 시험 호출(1토큰)까지 — 키의 모델 권한을 여기서 잡는다."""
+    owner, state, seen = env["owner"], env["state"], env["seen"]
+    owner.put("/api/llm", json={"url": "http://10.0.0.50:8000/v1", "api_key": "sk-secret-123456", "model": "qwen2.5-32b"})
+    ok = owner.post("/api/llm/models").json()
+    assert ok["ping"]["ok"] is True and ok["ping"]["model"] == "qwen2.5-32b" and ok["model_listed"] is True
+    ping = json.loads(seen[-1].content)
+    assert ping["max_tokens"] == 1 and ping["model"] == "qwen2.5-32b"
+    state["deny_chat"] = True
+    bad = owner.post("/api/llm/models").json()
+    assert bad["ok"] is True and bad["ping"]["ok"] is False and "모델을 쓸 수 없습니다" in bad["ping"]["message"]
+    owner.put("/api/llm", json={"model": "qwen-typo"})
+    assert owner.post("/api/llm/models").json()["model_listed"] is False

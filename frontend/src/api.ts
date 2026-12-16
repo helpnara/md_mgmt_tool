@@ -541,7 +541,8 @@ export const api = {
   llmSettings: () => request<LlmSettings>("/api/llm"),
   saveLlmSettings: (body: { enabled?: boolean; url?: string; model?: string; timeout?: number; api_key?: string; clear_key?: boolean }) =>
     request<LlmSettings>("/api/llm", { method: "PUT", body: JSON.stringify(body) }),
-  llmModels: () => request<{ ok: boolean; url: string; elapsed_ms: number; models: string[] }>("/api/llm/models", { method: "POST" }),
+  llmModels: () => request<{ ok: boolean; url: string; elapsed_ms: number; models: string[]; model_listed: boolean;
+    ping: { ok: boolean; model: string; elapsed_ms: number; message: string } }>("/api/llm/models", { method: "POST" }),
   llmChat: (body: { prompt: string; system?: string; temperature?: number | null; max_tokens?: number | null }) =>
     request<LlmChatResult>("/api/llm/chat", { method: "POST", body: JSON.stringify(body) }),
   /** 375 — 접속 현황(관리자만) */

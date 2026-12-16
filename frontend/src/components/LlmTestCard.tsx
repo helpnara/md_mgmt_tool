@@ -16,7 +16,8 @@ export default function LlmTestCard() {
   const [stored, setStored] = useState<LlmSettings | null>(null);
   const [form, setForm] = useState({ enabled: false, url: "", model: "", timeout: "60", key: "" });
   const [busy, setBusy] = useState<"" | "save" | "models" | "chat">("");
-  const [models, setModels] = useState<{ text: string; ok: boolean; names: string[] } | null>(null);
+  const [models, setModels] = useState<{ text: string; ok: boolean; names: string[]; ping?: { ok: boolean; model: string; message: string };
+    unlisted?: string } | null>(null);
   const [system, setSystem] = useState("");
   const [prompt, setPrompt] = useState("");
   const [temperature, setTemperature] = useState("");
@@ -56,7 +57,14 @@ export default function LlmTestCard() {
     setModels(null);
     try {
       const res = await api.llmModels();
-      setModels({ ok: true, names: res.models,
+      // 472 — 모델 칸이 비었으면 받은 목록으로 채운다(여럿이면 첫 번째 — 칸에서 고를 수 있다). 적어 둔 이름은 덮어쓰지 않고, 목록에 없으면 알린다
+      const saved = stored?.model ?? "";
+      if (!saved && res.models.length > 0) {
+        setForm((now) => ({ ...now, model: res.models[0] }));
+        notifyInfo(`모델 이름을 '${res.models[0]}'(으)로 채웠습니다${res.models.length > 1 ? " — 다른 모델은 칸에서 고르세요" : ""}. [저장]을 눌러 주세요.`);
+      }
+      setModels({ ok: true, names: res.models, ping: res.ping,
+        unlisted: saved && res.models.length > 0 && !res.models.includes(saved) ? saved : undefined,
         text: `연결됨 · ${res.elapsed_ms.toLocaleString()}ms · 모델 ${res.models.length}개${res.models.length ? ` — ${res.models.slice(0, 8).join(", ")}` : ""}` });
     } catch (err) {
       setModels({ ok: false, names: [], text: (err as Error).message });
@@ -83,7 +91,8 @@ export default function LlmTestCard() {
   };
 
   if (!stored) return <section className="card"><p className="muted loading-line" role="status">{error ?? "불러오는 중…"}</p></section>;
-  const canSend = stored.enabled && Boolean(stored.url) && prompt.trim() !== "" && busy === "";
+  // 472 — [보내기]는 **저장된** 설정으로 보낸다. 칸을 고치고 저장하지 않았으면 잠그고 알린다(전에는 옛 값으로 나갔다)
+  const canSend = stored.enabled && Boolean(stored.url) && prompt.trim() !== "" && busy === "" && !dirty;
   return (
     <>
       <section className="card llm-card" data-testid="llm-settings">
@@ -104,7 +113,7 @@ export default function LlmTestCard() {
               onChange={(e) => setForm({ ...form, url: e.target.value })} />
           </label>
           <label>모델 이름
-            <input value={form.model} placeholder="qwen2.5-32b-instruct (비우면 서버 기본)" list="llm-model-options" data-testid="llm-model"
+            <input value={form.model} placeholder="비워 두면 [연결 시험]이 목록에서 채움" list="llm-model-options" data-testid="llm-model"
               onChange={(e) => setForm({ ...form, model: e.target.value })} />
             <datalist id="llm-model-options">{(models?.names ?? []).map((name) => <option key={name} value={name} />)}</datalist>
           </label>
@@ -119,6 +128,24 @@ export default function LlmTestCard() {
         </div>
         {stored.endpoint && <p className="hint">보내는 곳: <code data-testid="llm-endpoint">{stored.endpoint}</code></p>}
         {models && <p className={models.ok ? "hint llm-ok" : "error"} data-testid="llm-models">{models.ok ? "✓ " : ""}{models.text}</p>}
+        {/* 472 — 목록만이 아니라 저장된 모델로 짧은 시험 호출(답 1토큰)까지 — 키의 모델 권한을 여기서 본다 */}
+        {models?.ping && (
+          <p className={models.ping.ok ? "hint llm-ok" : "error"} data-testid="llm-ping">
+            {models.ping.ok
+              ? `✓ 모델 호출 됨 — '${models.ping.model || "서버 기본"}' 으로 시험 문장을 보내 답을 받았습니다`
+              : `✗ 모델 호출 실패 — ${models.ping.message}`}
+          </p>
+        )}
+        {models?.unlisted && (
+          <p className="warn-text" data-testid="llm-unlisted">
+            저장된 모델 '{models.unlisted}' 이(가) 받은 목록에 없습니다.{" "}
+            {models.names.map((name) => (
+              <button key={name} type="button" className="link-button" onClick={() => setForm((now) => ({ ...now, model: name }))}>
+                '{name}'(으)로 바꾸기
+              </button>
+            ))}
+          </p>
+        )}
         <div className="form-actions">
           {stored.has_key && (
             <button type="button" className="ghost danger" disabled={busy !== ""}
@@ -136,6 +163,7 @@ export default function LlmTestCard() {
         <IconTitle icon={MessageSquareText}>프롬프트 보내 보기</IconTitle>
         <p className="hint">보낸 프롬프트와 답은 어디에도 저장하지 않습니다(이 화면에서만 보임). 주간 이슈 요약 · 메일 정리 프롬프트를 붙여 넣어 답을 견주어 보세요.</p>
         {!stored.enabled && <p className="warn-text" data-testid="llm-off">LLM 연동이 꺼져 있습니다 — 위에서 켜고 저장해야 보낼 수 있습니다.</p>}
+        {stored.enabled && dirty && <p className="warn-text" data-testid="llm-unsaved">위 연결 설정에 저장하지 않은 고침이 있습니다 — [저장]한 뒤 보내 주세요(보내기는 저장된 설정을 씁니다).</p>}
         <label><span>시스템 프롬프트 <span className="muted">(선택 — 역할 · 말투 · 형식)</span></span>
           <textarea rows={2} className="llm-system" value={system} placeholder="예: 너는 제조 AX 팀의 주간 보고를 정리하는 비서다. 한국어 개조식으로 답한다."
             onChange={(e) => setSystem(e.target.value)} />
@@ -159,7 +187,7 @@ export default function LlmTestCard() {
           <div className="llm-result" data-testid="llm-result">
             <div className="llm-result-head">
               <span className="muted">
-                {result.model} · {(result.elapsed_ms / 1000).toFixed(1)}초
+                {result.sent_model !== undefined && `보낸 모델 ${result.sent_model || "(서버 기본)"} · `}{result.model} · {(result.elapsed_ms / 1000).toFixed(1)}초
                 {result.usage?.total_tokens != null && ` · 토큰 ${result.usage.prompt_tokens ?? "?"} + ${result.usage.completion_tokens ?? "?"} = ${result.usage.total_tokens}`}
                 {result.finish_reason && ` · 끝난 까닭 ${result.finish_reason}`}
               </span>

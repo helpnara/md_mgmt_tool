@@ -2259,4 +2259,6 @@ export interface LlmChatResult {
   elapsed_ms: number;
   url: string;
   raw: string;
+  /** 472 — 실제로 보낸 모델 이름(비었으면 서버 기본) */
+  sent_model?: string;
 }

@@ -8020,7 +8020,7 @@ async function main() {
     }
   });
 
-  await check("설정 › 시험 — 사내 LLM 연결 저장 · 연결 시험 · 프롬프트 보내기 · 꺼지면 못 보냄 · 키는 끝 네 글자만 (471)", async () => {
+  await check("설정 › 시험 — 사내 LLM 연결 저장 · 연결 시험(모델 채움 · 시험 호출) · 프롬프트 보내기 · 꺼지면 · 저장 안 하면 못 보냄 · 키는 끝 네 글자만 (471 · 472)", async () => {
     // 가짜 OpenAI 호환 서버 — 받은 인증 머리와 프롬프트를 되돌려 준다
     const fake = createHttp((req, res) => {
       let body = "";
@@ -8040,7 +8040,6 @@ async function main() {
       await go("#/settings?tab=test");
       await page.locator("[data-testid=llm-settings]").waitFor({ timeout: 8000 });
       await page.locator("[data-testid=llm-url]").fill(`http://127.0.0.1:${port}`);
-      await page.locator("[data-testid=llm-model]").fill("qwen-test");
       await page.locator("[data-testid=llm-key]").fill("sk-screens-9876");
       await page.locator("[data-testid=llm-save]").click();
       await page.waitForFunction(() => document.querySelector("[data-testid=llm-key]")?.getAttribute("placeholder")?.includes("…9876"), null, { timeout: 8000 });
@@ -8055,12 +8054,22 @@ async function main() {
       await page.locator("[data-testid=llm-off]").waitFor({ timeout: 4000 });
       await page.locator("[data-testid=llm-test]").click();
       await page.waitForFunction(() => document.querySelector("[data-testid=llm-models]")?.textContent?.includes("qwen-test"), null, { timeout: 8000 });
+      // 472 — 모델 칸이 비었으면 받은 목록으로 채우고, 저장된 모델로 짧은 시험 호출까지
+      equal(await page.locator("[data-testid=llm-model]").inputValue(), "qwen-test", "모델 이름 자동 채움");
+      expect((await page.locator("[data-testid=llm-ping]").innerText()).includes("모델 호출 됨"), "모델 호출 시험");
       await page.locator("[data-testid=llm-enabled]").check();
       await page.locator("[data-testid=llm-save]").click();
+      await page.waitForFunction(() => document.querySelector("[data-testid=llm-save]")?.disabled, null, { timeout: 8000 });
+      // 저장하지 않은 고침이 있으면 [보내기] 잠김
+      await page.locator("[data-testid=llm-model]").fill("qwen-other");
+      await page.locator("[data-testid=llm-unsaved]").waitFor({ timeout: 4000 });
+      expect(await page.locator("[data-testid=llm-send]").isDisabled(), "저장 안 한 고침 — 보내기 잠김");
+      await page.locator("[data-testid=llm-model]").fill("qwen-test");
       await page.waitForFunction(() => !document.querySelector("[data-testid=llm-off]"), null, { timeout: 8000 });
       await page.locator("[data-testid=llm-send]").click();
       await page.locator("[data-testid=llm-output]").waitFor({ timeout: 8000 });
       equal(await page.locator("[data-testid=llm-output]").innerText(), "답:주간 이슈|Bearer sk-screens-9876", "답 · 키가 실려 감");
+      expect((await page.locator("[data-testid=llm-result]").innerText()).includes("보낸 모델 qwen-test"), "보낸 모델");
       expect((await page.locator("[data-testid=llm-result]").innerText()).includes("토큰 3 + 4 = 7"), "토큰");
     } finally {
       await api.put("/api/llm", { enabled: false, url: "", model: "", clear_key: true }).catch(() => {});

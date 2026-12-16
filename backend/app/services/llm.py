@@ -148,15 +148,26 @@ def _explain(exc: Exception, url: str) -> LlmError:
     return LlmError(f"LLM 요청이 실패했습니다: {type(exc).__name__}", 502)
 
 
-def _check_status(response: httpx.Response) -> None:
+# 472 — 모델 권한 오류(LiteLLM 등 앞단 관문): 키는 맞는데 그 키로 이 모델을 쓸 수 없다
+_MODEL_DENIED = ("key_model_access_denied", "team_model_access_denied", "model_access_denied", "not allowed to access model",
+                 "does not have access to model", "invalid model name")
+
+
+def _check_status(response: httpx.Response, model: str | None = None) -> None:
     if response.status_code < 400:
         return
     text = response.text[:300].strip()
+    sent = f" (보낸 모델: {model or '— 비어 있음'})" if model is not None else ""
+    if any(word in text.lower() for word in _MODEL_DENIED):
+        raise LlmError(
+            f"이 API 키로는 '{model or '(모델 이름 없음)'}' 모델을 쓸 수 없습니다({response.status_code}) — "
+            "모델 이름을 [연결 시험]으로 받은 이름과 똑같이 적고 [저장]했는지 확인하고, 맞다면 LLM 담당자에게 이 키의 허용 모델을 확인해 주세요. "
+            f"원문: {text}", 502)
     if response.status_code in (401, 403):
-        raise LlmError(f"LLM 서버가 거절했습니다({response.status_code}) — API 키를 확인해 주세요. {text}", 502)
+        raise LlmError(f"LLM 서버가 거절했습니다({response.status_code}){sent} — API 키 · 키 권한을 확인해 주세요. {text}", 502)
     if response.status_code == 404:
-        raise LlmError(f"그 주소에 LLM 끝점이 없습니다(404) — OpenAI 호환 주소(…/v1)인지 확인해 주세요. {text}", 502)
-    raise LlmError(f"LLM 서버 오류({response.status_code}): {text}", 502)
+        raise LlmError(f"그 주소에 LLM 끝점이 없습니다(404){sent} — OpenAI 호환 주소(…/v1)인지 확인해 주세요. {text}", 502)
+    raise LlmError(f"LLM 서버 오류({response.status_code}){sent}: {text}", 502)
 
 
 def _json(response: httpx.Response) -> Any:
@@ -166,11 +177,7 @@ def _json(response: httpx.Response) -> Any:
         raise LlmError(f"LLM 서버의 답이 JSON 이 아닙니다 — OpenAI 호환 주소인지 확인해 주세요. 앞부분: {response.text[:200]}", 502) from exc
 
 
-def models() -> dict[str, Any]:
-    """연결 시험 — 모델 목록을 받아 본다."""
-    data = load()
-    if not data["url"]:
-        raise LlmError("LLM 주소를 먼저 적고 저장해 주세요.", 400)
+def _list_models(data: dict[str, Any]) -> tuple[list[str], str, int]:
     url = models_url(data["url"])
     started = time.perf_counter()
     try:
@@ -182,7 +189,60 @@ def models() -> dict[str, Any]:
     body = _json(response)
     items = body.get("data") if isinstance(body, dict) else None
     names = [str(item.get("id")) for item in items if isinstance(item, dict) and item.get("id")] if isinstance(items, list) else []
-    return {"ok": True, "url": url, "elapsed_ms": round((time.perf_counter() - started) * 1000), "models": names[:50]}
+    return names[:50], url, round((time.perf_counter() - started) * 1000)
+
+
+def _pick_model(data: dict[str, Any], names: list[str] | None = None) -> str:
+    """472 — 저장된 모델 이름. 비었고 서버 모델이 하나뿐이면 그것(앞단 관문은 모델 없는 요청을 거절하기도 한다)."""
+    if data["model"]:
+        return data["model"]
+    if names is None:
+        try:
+            names = _list_models(data)[0]
+        except LlmError:
+            names = []
+    return names[0] if len(names) == 1 else ""
+
+
+def models() -> dict[str, Any]:
+    """연결 시험 — ① 모델 목록(주소 · 형식 · 키로 목록을 볼 수 있는가) ② **저장된 모델로 아주 짧은 시험 호출**
+    (472 — 목록은 보이는데 그 키로 모델을 못 쓰는 경우를 여기서 잡는다. 답 1토큰, 내용은 남기지 않는다)."""
+    data = load()
+    if not data["url"]:
+        raise LlmError("LLM 주소를 먼저 적고 저장해 주세요.", 400)
+    names, url, elapsed = _list_models(data)
+    model = _pick_model(data, names)
+    ping: dict[str, Any] = {"model": model}
+    started = time.perf_counter()
+    try:
+        _send(data, model, [{"role": "user", "content": "ping"}], None, 1)
+        ping.update(ok=True, message="")
+    except LlmError as exc:
+        ping.update(ok=False, message=str(exc))
+    ping["elapsed_ms"] = round((time.perf_counter() - started) * 1000)
+    return {"ok": True, "url": url, "elapsed_ms": elapsed, "models": names, "ping": ping,
+            "model_listed": bool(model) and model in names}
+
+
+def _send(data: dict[str, Any], model: str, messages: list[dict[str, str]], temperature: float | None,
+          max_tokens: int | None) -> tuple[dict[str, Any], int, str]:
+    payload: dict[str, Any] = {"messages": messages, "stream": False}
+    if model:
+        payload["model"] = model
+    if temperature is not None:
+        payload["temperature"] = temperature
+    if max_tokens:
+        payload["max_tokens"] = max_tokens
+    url = chat_url(data["url"])
+    started = time.perf_counter()
+    try:
+        with _client(data) as client:
+            response = client.post(url, headers=_headers(data), json=payload)
+    except httpx.HTTPError as exc:
+        raise _explain(exc, url) from exc
+    elapsed = round((time.perf_counter() - started) * 1000)
+    _check_status(response, model)
+    return _json(response), elapsed, url
 
 
 def chat(prompt: str, system: str = "", temperature: float | None = None, max_tokens: int | None = None) -> dict[str, Any]:
@@ -198,23 +258,8 @@ def chat(prompt: str, system: str = "", temperature: float | None = None, max_to
     if len(prompt) + len(system or "") > MAX_PROMPT:
         raise LlmError(f"프롬프트가 너무 깁니다({len(prompt):,}자) — {MAX_PROMPT:,}자 안으로 줄여 주세요.", 400)
     messages = ([{"role": "system", "content": system.strip()}] if (system or "").strip() else []) + [{"role": "user", "content": prompt}]
-    payload: dict[str, Any] = {"messages": messages, "stream": False}
-    if data["model"]:
-        payload["model"] = data["model"]
-    if temperature is not None:
-        payload["temperature"] = temperature
-    if max_tokens:
-        payload["max_tokens"] = max_tokens
-    url = chat_url(data["url"])
-    started = time.perf_counter()
-    try:
-        with _client(data) as client:
-            response = client.post(url, headers=_headers(data), json=payload)
-    except httpx.HTTPError as exc:
-        raise _explain(exc, url) from exc
-    elapsed = round((time.perf_counter() - started) * 1000)
-    _check_status(response)
-    body = _json(response)
+    model = _pick_model(data)
+    body, elapsed, url = _send(data, model, messages, temperature, max_tokens)
     try:
         choice = body["choices"][0]
         text = choice["message"]["content"]
@@ -223,7 +268,7 @@ def chat(prompt: str, system: str = "", temperature: float | None = None, max_to
     raw = json.dumps(body, ensure_ascii=False, indent=2)
     return {
         "text": text if isinstance(text, str) else json.dumps(text, ensure_ascii=False),
-        "model": body.get("model") or data["model"], "finish_reason": choice.get("finish_reason"),
+        "model": body.get("model") or model, "sent_model": model, "finish_reason": choice.get("finish_reason"),
         "usage": body.get("usage") if isinstance(body.get("usage"), dict) else None,
         "elapsed_ms": elapsed, "url": url,
         "raw": raw[:MAX_RAW] + ("\n…(뒤는 줄임)" if len(raw) > MAX_RAW else ""),
