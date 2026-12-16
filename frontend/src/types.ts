@@ -2301,7 +2301,7 @@ export interface MailDraftSummary {
   from: MailPerson;
   subject: string;
   title: string;
-  status: "new" | "later" | "saved" | "ignored";
+  status: "new" | "later" | "saved" | "already" | "ignored";
   status_label: string;
   project_id: string;
   suggested: MailCandidate | null;
@@ -2347,7 +2347,7 @@ export interface MailFetchJob {
 }
 export interface MailDraftListing {
   items: MailDraftSummary[];
-  counts: Record<"new" | "later" | "saved" | "ignored", number>;
+  counts: Record<"new" | "later" | "saved" | "already" | "ignored", number>;
   last_fetch: { at: string; days: number; new: number; already: number; scanned: number; more: boolean; errors: number } | null;
   options: MailFetchOptions;
 }

@@ -559,6 +559,9 @@ export const api = {
     request<MailDraft>(`/api/mail-drafts/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   decideMailDraft: (id: string, status: "new" | "later" | "ignored") =>
     request<MailDraft>(`/api/mail-drafts/${id}/decide`, { method: "POST", body: JSON.stringify({ status }) }),
+  /** 485 — 이미 진행일지에 넣은 메일: 일지는 만들지 않고 넘김(맞힌 경우로 기록) */
+  alreadyMailDraft: (id: string, projectId: string) =>
+    request<MailDraft>(`/api/mail-drafts/${id}/already`, { method: "POST", body: JSON.stringify({ project_id: projectId }) }),
   assignMailDrafts: (ids: string[], projectId: string) =>
     request<{ assigned: number }>("/api/mail-drafts/assign", { method: "POST", body: JSON.stringify({ ids, project_id: projectId }) }),
   saveMailDraft: (id: string, body: { project_id: string; title: string; body: string; include: string[] }) =>

@@ -40,8 +40,10 @@ from . import mailbox
 ROOT_NAME = ".mail-drafts"
 STATE_FILE = "state.json"
 LOG_FILE = "mail-decisions.jsonl"
-STATUSES = ("new", "later", "saved", "ignored")
-STATUS_LABELS = {"new": "새로", "later": "나중에", "saved": "저장됨", "ignored": "관련 없음"}
+STATUSES = ("new", "later", "saved", "already", "ignored")
+STATUS_LABELS = {"new": "새로", "later": "나중에", "saved": "저장됨", "already": "이미 반영", "ignored": "관련 없음"}
+# 485 — 과제를 바르게 맞힌 결정(맞힘률 · 학습에 같은 무게)
+MAPPED_DECISIONS = ("진행일지로 저장", "이미 진행일지 반영")
 DEFAULT_DAYS = 14
 MAX_DAYS = 120
 MAX_NEW_PER_FETCH = 100     # 한 번에 새로 넣는 메일 — 넘으면 "더 있음" 으로 알리고 다음에 이어서
@@ -697,7 +699,7 @@ def get(draft_id: str) -> dict[str, Any]:
 def update(draft_id: str, changes: dict[str, Any]) -> dict[str, Any]:
     with _lock:
         draft = _load(draft_id)
-        if draft["status"] == "saved":
+        if draft["status"] in ("saved", "already"):
             raise MailDraftError("이미 진행일지로 저장한 초안입니다.", 409)
         for key in ("title", "body", "project_id"):
             if changes.get(key) is not None:
@@ -728,7 +730,7 @@ def decide(draft_id: str, status: str, who: str) -> dict[str, Any]:
         raise MailDraftError("상태가 올바르지 않습니다.")
     with _lock:
         draft = _load(draft_id)
-        if draft["status"] == "saved":
+        if draft["status"] in ("saved", "already"):
             raise MailDraftError("이미 진행일지로 저장한 초안입니다.", 409)
         draft["status"] = status
         draft["decided_at"] = clock.now().isoformat(timespec="seconds") if status == "ignored" else None
@@ -740,6 +742,29 @@ def decide(draft_id: str, status: str, who: str) -> dict[str, Any]:
             state["seen"].pop(draft["key"], None)
         _save_state(state)
     _log_decision(draft, {"later": "나중에", "ignored": "관련 없음", "new": "다시 새로"}[status], who)
+    return public(draft)
+
+
+def mark_already(draft_id: str, project_id: str, who: str) -> dict[str, Any]:
+    """485 [이미 진행일지 반영 완료] — 진행일지는 만들지 않고 넘긴다. 고른 과제는 바르게 맞힌 경우로 분류 기록 · 학습(스레드 · 보낸 사람)에."""
+    if not project_id:
+        raise MailDraftError("반영한 과제를 골라 주세요.")
+    with _lock:
+        draft = _load(draft_id)
+        if draft["status"] in ("saved", "already"):
+            raise MailDraftError("이미 진행일지로 저장한 초안입니다.", 409)
+        rank = next((i + 1 for i, c in enumerate(draft.get("candidates", [])) if c["project_id"] == project_id), 0)
+        draft.update(status="already", decided_at=clock.now().isoformat(timespec="seconds"), entry_id=None,
+                     project_id=project_id, saved_rank=rank, saved_attachments=0)
+        _save(draft)
+        state = _state()
+        state["seen"][draft["key"]] = {"status": "already", "at": draft["decided_at"], "project_id": project_id}
+        if draft.get("message_id"):
+            state["threads"][draft["message_id"]] = project_id
+        if draft["from"]["address"]:
+            state["senders"][draft["from"]["address"]] = project_id
+        _save_state(state)
+    _log_decision(draft, "이미 진행일지 반영", who)
     return public(draft)
 
 
@@ -757,7 +782,7 @@ def save_to_entry(conn: sqlite3.Connection, draft_id: str, payload: dict[str, An
 
     with _lock:
         draft = _load(draft_id)
-        if draft["status"] == "saved":
+        if draft["status"] in ("saved", "already"):
             raise MailDraftError(f"이미 진행일지로 저장한 메일입니다(일지 {draft.get('entry_id')}).", 409)
         project_id = str(payload.get("project_id") or draft.get("project_id") or "").strip()
         if not project_id or conn.execute("SELECT 1 FROM project WHERE id = ?", (project_id,)).fetchone() is None:
@@ -820,7 +845,7 @@ def _log(line: dict[str, Any]) -> None:
 
 def _log_decision(draft: dict[str, Any], decision: str, who: str) -> None:
     cands = draft.get("candidates", [])
-    chosen = draft.get("project_id") if decision == "진행일지로 저장" else ""
+    chosen = draft.get("project_id") if decision in MAPPED_DECISIONS else ""
     _log({"event": "decision", "decision": decision, "who": who, "draft": draft["id"], "mail_date": draft["date"],
           "subject": draft["subject"], **draft.get("features", {}),
           "candidates": [{"project_id": c["project_id"], "score": c["score"], "reasons": c["reasons"]} for c in cands],
@@ -868,13 +893,13 @@ def log_csv() -> str:
 
 def log_stats() -> dict[str, Any]:
     rows = log_rows()
-    decided = [r for r in rows if r["decision"] in ("진행일지로 저장", "관련 없음")]
-    saved = [r for r in decided if r["decision"] == "진행일지로 저장"]
+    decided = [r for r in rows if r["decision"] in (*MAPPED_DECISIONS, "관련 없음")]
+    saved = [r for r in decided if r["decision"] in MAPPED_DECISIONS]
     by_sender: dict[str, dict[str, int]] = {}
     for r in decided:
         key = r.get("from_address") or "(없음)"
         slot = by_sender.setdefault(key, {"saved": 0, "ignored": 0})
-        slot["saved" if r["decision"] == "진행일지로 저장" else "ignored"] += 1
+        slot["saved" if r["decision"] in MAPPED_DECISIONS else "ignored"] += 1
     senders = sorted(({"address": k, **v, "total": v["saved"] + v["ignored"]} for k, v in by_sender.items()),
                      key=lambda x: (-x["total"], x["address"]))[:30]
     first_hit = sum(1 for r in saved if r.get("chosen_rank") == 1)
@@ -895,7 +920,7 @@ def cleanup() -> int:
             if not child.is_dir():
                 continue
             data = _read_json(child / "draft.json", None)
-            if isinstance(data, dict) and data.get("status") in ("saved", "ignored") and (data.get("decided_at") or "9") < limit:
+            if isinstance(data, dict) and data.get("status") in ("saved", "already", "ignored") and (data.get("decided_at") or "9") < limit:
                 shutil.rmtree(child, ignore_errors=True)
                 removed += 1
     try:

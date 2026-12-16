@@ -49,6 +49,10 @@ class DecideIn(BaseModel):
     status: str
 
 
+class AlreadyIn(BaseModel):
+    project_id: str
+
+
 class AssignIn(BaseModel):
     ids: list[str]
     project_id: str
@@ -164,3 +168,12 @@ def download(draft_id: str, name: str, request: Request):
 
     path = _run(lambda: svc.attachment_path(draft_id, name))
     return file_response(path)
+
+
+@router.post("/{draft_id}/already")
+def mark_already(draft_id: str, payload: AlreadyIn, request: Request, conn: sqlite3.Connection = Depends(get_db)) -> dict:
+    """485 — 이미 진행일지에 넣은 메일: 일지는 만들지 않고 넘김(바르게 맞힌 경우로 기록)."""
+    user = _manager(request)
+    if conn.execute("SELECT 1 FROM project WHERE id = ?", (payload.project_id,)).fetchone() is None:
+        raise HTTPException(status_code=404, detail="과제를 찾을 수 없습니다.")
+    return _run(lambda: svc.mark_already(draft_id, payload.project_id, user.name or settings_service.current_author()))

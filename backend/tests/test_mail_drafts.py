@@ -243,3 +243,30 @@ def test_fetch_progress_and_cancel(env, monkeypatch):
     owner.put("/api/mailbox", json={"clear_password": True})
     bad = owner.post("/api/mail-drafts/fetch", json={"days": 14})
     assert bad.status_code == 400 and "메일 서버 설정" in bad.json()["detail"]
+
+
+def test_already_in_timeline_counts_as_correct(env):
+    """485 — [이미 진행일지 반영 완료]: 일지는 만들지 않고 넘기며, 고른 과제는 맞힌 경우로 기록 · 학습."""
+    owner, box, p1 = env["owner"], env["box"], env["p1"]
+    box.append(_mail("전극봉 주간 공유", 1, message_id="<already-1@example.com>"))
+    _fetch(owner, 7)
+    item = owner.get("/api/mail-drafts").json()["items"][0]
+    before = owner.get(f"/api/projects/{p1}/entries").json()
+    before = before["items"] if isinstance(before, dict) else before
+    assert owner.post(f"/api/mail-drafts/{item['id']}/already", json={"project_id": ""}).status_code in (400, 404)
+    done = owner.post(f"/api/mail-drafts/{item['id']}/already", json={"project_id": p1}).json()
+    assert done["status"] == "already" and done["status_label"] == "이미 반영" and done["project_id"] == p1
+    after = owner.get(f"/api/projects/{p1}/entries").json()
+    after = after["items"] if isinstance(after, dict) else after
+    assert len(after) == len(before)
+    assert owner.post(f"/api/mail-drafts/{item['id']}/already", json={"project_id": p1}).status_code == 409
+    listing = owner.get("/api/mail-drafts").json()
+    assert listing["counts"]["already"] == 1 and all(i["id"] != item["id"] for i in listing["items"])
+    stats = owner.get("/api/mail-drafts/stats").json()
+    assert stats["saved"] == 1
+    assert "이미 진행일지 반영" in owner.get("/api/mail-drafts/log.csv").text
+    # 회신은 그 과제를 먼저 권한다(학습)
+    box.append(_mail("RE: 전극봉 주간 공유", 0, sender=("박도윤", "doyun@example.com"), in_reply_to="<already-1@example.com>"))
+    _fetch(owner, 7)
+    reply = next(i for i in owner.get("/api/mail-drafts").json()["items"] if i["subject"].startswith("RE:"))
+    assert reply["suggested"]["project_id"] == p1

@@ -18,6 +18,7 @@ const STATUS_CHIPS: { key: string; label: string }[] = [
   { key: "new", label: "새로" },
   { key: "later", label: "나중에" },
   { key: "saved", label: "저장됨" },
+  { key: "already", label: "이미 반영" },
   { key: "ignored", label: "관련 없음" },
   { key: "all", label: "전체" },
 ];
@@ -192,7 +193,7 @@ export default function MailDrafts({ query }: { query: string }) {
               <ul className="mail-items">
                 {items.map((item) => (
                   <li key={item.id} className={[selected === item.id ? "on" : "", `mail-${item.status}`].join(" ")} data-testid="mail-item">
-                    <input type="checkbox" checked={checked.has(item.id)} disabled={item.status === "saved"} aria-label="고르기"
+                    <input type="checkbox" checked={checked.has(item.id)} disabled={item.status === "saved" || item.status === "already"} aria-label="고르기"
                       onChange={(e) => setChecked((now) => { const next = new Set(now); if (e.target.checked) next.add(item.id); else next.delete(item.id); return next; })} />
                     <button type="button" className="mail-item-open" onClick={() => setSelected(item.id)}>
                       <span className="mail-item-head">
@@ -251,6 +252,19 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged }:
       setBusy(false);
     }
   };
+  const already = async () => {
+    if (!form.project_id) { notifyError("반영한 과제를 골라 주세요."); return; }
+    setBusy(true);
+    try {
+      setDraft(await api.alreadyMailDraft(id, form.project_id));
+      notifyInfo(`${form.project_id} 에 이미 반영된 메일로 넘겼습니다 — 맞힌 과제로 기록했습니다.`);
+      onChanged();
+    } catch (err) {
+      notifyError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
   const decide = async (status: "new" | "later" | "ignored") => {
     setBusy(true);
     try {
@@ -280,6 +294,11 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged }:
         <p className="hint llm-ok" data-testid="mail-saved">
           ✓ {draft.project_id} {titles.get(draft.project_id) ?? ""} 의 진행일지로 저장했습니다 —{" "}
           <a href={projectLink(draft.project_id, draft.entry_id ? { entry: String(draft.entry_id) } : {})}>열어 보기</a>
+        </p>
+      ) : draft.status === "already" ? (
+        <p className="hint llm-ok" data-testid="mail-already-done">
+          ✓ {draft.project_id} {titles.get(draft.project_id) ?? ""} 의 진행일지에 이미 반영된 메일로 넘겼습니다(맞힌 과제로 기록) —{" "}
+          <a href={projectLink(draft.project_id)}>과제 열기</a>
         </p>
       ) : draft.status === "ignored" ? null : (
         <>
@@ -321,6 +340,8 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged }:
             {draft.status === "later"
               ? <button type="button" className="ghost" disabled={busy} onClick={() => void decide("new")}>다시 새로</button>
               : <button type="button" className="ghost" disabled={busy} data-testid="mail-later" onClick={() => void decide("later")}>나중에</button>}
+            <button type="button" className="ghost" disabled={busy || !form.project_id} data-testid="mail-already"
+              title="이 메일은 이미 고른 과제의 진행일지에 넣었습니다 — 일지는 만들지 않고 넘깁니다" onClick={() => void already()}>이미 진행일지 반영 완료</button>
             <button type="button" className="primary" disabled={busy || !form.project_id} data-testid="mail-save" onClick={() => void save()}>
               {busy ? "저장 중…" : "진행일지로 저장"}
             </button>
