@@ -177,3 +177,10 @@ def mark_already(draft_id: str, payload: AlreadyIn, request: Request, conn: sqli
     if svc.target_kind(conn, payload.project_id) is None:   # 490 — 과제 또는 아직 판정 전인 접수
         raise HTTPException(status_code=404, detail="과제(또는 검토 중인 접수)를 찾을 수 없습니다.")
     return _run(lambda: svc.mark_already(draft_id, payload.project_id, user.name or settings_service.current_author()))
+
+
+@router.post("/{draft_id}/undo")
+def undo_already(draft_id: str, request: Request) -> dict:
+    """492 — [이미 반영]으로 넘긴 것을 되돌림(다시 새로)."""
+    user = _manager(request)
+    return _run(lambda: svc.undo_already(draft_id, user.name or settings_service.current_author()))

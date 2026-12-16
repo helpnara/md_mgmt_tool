@@ -839,6 +839,28 @@ def mark_already(draft_id: str, project_id: str, who: str) -> dict[str, Any]:
     return public(draft)
 
 
+def undo_already(draft_id: str, who: str) -> dict[str, Any]:
+    """492 [되돌리기] — [이미 진행일지 반영 완료]로 넘긴 초안을 다시 "새로"로. 진행일지를 만들지 않은 결정이라 지울 것이 없다.
+    그때 배운 것(이 메일의 스레드 · 보낸 사람 → 그 과제)도 걷어 내고, 분류 기록에는 "되돌림"(맞힘률은 마지막 결정만 셈)."""
+    with _lock:
+        draft = _load(draft_id)
+        if draft["status"] != "already":
+            raise MailDraftError("[이미 반영]으로 넘긴 초안만 되돌릴 수 있습니다.", 409)
+        wrong = draft.get("project_id") or ""
+        draft.update(status="new", decided_at=None, saved_rank=None, saved_attachments=None)
+        _save(draft)
+        state = _state()
+        state["seen"].pop(draft["key"], None)
+        if draft.get("message_id") and state["threads"].get(draft["message_id"]) == wrong:
+            state["threads"].pop(draft["message_id"], None)
+        address = draft["from"]["address"]
+        if address and state["senders"].get(address) == wrong:
+            state["senders"].pop(address, None)
+        _save_state(state)
+    _log_decision(draft, "되돌림", who)
+    return public(draft)
+
+
 def attachment_path(draft_id: str, name: str) -> Path:
     draft = _load(draft_id)
     if name not in {a["name"] for a in draft["attachments"]}:

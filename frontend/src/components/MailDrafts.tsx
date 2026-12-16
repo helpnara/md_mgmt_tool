@@ -321,6 +321,20 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged, o
       setBusy(false);
     }
   };
+  const undo = async () => {
+    setBusy(true);
+    try {
+      const back = await api.undoMailDraft(id);
+      setDraft(back);
+      setForm((now) => ({ ...now, project_id: "" }));
+      notifyInfo("되돌렸습니다 — 바른 과제를 골라 다시 정해 주세요.");
+      onChanged();
+    } catch (err) {
+      notifyError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
   const decide = async (status: "new" | "later" | "ignored") => {
     setBusy(true);
     try {
@@ -355,6 +369,9 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged, o
         <p className="hint llm-ok" data-testid="mail-already-done">
           ✓ {draft.project_id} {titles.get(draft.project_id) ?? ""} 의 진행일지에 이미 반영된 메일로 넘겼습니다(맞힌 과제로 기록) —{" "}
           <a href={targetLink(draft.project_id)}>{isIntake(draft.project_id) ? "접수 열기" : "과제 열기"}</a>
+          {" · "}<button type="button" className="link-button" data-testid="mail-undo" disabled={busy}
+            title="잘못된 과제로 넘겼으면 — 다시 새로 돌려 바른 과제를 고릅니다(진행일지는 만들지 않았으므로 지울 것 없음)"
+            onClick={() => void undo()}>되돌리기</button>
         </p>
       ) : draft.status === "ignored" ? null : (
         <>

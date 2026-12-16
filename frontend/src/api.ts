@@ -563,6 +563,8 @@ export const api = {
   alreadyMailDraft: (id: string, projectId: string) =>
     request<MailDraft>(`/api/mail-drafts/${id}/already`, { method: "POST", body: JSON.stringify({ project_id: projectId }) }),
   mailDraftStats: () => request<{ decisions: number; saved: number; ignored: number; hit: MailHitStats }>("/api/mail-drafts/stats"),
+  /** 492 — [이미 반영]을 되돌림(다시 새로) */
+  undoMailDraft: (id: string) => request<MailDraft>(`/api/mail-drafts/${id}/undo`, { method: "POST" }),
   assignMailDrafts: (ids: string[], projectId: string) =>
     request<{ assigned: number }>("/api/mail-drafts/assign", { method: "POST", body: JSON.stringify({ ids, project_id: projectId }) }),
   saveMailDraft: (id: string, body: { project_id: string; title: string; body: string; include: string[] }) =>

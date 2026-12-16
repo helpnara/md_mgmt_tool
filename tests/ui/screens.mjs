@@ -8303,6 +8303,17 @@ async function main() {
     await page.locator(".mail-detail", { hasText: "왼쪽에서 초안을 고르세요" }).waitFor({ timeout: 8000 });
     equal(await entryCount(), countBefore, "일지를 새로 만들지 않음");
     expect((await (await fetch(`${BASE}/api/mail-drafts/log.csv`)).text()).includes("이미 진행일지 반영"), "맞힌 과제로 기록");
+    // 492 — 잘못 넘겼으면 [이미 반영] 칩에서 열어 [되돌리기] → 다시 과제를 고르는 칸이 나온다
+    await go("#/mail");
+    await page.locator(".edit-kinds button", { hasText: "이미 반영" }).click();
+    await page.locator("[data-testid=mail-item]", { hasText: "485 주간 공유" }).locator(".mail-item-open").click();
+    await page.locator("[data-testid=mail-undo]").click();
+    await page.locator("[data-testid=mail-candidates]").waitFor({ timeout: 8000 });
+    expect((await (await fetch(`${BASE}/api/mail-drafts/log.csv`)).text()).includes("되돌림"), "되돌림 기록");
+    await page.locator("[data-testid=mail-project-input]").fill(titleA.slice(0, 4));
+    await page.locator("[data-testid=mail-project-input-list] li", { hasText: titleA }).first().click();
+    await page.locator("[data-testid=mail-already]").click();
+    await page.waitForTimeout(500);
     // 484-1 — 과제 후보 맞힘률
     await go("#/mail");
     const hitText = await page.locator("[data-testid=mail-hit] summary").innerText();

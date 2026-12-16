@@ -268,6 +268,17 @@ def test_already_in_timeline_counts_as_correct(env):
     assert hit["mapped"] == 1 and hit["top1"] + (hit["top3"] - hit["top1"]) + hit["outside"] == 1
     assert len(hit["misses"]) == (0 if hit["top1"] == 1 else 1)
     assert "이미 진행일지 반영" in owner.get("/api/mail-drafts/log.csv").text
+    # 492 — 잘못 넘겼으면 [되돌리기]: 다시 새로 · 학습 걷음 · 맞힘률은 마지막 결정만 · 다시 바른 과제로
+    p2 = env["p2"]
+    back = owner.post(f"/api/mail-drafts/{item['id']}/undo").json()
+    assert back["status"] == "new"
+    assert owner.get("/api/mail-drafts/stats").json()["hit"]["mapped"] == 0
+    assert owner.post(f"/api/mail-drafts/{item['id']}/undo").status_code == 409
+    owner.post(f"/api/mail-drafts/{item['id']}/already", json={"project_id": p2})
+    owner.post(f"/api/mail-drafts/{item['id']}/undo")
+    assert "되돌림" in owner.get("/api/mail-drafts/log.csv").text
+    owner.post(f"/api/mail-drafts/{item['id']}/already", json={"project_id": p1})
+    assert owner.get("/api/mail-drafts/stats").json()["hit"]["mapped"] == 1
     # 회신은 그 과제를 먼저 권한다(학습)
     box.append(_mail("RE: 전극봉 주간 공유", 0, sender=("박도윤", "doyun@example.com"), in_reply_to="<already-1@example.com>"))
     _fetch(owner, 7)
