@@ -8226,6 +8226,11 @@ async function main() {
     expect(saved && saved.body.includes("477.pdf"), "진행일지 + 첨부 링크");
     const csv = await (await fetch(`${BASE}/api/mail-drafts/log.csv`)).text();
     expect(csv.includes("진행일지로 저장") && csv.includes("seoyeon@example.com"), "분류 기록");
+    // 485 에서 쓸 두 번째 메일 — 482 에서도 목록에 남아 있게 먼저 넣는다
+    const eml2 = eml.replace("<screens-477@example.com>", "<screens-485@example.com>").replace(b64("RE: 477 점검 결과 공유"), b64("485 주간 공유"));
+    const form2 = new FormData();
+    form2.append("file", new Blob([eml2]), "485.eml");
+    await fetch(`${BASE}/api/mail-drafts/import`, { method: "POST", body: form2 });
     // 482 — 목록을 내려도 오른쪽 초안이 화면을 따라온다(머리 띠 아래에 붙음)
     await page.setViewportSize({ width: 1440, height: 600 });
     await go("#/mail");
@@ -8253,10 +8258,6 @@ async function main() {
       await page.unroute("**/api/mail-drafts/fetch");
     }
     // 485 — [이미 진행일지 반영 완료]: 일지는 만들지 않고 넘김, 맞힌 과제로 기록
-    const eml2 = eml.replace("<screens-477@example.com>", "<screens-485@example.com>").replace(b64("RE: 477 점검 결과 공유"), b64("485 주간 공유"));
-    const form2 = new FormData();
-    form2.append("file", new Blob([eml2]), "485.eml");
-    await fetch(`${BASE}/api/mail-drafts/import`, { method: "POST", body: form2 });
     await go("#/mail");
     await page.locator("[data-testid=mail-item]", { hasText: "485 주간 공유" }).locator(".mail-item-open").click();
     await page.locator("[data-testid=mail-detail]").waitFor({ timeout: 8000 });
