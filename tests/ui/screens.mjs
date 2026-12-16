@@ -8100,7 +8100,9 @@ async function main() {
       expect((await page.locator("[data-testid=llm-ping]").innerText()).includes("모델 호출 됨"), "모델 호출 시험");
       await page.locator("[data-testid=llm-enabled]").check();
       await page.locator("[data-testid=llm-save]").click();
-      await page.waitForFunction(() => document.querySelector("[data-testid=llm-save]")?.disabled, null, { timeout: 8000 });
+      // 저장이 **끝날 때까지** — 저장 중에도 단추가 잠기므로 "꺼짐" 안내가 사라지는 것(저장된 값이 켜짐)으로 본다
+      await page.waitForFunction(() => !document.querySelector("[data-testid=llm-off]")
+        && document.querySelector("[data-testid=llm-save]")?.textContent?.trim() === "저장", null, { timeout: 8000 });
       // 저장하지 않은 고침이 있으면 [보내기] 잠김
       await page.locator("[data-testid=llm-model]").fill("qwen-other");
       await page.locator("[data-testid=llm-unsaved]").waitFor({ timeout: 4000 });
@@ -8137,8 +8139,11 @@ async function main() {
       const stored = await api.get("/api/mailbox");
       configFile = stored.config_file;
       expect(stored.has_password && !JSON.stringify(stored).includes("screens-pw"), "비밀번호를 돌려주지 않음");
-      await page.locator("[data-testid=mail-test]").click();
-      await page.locator("[data-testid=mail-error]").waitFor({ timeout: 30000 });
+      // 일부러 못 닿는 주소 — 그 502 만 걷어 낸다
+      await expectingFailures(["/api/mailbox/test"], async () => {
+        await page.locator("[data-testid=mail-test]").click();
+        await page.locator("[data-testid=mail-error]").waitFor({ timeout: 30000 });
+      });
       expect((await page.locator("[data-testid=mail-error]").innerText()).includes("127.0.0.1:9"), "못 닿으면 주소와 까닭");
       // 결과 표 — 실제 메일 서버 대신 응답을 바꿔 끼워 모양만 본다
       await page.route("**/api/mailbox/test", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
