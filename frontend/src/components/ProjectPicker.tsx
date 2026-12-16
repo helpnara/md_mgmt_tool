@@ -1,11 +1,12 @@
 import { useMemo, useRef, useState } from "react";
-import type { Project } from "../types";
+import type { Project, StatusInfo } from "../types";
 
 /** 483 — 과제 고르기: 번호 · 이름으로 찾고, 줄마다 작은 번호 + 과제 이름 + 상태(머리 띠 검색과 같은 느낌) */
 const flat = (text: string) => text.toLowerCase().replace(/\s+/g, "");
 
-export default function ProjectPicker({ projects, value, onPick, placeholder = "과제 번호 · 이름으로 찾기", testId }: {
+export default function ProjectPicker({ projects, statuses = [], value, onPick, placeholder = "과제 번호 · 이름으로 찾기", testId }: {
   projects: Project[];
+  statuses?: StatusInfo[];
   value: string;
   onPick: (id: string) => void;
   placeholder?: string;
@@ -20,9 +21,11 @@ export default function ProjectPicker({ projects, value, onPick, placeholder = "
   const matches = useMemo(() => {
     const q = flat(query);
     const hits = q ? projects.filter((p) => flat(p.id).includes(q) || flat(p.title).includes(q)) : projects;
-    // 진행 중 과제를 먼저, 그다음 최근 번호
-    return [...hits].sort((a, b) => Number(a.status === "완료") - Number(b.status === "완료") || b.id.localeCompare(a.id)).slice(0, 30);
-  }, [projects, query]);
+    // 진행 중 과제를 먼저(접히는 상태 — 완료 · 중단 — 는 뒤로), 그다음 최근 번호
+    const done = new Set(statuses.filter((s) => s.collapsed).map((s) => s.key));
+    return [...hits].sort((a, b) => Number(done.has(a.status)) - Number(done.has(b.status)) || b.id.localeCompare(a.id)).slice(0, 30);
+  }, [projects, statuses, query]);
+  const label = (key: string) => statuses.find((s) => s.key === key)?.label ?? key;
 
   const pick = (p: Project) => { onPick(p.id); setQuery(""); setOpen(false); };
   const move = (step: number) => {
@@ -56,7 +59,7 @@ export default function ProjectPicker({ projects, value, onPick, placeholder = "
               onMouseDown={(e) => { e.preventDefault(); pick(p); }} onMouseEnter={() => setActive(index)}>
               <small className="project-picker-id">{p.id}</small>
               <span className="project-picker-title">{p.title}</span>
-              <span className="tag">{p.status}</span>
+              <span className="tag">{label(p.status)}</span>
             </li>
           ))}
         </ul>
