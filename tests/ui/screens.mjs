@@ -8242,17 +8242,25 @@ async function main() {
     const form2 = new FormData();
     form2.append("file", new Blob([eml2]), "485.eml");
     await fetch(`${BASE}/api/mail-drafts/import`, { method: "POST", body: form2 });
-    // 482 — 목록을 내려도 오른쪽 초안이 화면을 따라온다(머리 띠 아래에 붙음)
-    await page.setViewportSize({ width: 1440, height: 600 });
+    // 482 → 489 — 초안이 많아도 목록 · 초안을 오가기 쉽게
+    await page.setViewportSize({ width: 1440, height: 900 });
     await go("#/mail");
     await page.locator("[data-testid=mail-item] .mail-item-open").first().click();
     await page.locator("[data-testid=mail-detail]").waitFor({ timeout: 8000 });
-    const sticky = await page.locator("[data-testid=mail-detail]").evaluate((el) => getComputedStyle(el).position);
-    equal(sticky, "sticky", "초안 칸이 화면을 따라옴");
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    // 489 — 메일 프로그램처럼: 화면 전체는 굴러가지 않고 목록 · 초안 두 칸이 각자 굴러간다
+    const panes = await page.evaluate(() => {
+      const list = document.querySelector("[data-testid=mail-list]"), detail = document.querySelector("[data-testid=mail-detail]");
+      return { page: document.documentElement.scrollHeight - innerHeight, list: getComputedStyle(list).overflowY, detail: getComputedStyle(detail).overflowY,
+        bottom: Math.max(list.getBoundingClientRect().bottom, detail.getBoundingClientRect().bottom), h: innerHeight };
+    });
+    expect(panes.page <= 2, `화면 전체는 굴러가지 않음: ${panes.page}px`);
+    expect(panes.list === "auto" && panes.detail === "auto", `두 칸이 각자 굴러감: ${panes.list} · ${panes.detail}`);
+    expect(panes.bottom <= panes.h, `두 칸이 창 안에: ${panes.bottom} / ${panes.h}`);
+    const box = await page.locator("[data-testid=mail-list]").boundingBox();
+    await page.mouse.move(box.x + 40, box.y + box.height - 20);
+    await page.mouse.wheel(0, 400);
     await page.waitForTimeout(200);
-    const top = await page.locator("[data-testid=mail-detail]").evaluate((el) => el.getBoundingClientRect().top);
-    expect(top >= 0 && top < 200, `내린 뒤에도 초안 칸이 화면 위쪽에: ${top}`);
+    equal(await page.evaluate(() => scrollY), 0, "목록에서 휠을 굴려도 화면 전체는 그대로");
     await page.setViewportSize({ width: 1440, height: 900 });
     // 481 — 가져오는 동안 진행(단계 · 수 · [멈추기]) — 메일 서버 대신 진행 응답을 바꿔 끼워 모양을 본다
     const running = { running: true, stage: "받은편지함 훑는 중", days: 14, total: 2840, scanned: 412, found: 37, fetched: 37, made: 0, already: 5, cancel: false, elapsed_s: 23 };

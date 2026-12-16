@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import ProjectPicker from "./ProjectPicker";
 import { Inbox, Mail } from "lucide-react";
 import { api } from "../api";
@@ -76,6 +76,27 @@ export default function MailDrafts({ query }: { query: string }) {
     return () => window.clearInterval(timer);
   }, [job?.running, load]);
 
+  // 489 — 메일 프로그램처럼: 화면 전체는 굴러가지 않고 목록 · 초안 두 칸이 각자 굴러간다. 두 칸의 높이 = 창 높이 − 두 칸 위쪽 자리 − 바닥 여백.
+  // 위 칸(도구 줄)이 펼쳐지거나 창 크기가 바뀌면 다시 잰다. 좁은 화면(한 단)은 그대로 한 줄로 흐른다(CSS).
+  const layoutRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const fit = () => {
+      const layout = layoutRef.current;
+      if (!layout) return;
+      const main = layout.closest("main");
+      const bottom = main ? parseFloat(getComputedStyle(main).paddingBottom) || 0 : 0;
+      const top = layout.getBoundingClientRect().top + window.scrollY;
+      const height = Math.max(420, Math.floor(window.innerHeight - top - bottom - 2));
+      layout.style.setProperty("--mail-pane-h", `${height}px`);
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    const watch = new ResizeObserver(fit);
+    if (toolbarRef.current) watch.observe(toolbarRef.current);
+    return () => { window.removeEventListener("resize", fit); watch.disconnect(); };
+  }, []);
+
   const titles = useMemo(() => new Map(projects.map((p) => [p.id, p.title])), [projects]);
   const groups = useMemo(() => {
     const out = new Map<string, MailDraftListing["items"]>();
@@ -111,11 +132,10 @@ export default function MailDrafts({ query }: { query: string }) {
   const last = listing?.last_fetch;
   return (
     <section className="mail-drafts" data-testid="mail-drafts">
-      <div className="card mail-toolbar">
+      <div className="card mail-toolbar" ref={toolbarRef}>
         <IconTitle icon={Inbox}>메일 초안함</IconTitle>
-        <p className="hint">
-          받은편지함의 메일을 진행일지 초안으로 모아 둡니다. 메일 한 통이 진행일지 하나입니다. 과제를 고르고, 필요 없는 첨부는 체크를 풀어 [진행일지로 저장]하세요.
-          고른 결정(저장 · 관련 없음 · 나중에)은 분류 기록에 남아 필터를 키우는 데 씁니다.
+        <p className="hint" title="고른 결정(저장 · 이미 반영 · 관련 없음 · 나중에)은 분류 기록에 남아 과제 후보 · 필터를 키우는 데 씁니다.">
+          메일 한 통 = 진행일지 하나 — 과제를 고르고, 필요 없는 첨부는 체크를 풀어 [진행일지로 저장]하세요.
         </p>
         <div className="filters mail-filters">
           <button type="button" className="primary" disabled={fetching || !listing?.options.configured} data-testid="mail-fetch" onClick={() => void fetchMail()}
@@ -147,9 +167,9 @@ export default function MailDrafts({ query }: { query: string }) {
           })}
           {focusProject && <span className="edit-kind-note">{focusProject} 의 후보만 보는 중 · <a href="#/mail">전체</a></span>}
         </div>
+        <div className="mail-meta-row">
         <p className="hint" data-testid="mail-last-fetch">
           {last ? `마지막 가져오기 ${last.at.replace("T", " ").slice(0, 16)} · 최근 ${last.days}일 · 새 ${last.new}통 · 이미 본 ${last.already}통` : "아직 가져온 적이 없습니다."}
-          {listing && <> · 가져오기: {listing.options.fetch_mode === "auto" ? `자동(${listing.options.interval_min}분)` : "누를 때만"}</>}
         </p>
         {job?.running && <FetchProgress job={job} onCancel={() => void api.cancelMailFetch().then(setJob)} />}
         {hit && <HitRate hit={hit} titles={titles} />}
@@ -176,10 +196,11 @@ export default function MailDrafts({ query }: { query: string }) {
             </div>
           </details>
         )}
+        </div>
         {!listing?.options.configured && <p className="warn-text">메일 서버 설정이 없습니다 — 서버 PC 의 설정 › 시험 › 메일 서버 연결에서 먼저 설정하고 [연결 시험] 해 주세요.</p>}
       </div>
       {error && <p className="error">{error}</p>}
-      <div className="mail-layout">
+      <div className="mail-layout" ref={layoutRef} data-testid="mail-layout">
         <div className="card mail-list" data-testid="mail-list">
           {checked.size > 0 && (
             <div className="mail-bulk" data-testid="mail-bulk">

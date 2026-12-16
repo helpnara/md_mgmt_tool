@@ -4501,11 +4501,14 @@ button.chip:is(.on, [aria-pressed="true"], [aria-selected="true"]) :is(b, .muted
 .mail-progress progress { width: 100%; height: 8px; margin-top: 6px; }
 .mail-progress-line .loading-line { margin: 0; color: var(--text); font-size: var(--fs-sm); }
 
-/* 482 — 목록이 길어도 오른쪽 초안이 화면을 따라온다(머리 띠 바로 아래에 붙음). 초안이 화면보다 길면 그 안에서만 굴림.
+/* 489(482 를 바꿈) — 메일 프로그램처럼 두 칸이 각자 굴러간다. 화면 전체 + 오른쪽 칸이 함께 굴러 마우스 휠이 헷갈렸다.
+   두 칸의 높이(--mail-pane-h)는 창에 맞춰 화면이 잰다 → 화면 전체는 굴러가지 않음. 칸 끝에 닿아도 바깥으로 넘기지 않음(contain).
    좁은 화면(한 단)에서는 목록 아래로 그대로 */
 @media (min-width: 1001px) {
-  .mail-layout > .mail-detail { position: sticky; top: calc(var(--header-h, 67px) + 12px);
-    max-height: calc(100vh - var(--header-h, 67px) - 24px); overflow-y: auto; overscroll-behavior: contain; }
+  main:has(> .mail-drafts), main:has(.mail-drafts) { padding-bottom: 16px; }
+  .mail-layout { height: var(--mail-pane-h, auto); align-items: stretch; }
+  .mail-layout > .mail-list, .mail-layout > .mail-detail { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+  .mail-layout > .mail-list > .mail-bulk { position: sticky; top: -24px; z-index: var(--z-sticky); margin-top: -8px; box-shadow: 0 0 0 8px var(--card); }
 }
 
 /* 483 — 과제 고르기(번호 작게 + 이름) */
@@ -4526,3 +4529,12 @@ button.chip:is(.on, [aria-pressed="true"], [aria-selected="true"]) :is(b, .muted
 .mail-miss-wrap { overflow-x: auto; margin-top: 8px; }
 .mail-miss-table td { vertical-align: top; }
 .mail-miss-table td.nowrap { white-space: nowrap; }
+
+/* 489 — 메일 초안함 위 칸을 얇게: 마지막 가져오기 · 맞힘률 · 가져오기 방식을 한 줄에(펼치면 그 칸만 한 줄 전체) */
+.mail-toolbar { padding-block: 16px; }
+.mail-toolbar > .hint { margin: 4px 0 8px; }
+.mail-meta-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; margin-top: 8px; }
+.mail-meta-row > .hint { margin: 0; }
+.mail-meta-row > .mail-options { margin-top: 0; }
+.mail-meta-row > .mail-options[open] { flex-basis: 100%; }
+.mail-meta-row > .mail-progress { flex-basis: 100%; }
