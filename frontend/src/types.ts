@@ -2291,3 +2291,46 @@ export interface MailTestResult {
   welcome?: string;
   uidl?: boolean;
 }
+
+/** 477 — 메일 초안함(474 ①) */
+export interface MailPerson { name: string; address: string }
+export interface MailCandidate { project_id: string; title: string; score: number; reasons: string[] }
+export interface MailDraftSummary {
+  id: string;
+  date: string;
+  from: MailPerson;
+  subject: string;
+  title: string;
+  status: "new" | "later" | "saved" | "ignored";
+  status_label: string;
+  project_id: string;
+  suggested: MailCandidate | null;
+  attachments: number;
+  entry_id: number | null;
+  decided_at: string | null;
+}
+export interface MailDraft extends Omit<MailDraftSummary, "attachments" | "suggested"> {
+  to: MailPerson[];
+  cc: MailPerson[];
+  original: string;
+  cut: { quote: boolean; signature: boolean; disclaimer: boolean };
+  body: string;
+  attachments: { name: string; size: number; content_type: string; inline: boolean; include: boolean }[];
+  candidates: MailCandidate[];
+  fetched_at: string;
+}
+export interface MailFetchOptions {
+  fetch_mode: "manual" | "auto";
+  interval_min: number;
+  days_default: number;
+  intervals: number[];
+  auto_ready: boolean;
+  configured: boolean;
+  protocol: string;
+}
+export interface MailDraftListing {
+  items: MailDraftSummary[];
+  counts: Record<"new" | "later" | "saved" | "ignored", number>;
+  last_fetch: { at: string; days: number; new: number; already: number; scanned: number; more: boolean; errors: number } | null;
+  options: MailFetchOptions;
+}

@@ -4453,3 +4453,33 @@ button.chip:is(.on, [aria-pressed="true"], [aria-selected="true"]) :is(b, .muted
 .mail-result { margin-top: 10px; }
 .mail-table td.nowrap { white-space: nowrap; }
 .mail-table :is(th, td):not(.fill-col) { width: 1%; white-space: nowrap; }
+
+/* 477 — 메일 초안함 */
+.mail-drafts { display: flex; flex-direction: column; gap: 16px; }
+.mail-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mail-days-input { width: 80px; }
+.mail-layout { display: grid; grid-template-columns: minmax(280px, 0.9fr) minmax(0, 1.6fr); gap: 16px; align-items: start; }
+@media (max-width: 1000px) { .mail-layout { grid-template-columns: minmax(0, 1fr); } }
+.mail-group + .mail-group { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--border); }
+.mail-group-head { margin: 0 0 6px; font-size: var(--fs-sm); }
+.mail-items { list-style: none; margin: 0; padding: 0; }
+.mail-items > li { display: flex; align-items: flex-start; gap: 8px; padding: 6px 4px; border-top: 1px solid var(--border); }
+.mail-items > li:first-child { border-top: 0; }
+.mail-items > li.on { background: var(--accent-soft); }
+.mail-items > li.mail-saved, .mail-items > li.mail-ignored { opacity: 0.6; }
+.mail-item-open { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.mail-item-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--fs-xs); }
+.mail-item-subject { font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.mail-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; padding: 6px 8px; background: var(--neutral-50); border-radius: var(--radius); }
+.mail-bulk input { width: 140px; }
+.mail-detail .mail-field { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: var(--fs-sm); }
+.mail-detail textarea { width: 100%; resize: vertical; font: inherit; min-height: 220px; }
+.mail-projects, .mail-attachments { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+.mail-label { font-size: var(--fs-sm); font-weight: 600; }
+.mail-original pre { white-space: pre-wrap; word-break: break-word; max-height: 300px; overflow: auto; font: inherit; font-size: var(--fs-sm); background: var(--neutral-50); padding: 8px; border-radius: var(--radius); }
+.mail-options { margin-top: 6px; font-size: var(--fs-sm); }
+.mail-items > li > input[type="checkbox"] { width: auto; flex: none; margin-top: 3px; }
+.mail-projects input[type="radio"], .mail-attachments input[type="checkbox"], .mail-options input[type="radio"] { width: auto; flex: none; }
+.mail-filters input[type="search"] { width: 240px; flex: none; }
+.mail-projects .inline-label { display: flex; align-items: center; gap: 8px; white-space: nowrap; margin-top: 4px; }
+.mail-projects .inline-label input { width: 240px; flex: none; }

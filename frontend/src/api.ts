@@ -1,6 +1,6 @@
 import type { PresenceHolder, PresencePerson, NeedSuggest, Candidates, EducationView, PersonShape, EditDiff, Growth, GrowthGoal, Snapshot, SnapshotItem, Succession, SuccessionPlan, TeamReminders, ModeStatus, UpdateStatus, UpdateCheck, UpdateJob, TeamSkills, SkillMap, TeamSkillTarget, YearCard, YearCardListing, YearCardLines, ToolDictionary, RestoreJob, RunningTask, DemotePlan, Roadmap, Meeting, MeetingListing, Activity, ActivitySummary, AppSettings, BackupStatus, Dashboard, Home, MonthGrid, DocumentVersion, Entry, ErrorEntry, LinkFixReport, Meta, OpenDraft, Project, RenumberPlan, Report, ReportCandidate, ReportDiff, ReportHistoryItem, SearchResults, SpreadsheetPreview, Person, ProjectTypeRow, TrashItem, YearFix, FolderListing, Intake, IntakeDetail, IntakeListing, PromotionPlan, Partner, Experience, ExperienceListing, ExperiencePrompt, ExperienceResponseFile, ImportDecision, ImportPreview, SkillDictionary, UnknownTag, TagDecision, TagProposal, ExportOptions, ExportResult, ExportLogRow, AnonymizeCandidates, BackupJob, BackupEstimate, OpenTask, IntakeStats, MemberRequestItem, RestoreProjectItem, AccessStats, AccessLogRow } from "./types";
 import type { Attachment } from "./upload";
-import type { MailSettings, MailTestResult, LlmChatResult, LlmSettings, Contribution, EditItem, Health, Me, MyGrowth, MyWork, PersonHistory, TeamNotice, TeamNoticesActive, RestoreResult, RetroDue, Visitor, YearReview } from "./types";
+import type { MailDraft, MailDraftListing, MailFetchOptions, MailSettings, MailTestResult, LlmChatResult, LlmSettings, Contribution, EditItem, Health, Me, MyGrowth, MyWork, PersonHistory, TeamNotice, TeamNoticesActive, RestoreResult, RetroDue, Visitor, YearReview } from "./types";
 import { notifyError, notifyInfo } from "./notify";
 import { isManager } from "./me";
 
@@ -548,6 +548,24 @@ export const api = {
     ping: { ok: boolean; model: string; elapsed_ms: number; message: string } }>("/api/llm/models", { method: "POST" }),
   llmChat: (body: { prompt: string; system?: string; temperature?: number | null; max_tokens?: number | null }) =>
     request<LlmChatResult>("/api/llm/chat", { method: "POST", body: JSON.stringify(body) }),
+  /** 477 — 메일 초안함(서버 · 팀장 PC) */
+  mailDrafts: (params: { status?: string; q?: string; project?: string } = {}) =>
+    request<MailDraftListing>(`/api/mail-drafts?${new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]).toString()}`),
+  mailDraft: (id: string) => request<MailDraft>(`/api/mail-drafts/${id}`),
+  fetchMail: (days: number) =>
+    request<{ new: number; already: number; scanned: number; more: boolean; errors: number; elapsed_ms: number; error_samples: string[] }>(
+      "/api/mail-drafts/fetch", { method: "POST", body: JSON.stringify({ days }) }),
+  patchMailDraft: (id: string, body: { title?: string; body?: string; project_id?: string; include?: string[] }) =>
+    request<MailDraft>(`/api/mail-drafts/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  decideMailDraft: (id: string, status: "new" | "later" | "ignored") =>
+    request<MailDraft>(`/api/mail-drafts/${id}/decide`, { method: "POST", body: JSON.stringify({ status }) }),
+  assignMailDrafts: (ids: string[], projectId: string) =>
+    request<{ assigned: number }>("/api/mail-drafts/assign", { method: "POST", body: JSON.stringify({ ids, project_id: projectId }) }),
+  saveMailDraft: (id: string, body: { project_id: string; title: string; body: string; include: string[] }) =>
+    request<{ entry_id: number; project_id: string; attachments: number; rank: number }>(
+      `/api/mail-drafts/${id}/save`, { method: "POST", body: JSON.stringify(body) }),
+  saveMailOptions: (body: Partial<Pick<MailFetchOptions, "fetch_mode" | "interval_min" | "days_default">>) =>
+    request<MailFetchOptions>("/api/mail-drafts/options", { method: "PUT", body: JSON.stringify(body) }),
   /** 475 — 메일 서버(IMAP) 연결 시험(관리자만) — 비밀번호는 돌려받지 않는다 */
   mailSettings: () => request<MailSettings>("/api/mailbox"),
   saveMailSettings: (body: Partial<Omit<MailSettings, "owner" | "has_password" | "config_file">> & { password?: string; clear_password?: boolean }) =>

@@ -264,6 +264,10 @@ export default function ProjectTimeline({ v }: { v: DetailView }) {
             placeholder="이 과제에서 찾기"
             aria-label="이 과제의 진행일지에서 찾기"
           />
+          {/* 477 — 이 과제의 후보인 메일 초안으로(서버 · 팀장 PC) */}
+          {isManager() && !document.body.classList.contains("readonly") && (
+            <a className="button-like ghost small" href={`#/mail?project=${encodeURIComponent(projectId)}`} data-testid="timeline-mail">메일에서</a>
+          )}
           {collapsedCount > 0 && !needle && (
             <button className="ghost small" onClick={() => setExpandAll((value) => !value)}>
               {expandAll ? `최근 ${AUTO_OPEN}건만 보기` : `모두 펼치기 (+${collapsedCount})`}

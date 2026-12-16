@@ -1,0 +1,875 @@
+"""메일 초안함 (TODO 477 · 474 ①) — 받은편지함 메일을 진행일지 **초안**으로 모아 두고, 사람이 과제를 골라 저장한다.
+
+흐름: [새 메일 가져오기](누를 때만 · 기간 기본 14일) → 받은편지함에서 기간 안의 **새** 메일만 받아(POP3 RETR · IMAP BODY.PEEK —
+지우지 않음 · 읽음 표시 안 바꿈) → 메일 한 통 = 초안 한 장(머리 · 다듬은 본문 · 첨부 사본 · 과제 후보 1 ~ 3 과 까닭)
+→ 팀장이 [진행일지로 저장](과제 고름 · 첨부 빼기 · 본문 고침) / [관련 없음] / [나중에].
+
+* **분류 기록(474 5절 3번):** 사람이 결정할 때마다 그 메일의 특징(보낸 주소 · 도메인 · 받는 사람 수 · 참조 · 제목 낱말 · 첨부 ·
+  회신 · 전달 · 자동 발송 머리 · 회의 초대)과 규칙이 고른 과제 후보 · 사람이 고른 과제(몇 번째 후보였나)를 한 줄씩 남긴다.
+  본문 · 첨부 내용은 남기지 않는다. 이 기록으로 필터 · 매핑 규칙을 키운다(CSV 로 내려받기).
+* **보관:** 데이터 폴더의 `.mail-drafts/` — **백업에 넣지 않고**(메일 본문 · 첨부 사본), 되살리기도 건드리지 않는다.
+  저장 · 관련 없음으로 처리한 초안은 30일 뒤 지운다(첨부 사본 포함). 본 메일의 고유 번호(seen)는 남겨 같은 메일을 다시 넣지 않는다.
+* LLM 요약 · 팀장 확인할 일은 다음 판(474 ②). 지금 초안은 메일 머리 + 회신 인용 · 서명을 걷어 낸 본문.
+"""
+from __future__ import annotations
+
+import csv
+import email
+import email.policy
+import hashlib
+import html
+import io
+import json
+import os
+import re
+import shutil
+import sqlite3
+import tempfile
+import threading
+import time
+from datetime import datetime, timedelta, timezone
+from email.utils import getaddresses, parseaddr, parsedate_to_datetime
+from html.parser import HTMLParser
+from pathlib import Path
+from typing import Any
+
+from .. import clock
+from ..config import get_settings
+from . import mailbox
+
+ROOT_NAME = ".mail-drafts"
+STATE_FILE = "state.json"
+LOG_FILE = "mail-decisions.jsonl"
+STATUSES = ("new", "later", "saved", "ignored")
+STATUS_LABELS = {"new": "새로", "later": "나중에", "saved": "저장됨", "ignored": "관련 없음"}
+DEFAULT_DAYS = 14
+MAX_DAYS = 120
+MAX_NEW_PER_FETCH = 100     # 한 번에 새로 넣는 메일 — 넘으면 "더 있음" 으로 알리고 다음에 이어서
+MAX_SCAN = 3000             # 받은편지함에서 거슬러 읽는 머리 수의 한도
+OLDER_STREAK_STOP = 5       # 기간보다 오래된 머리가 이만큼 이어지면 그만 거슬러 읽는다(POP3 는 날짜로 거를 수 없다)
+KEEP_DONE_DAYS = 30
+LOG_KEEP_DAYS = 92
+BODY_MAX = 20_000
+
+_lock = threading.RLock()
+
+
+class MailDraftError(Exception):
+    def __init__(self, message: str, status: int = 400):
+        super().__init__(message)
+        self.status = status
+
+
+# ── 자리 ────────────────────────────────────────────────────────────────
+
+def root() -> Path:
+    return get_settings().vault_dir / ROOT_NAME
+
+
+def _draft_dir(draft_id: str) -> Path:
+    if not re.fullmatch(r"[0-9a-f]{12,40}", draft_id or ""):
+        raise MailDraftError("초안 번호가 올바르지 않습니다.", 404)
+    return root() / draft_id
+
+
+def _write_json(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle, tmp = tempfile.mkstemp(prefix=".tmp-", suffix=".json", dir=str(path.parent))
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            json.dump(data, out, ensure_ascii=False, indent=1)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+def _read_json(path: Path, default: Any) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def _state() -> dict[str, Any]:
+    data = _read_json(root() / STATE_FILE, {})
+    data = data if isinstance(data, dict) else {}
+    for key in ("seen", "threads", "senders"):
+        if not isinstance(data.get(key), dict):
+            data[key] = {}
+    return data
+
+
+def _save_state(data: dict[str, Any]) -> None:
+    _write_json(root() / STATE_FILE, data)
+
+
+def _load(draft_id: str) -> dict[str, Any]:
+    data = _read_json(_draft_dir(draft_id) / "draft.json", None)
+    if not isinstance(data, dict):
+        raise MailDraftError("초안을 찾을 수 없습니다.", 404)
+    return data
+
+
+def _save(draft: dict[str, Any]) -> None:
+    _write_json(_draft_dir(draft["id"]) / "draft.json", draft)
+
+
+# ── 메일 읽기 ──────────────────────────────────────────────────────────
+
+class _Text(HTMLParser):
+    BREAKS = {"br", "p", "div", "tr", "li", "h1", "h2", "h3", "h4", "table", "blockquote"}
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.out: list[str] = []
+        self.skip = 0
+
+    def handle_starttag(self, tag: str, attrs: Any) -> None:
+        if tag in ("style", "script", "head"):
+            self.skip += 1
+        elif tag in self.BREAKS:
+            self.out.append("\n")
+        elif tag == "td":
+            self.out.append(" | ")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in ("style", "script", "head"):
+            self.skip = max(0, self.skip - 1)
+        elif tag in self.BREAKS:
+            self.out.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        if not self.skip:
+            self.out.append(data)
+
+
+def html_to_text(value: str) -> str:
+    parser = _Text()
+    try:
+        parser.feed(value)
+        parser.close()
+    except Exception:  # noqa: BLE001 — 깨진 HTML 이면 태그만 걷는다
+        return re.sub(r"<[^>]+>", " ", html.unescape(value))
+    text = "".join(parser.out).replace("\xa0", " ")
+    return re.sub(r"\n[ \t]*\n[\s]*\n+", "\n\n", text)
+
+
+_SUBJECT_PREFIX = re.compile(r"^\s*(?:(?:re|fw|fwd|회신|전달|답장|ㄴ)\s*(?:\[\d+\])?\s*[:：]|\[(?:외부|external|외부메일)\])\s*", re.IGNORECASE)
+
+
+def clean_subject(subject: str) -> str:
+    text = subject or ""
+    for _ in range(10):
+        nxt = _SUBJECT_PREFIX.sub("", text, count=1)
+        if nxt == text:
+            break
+        text = nxt
+    return text.strip() or "(제목 없음)"
+
+
+_QUOTE_START = re.compile(
+    r"^(?:-{2,}\s*(?:original message|원본 메시지|원본 메일|forwarded message|전달된 메시지)\s*-{2,}"
+    r"|_{5,}"
+    r"|(?:from|보낸 사람|보낸사람|발신자|발신)\s*:\s*.+"
+    r"|on .{5,200} wrote:"
+    r"|.{2,80}님이 작성:)\s*$", re.IGNORECASE)
+_SIGNATURE = re.compile(r"^(?:--\s*|━{5,}|={5,}|감사합니다\.?|수고하세요\.?|regards,?|best regards,?)\s*$", re.IGNORECASE)
+_DISCLAIMER = re.compile(r"(본 메일은|이 메일은|this e-?mail|confidential|보안\s*등급|무단\s*(?:전재|배포))", re.IGNORECASE)
+
+
+def clean_body(text: str) -> tuple[str, dict[str, bool]]:
+    """앞 회신 인용 · 서명 · 고지 문구를 걷어 낸다. 걷어 낸 것이 있었는지도 돌려준다(화면이 "원문 보기" 를 권한다)."""
+    lines = (text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    out: list[str] = []
+    cut = {"quote": False, "signature": False, "disclaimer": False}
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if _QUOTE_START.match(stripped) and index > 0:
+            cut["quote"] = True
+            break
+        if stripped.startswith(">"):
+            cut["quote"] = True
+            continue
+        if _SIGNATURE.match(stripped) and index > 0:
+            # "감사합니다" 뒤에 몇 줄(이름 · 부서 · 전화)이 서명 — 거기서 끊되 그 인사 줄은 남긴다
+            if not stripped.startswith(("--", "━", "=")):
+                out.append(line)
+            cut["signature"] = True
+            break
+        if _DISCLAIMER.search(stripped) and len(stripped) > 30:
+            cut["disclaimer"] = True
+            continue
+        out.append(line)
+    body = "\n".join(out).strip()
+    body = re.sub(r"\n{3,}", "\n\n", body)
+    return body[:BODY_MAX], cut
+
+
+def _decoded(value: Any) -> str:
+    return str(value or "").strip()
+
+
+def _addresses(values: list[str]) -> list[dict[str, str]]:
+    return [{"name": name.strip(), "address": addr.strip().lower()} for name, addr in getaddresses(values) if addr or name]
+
+
+_AUTO_SENDER = re.compile(r"(no-?reply|do-?not-?reply|mailer-daemon|postmaster|notification|alert|system|admin@)", re.IGNORECASE)
+
+
+def parse_message(raw: bytes) -> dict[str, Any]:
+    msg = email.message_from_bytes(raw, policy=email.policy.default)
+    subject = _decoded(msg.get("Subject"))
+    sender_name, sender = parseaddr(_decoded(msg.get("From")))
+    to = _addresses([_decoded(v) for v in msg.get_all("To", [])])
+    cc = _addresses([_decoded(v) for v in msg.get_all("Cc", [])])
+    try:
+        when = parsedate_to_datetime(_decoded(msg.get("Date")))
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        date_iso = when.astimezone().strftime("%Y-%m-%dT%H:%M")
+    except (TypeError, ValueError, IndexError):
+        date_iso = clock.now().strftime("%Y-%m-%dT%H:%M")
+    body_part = msg.get_body(preferencelist=("plain", "html"))
+    text = ""
+    if body_part is not None:
+        try:
+            content = body_part.get_content()
+        except (LookupError, ValueError):
+            content = (body_part.get_payload(decode=True) or b"").decode("utf-8", errors="replace")
+        text = html_to_text(content) if body_part.get_content_type() == "text/html" else content
+    attachments: list[dict[str, Any]] = []
+    invite = False
+    for index, part in enumerate(msg.iter_attachments(), start=1):
+        content_type = part.get_content_type()
+        if content_type == "text/calendar":
+            invite = True
+        if content_type == "message/rfc822":
+            inner = part.get_payload()
+            data = inner[0].as_bytes() if isinstance(inner, list) and inner else part.as_bytes()
+            name = part.get_filename() or f"첨부메일-{index}.eml"
+        else:
+            data = part.get_payload(decode=True)
+            name = part.get_filename() or ""
+        if data is None:
+            continue
+        inline = part.get_content_disposition() == "inline" or bool(part.get("Content-ID") and not part.get_filename())
+        if not name:
+            ext = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "text/calendar": ".ics"}.get(content_type, ".bin")
+            name = f"{'그림' if content_type.startswith('image/') else '첨부'}-{index}{ext}"
+        attachments.append({"name": name, "data": data, "size": len(data), "content_type": content_type,
+                            # 서명 로고 같은 본문 속 작은 그림 — 기본은 빼 둔다(첨부는 기본 모두 넣기, 474)
+                            "inline": inline, "small_image": content_type.startswith("image/") and len(data) < 15_000})
+    precedence = _decoded(msg.get("Precedence")).lower()
+    auto = _decoded(msg.get("Auto-Submitted")).lower()
+    return {
+        "message_id": _decoded(msg.get("Message-ID")),
+        "in_reply_to": _decoded(msg.get("In-Reply-To")),
+        "references": _decoded(msg.get("References")).split(),
+        "subject": subject or "(제목 없음)",
+        "from": {"name": sender_name.strip(), "address": sender.strip().lower()},
+        "to": to, "cc": cc, "date": date_iso, "text": text, "attachments": attachments,
+        "flags": {
+            "auto": bool(auto and auto != "no") or precedence in ("bulk", "list", "junk") or bool(_AUTO_SENDER.search(sender or "")),
+            "list": bool(msg.get("List-Id") or msg.get("List-Unsubscribe")),
+            "invite": invite,
+            "reply": bool(msg.get("In-Reply-To")) or bool(re.match(r"^\s*(re|회신|답장)\s*[:：]", subject, re.IGNORECASE)),
+            "forward": bool(re.match(r"^\s*(fw|fwd|전달)\s*[:：]", subject, re.IGNORECASE)),
+        },
+        "size": len(raw),
+    }
+
+
+# ── 과제 후보 ─────────────────────────────────────────────────────────
+
+_PROJECT_ID = re.compile(r"\b(\d{4}-(?:[0-9A-Za-z가-힣]+-)?\d{3})\b")
+_WORD = re.compile(r"[0-9A-Za-z가-힣]{2,}")
+_STOP = {"관련", "건의", "요청", "회의", "공유", "결과", "자료", "검토", "보고", "일정", "확인", "문의", "안내", "the", "and", "for"}
+
+
+def candidates(conn: sqlite3.Connection, parsed: dict[str, Any], state: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """과제 후보 1 ~ 3 과 까닭 — 고르는 것은 사람(474). 강한 순: 같은 스레드 · 제목의 과제 번호 · 지난번 같은 보낸 사람 ·
+    과제 이름 · 태그 낱말 · 담당 · 유관부서 사람."""
+    state = state or _state()
+    projects = {row["id"]: dict(row) for row in conn.execute(
+        "SELECT id, title, status FROM project WHERE status NOT IN ('dropped')")}
+    if not projects:
+        return []
+    scores: dict[str, float] = {}
+    reasons: dict[str, list[str]] = {}
+
+    def add(pid: str | None, score: float, reason: str) -> None:
+        if not pid or pid not in projects:
+            return
+        scores[pid] = scores.get(pid, 0) + score
+        reasons.setdefault(pid, [])
+        if reason not in reasons[pid]:
+            reasons[pid].append(reason)
+
+    for ref in [parsed.get("in_reply_to"), *parsed.get("references", [])]:
+        if ref and ref in state["threads"]:
+            add(state["threads"][ref], 100, "같은 스레드(회신)")
+    subject = parsed.get("subject", "")
+    for pid in _PROJECT_ID.findall(subject):
+        add(pid, 90, f"제목에 과제 번호 {pid}")
+    sender = parsed.get("from", {}).get("address", "")
+    if sender and sender in state["senders"]:
+        add(state["senders"][sender], 40, "지난번 이 보낸 사람의 메일을 넣은 과제")
+    words_subject = {w.lower() for w in _WORD.findall(clean_subject(subject))} - _STOP
+    words_body = {w.lower() for w in _WORD.findall(parsed.get("text", "")[:4000])} - _STOP
+    tags: dict[str, list[str]] = {}
+    for row in conn.execute("SELECT pt.project_id, t.name FROM project_tag pt JOIN tag t ON t.id = pt.tag_id"):
+        tags.setdefault(row["project_id"], []).append(row["name"].lower())
+    for pid, info in projects.items():
+        title_words = {w.lower() for w in _WORD.findall(info["title"] or "")} - _STOP
+        hit_subject = title_words & words_subject
+        hit_body = (title_words & words_body) - hit_subject
+        if hit_subject:
+            add(pid, 25 * len(hit_subject), "제목에 과제 이름 낱말 " + " · ".join(sorted(hit_subject))[:60])
+        if len(hit_body) >= 2:
+            add(pid, 6 * len(hit_body), "본문에 과제 이름 낱말 " + " · ".join(sorted(hit_body))[:60])
+        hit_tags = {t for t in tags.get(pid, []) if t and (t in words_subject or t in words_body)}
+        if hit_tags:
+            add(pid, 10 * len(hit_tags), "태그 " + " · ".join(sorted(hit_tags))[:60])
+    people = [parsed.get("from", {})] + list(parsed.get("to", [])) + list(parsed.get("cc", []))
+    names = {p.get("name", "").strip() for p in people if p.get("name")}
+    from .settings import leader_name
+
+    names.discard(leader_name() or "")
+    if names:
+        marks = ",".join("?" * len(names))
+        for row in conn.execute(f"SELECT project_id, name FROM project_owner WHERE name IN ({marks})", list(names)):
+            add(row["project_id"], 15, f"담당 {row['name']}")
+        for row in conn.execute(f"SELECT project_id, person FROM project_partner WHERE person IN ({marks})", list(names)):
+            add(row["project_id"], 12, f"유관부서 {row['person']}")
+    order = sorted(scores, key=lambda pid: (-scores[pid], projects[pid]["status"] in ("done",), pid))[:3]
+    return [{"project_id": pid, "title": projects[pid]["title"], "score": round(scores[pid], 1),
+             "reasons": reasons.get(pid, [])} for pid in order]
+
+
+# ── 초안 만들기 ────────────────────────────────────────────────────────
+
+def _features(parsed: dict[str, Any]) -> dict[str, Any]:
+    sender = parsed["from"]["address"]
+    words = sorted({w for w in _WORD.findall(clean_subject(parsed["subject"]))})[:20]
+    return {
+        "from_address": sender, "from_domain": sender.split("@")[-1] if "@" in sender else "", "from_name": parsed["from"]["name"],
+        "to_count": len(parsed["to"]), "cc_count": len(parsed["cc"]),
+        "to_domains": sorted({p["address"].split("@")[-1] for p in parsed["to"] + parsed["cc"] if "@" in p["address"]})[:10],
+        "subject_words": words, "has_attachments": any(not a["inline"] for a in parsed["attachments"]),
+        "attachment_count": sum(1 for a in parsed["attachments"] if not a["inline"]),
+        "inline_count": sum(1 for a in parsed["attachments"] if a["inline"]),
+        **{f"is_{key}": value for key, value in parsed["flags"].items()}, "size": parsed["size"],
+    }
+
+
+def draft_body(parsed: dict[str, Any], body: str) -> str:
+    """규칙 초안(474 ① — LLM 요약은 ②): 메일 머리 한 줄 + 다듬은 본문."""
+    who = parsed["from"]["name"] or parsed["from"]["address"]
+    to = ", ".join(p["name"] or p["address"] for p in parsed["to"][:5]) + (" 외" if len(parsed["to"]) > 5 else "")
+    cc = ", ".join(p["name"] or p["address"] for p in parsed["cc"][:5]) + (" 외" if len(parsed["cc"]) > 5 else "")
+    head = f"**메일** {parsed['date'].replace('T', ' ')} · 보낸 사람 {who}" + (f" · 받는 사람 {to}" if to else "") + (f" · 참조 {cc}" if cc else "")
+    return f"{head}\n\n{body}".strip() + "\n"
+
+
+def make_draft(conn: sqlite3.Connection | None, raw: bytes, key: str, state: dict[str, Any]) -> dict[str, Any]:
+    parsed = parse_message(raw)
+    draft_id = hashlib.sha1((key or parsed["message_id"] or hashlib.sha1(raw).hexdigest()).encode("utf-8")).hexdigest()[:16]
+    directory = root() / draft_id
+    files = directory / "files"
+    files.mkdir(parents=True, exist_ok=True)
+    attachments = []
+    used: set[str] = set()
+    for item in parsed["attachments"]:
+        name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", item["name"]).strip(" .") or "첨부"
+        name = name[:120]
+        stem, dot, ext = name.rpartition(".")
+        candidate, n = name, 2
+        while candidate in used:
+            candidate = f"{stem or name}-{n}{dot}{ext}" if dot else f"{name}-{n}"
+            n += 1
+        used.add(candidate)
+        (files / candidate).write_bytes(item["data"])
+        attachments.append({"name": candidate, "size": item["size"], "content_type": item["content_type"],
+                            "inline": item["inline"], "include": not (item["inline"] or item["small_image"])})
+    body, cut = clean_body(parsed["text"])
+    found = candidates(conn, parsed, state) if conn is not None else []
+    draft = {
+        "id": draft_id, "key": key, "message_id": parsed["message_id"], "in_reply_to": parsed["in_reply_to"],
+        "references": parsed["references"][-20:], "fetched_at": clock.now().isoformat(timespec="seconds"),
+        "date": parsed["date"], "from": parsed["from"], "to": parsed["to"][:50], "cc": parsed["cc"][:50],
+        "subject": parsed["subject"], "title": clean_subject(parsed["subject"])[:100],
+        "original": parsed["text"][:BODY_MAX], "cut": cut, "body": draft_body(parsed, body),
+        "attachments": attachments, "candidates": found, "project_id": found[0]["project_id"] if found else "",
+        "status": "new", "decided_at": None, "entry_id": None, "features": _features(parsed),
+    }
+    _save(draft)
+    return draft
+
+
+# ── 가져오기 ──────────────────────────────────────────────────────────
+
+def _since(days: int) -> datetime:
+    return clock.now().astimezone(timezone.utc) - timedelta(days=days)
+
+
+def _head_date(raw_head: bytes) -> datetime | None:
+    head = email.message_from_bytes(raw_head)
+    try:
+        when = parsedate_to_datetime(head.get("Date"))
+        return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError, IndexError):
+        return None
+
+
+def _known(state: dict[str, Any], key: str) -> bool:
+    return key in state["seen"] or (root() / hashlib.sha1(key.encode("utf-8")).hexdigest()[:16]).exists()
+
+
+def fetch(owner: str, days: int, connect_db) -> dict[str, Any]:
+    """받은편지함에서 기간 안의 **새** 메일을 초안으로. 메일 서버는 읽기만(지우지 않음 · 읽음 표시 안 바꿈).
+    connect_db — 과제 후보를 셀 때만 짧게 여는 DB 연결(쓰기 줄을 잡지 않는다)."""
+    if not 1 <= days <= MAX_DAYS:
+        raise MailDraftError(f"기간은 1 ~ {MAX_DAYS}일 사이로 골라 주세요.")
+    account = mailbox.load(owner)
+    if not account["host"] or not account["user"] or not account["password"]:
+        raise MailDraftError("메일 서버 설정이 없습니다 — 서버 PC 의 설정 › 시험 › 메일 서버 연결에서 먼저 적고 [연결 시험] 해 주세요.")
+    started = time.perf_counter()
+    since = _since(days)
+    raws: list[tuple[str, bytes]] = []
+    scanned = already = 0
+    more = False
+    with _lock:
+        state = _state()
+        if account["protocol"] == "pop3":
+            raws, scanned, already, more = _fetch_pop3(account, since, state)
+        else:
+            raws, scanned, already, more = _fetch_imap(account, since, state)
+        made = 0
+        errors: list[str] = []
+        conn = connect_db()
+        try:
+            for key, raw in raws:
+                try:
+                    make_draft(conn, raw, key, state)
+                    made += 1
+                except Exception as exc:  # noqa: BLE001 — 한 통이 깨져도 나머지는 넣는다
+                    errors.append(f"{type(exc).__name__}: {str(exc)[:120]}")
+        finally:
+            conn.close()
+        state["last_fetch"] = {"at": clock.now().isoformat(timespec="seconds"), "days": days, "new": made, "already": already,
+                               "scanned": scanned, "more": more, "errors": len(errors), "protocol": account["protocol"]}
+        _save_state(state)
+        cleanup()
+    _log({"event": "fetch", **state["last_fetch"]})
+    return {**state["last_fetch"], "elapsed_ms": round((time.perf_counter() - started) * 1000), "error_samples": errors[:3]}
+
+
+def _fetch_pop3(account: dict[str, Any], since: datetime, state: dict[str, Any]):
+    try:
+        client = mailbox._connect_pop(account)
+    except Exception as exc:  # noqa: BLE001
+        raise MailDraftError(str(mailbox._explain(exc, account)), 502) from exc
+    raws: list[tuple[str, bytes]] = []
+    scanned = already = 0
+    more = False
+    try:
+        try:
+            client.user(account["user"])
+            client.pass_(account["password"])
+        except mailbox.poplib.error_proto as exc:
+            raise MailDraftError(f"메일 서버 로그인에 실패했습니다: {exc}", 502) from exc
+        total, _ = client.stat()
+        try:
+            uids = {int(line.split()[0]): line.split()[1].decode("ascii", errors="replace")
+                    for line in client.uidl()[1] if len(line.split()) >= 2}
+        except mailbox.poplib.error_proto:
+            uids = {}
+        older = 0
+        for number in range(total, 0, -1):          # 새 것부터 거슬러
+            if scanned >= MAX_SCAN:
+                more = True
+                break
+            scanned += 1
+            key = f"pop3:{uids.get(number) or number}"
+            _resp, lines, _ = client.top(number, 0)
+            when = _head_date(b"\r\n".join(lines) + b"\r\n\r\n")
+            if when is not None and when < since:
+                older += 1
+                if older >= OLDER_STREAK_STOP:
+                    break
+                continue
+            older = 0
+            if _known(state, key):
+                already += 1
+                continue
+            if len(raws) >= MAX_NEW_PER_FETCH:
+                more = True
+                break
+            _resp, lines, _ = client.retr(number)     # 지우지 않는다(DELE 없음)
+            raws.append((key, b"\r\n".join(lines) + b"\r\n"))
+        return raws, scanned, already, more
+    except MailDraftError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise MailDraftError(str(mailbox._explain(exc, account)), 502) from exc
+    finally:
+        try:
+            client.quit()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _fetch_imap(account: dict[str, Any], since: datetime, state: dict[str, Any]):
+    try:
+        client = mailbox._connect(account)
+        client.login(account["user"], account["password"])
+    except Exception as exc:  # noqa: BLE001
+        raise MailDraftError(str(mailbox._explain(exc, account)), 502) from exc
+    raws: list[tuple[str, bytes]] = []
+    scanned = already = 0
+    more = False
+    try:
+        status, info = client.select(mailbox._quote(mailbox.encode_folder("INBOX")), readonly=True)
+        if status != "OK":
+            raise MailDraftError("받은편지함을 열 수 없습니다.", 502)
+        validity = ""
+        try:
+            validity = (client.response("UIDVALIDITY")[1] or [b""])[0].decode() if client.response("UIDVALIDITY")[1] else ""
+        except Exception:  # noqa: BLE001
+            validity = ""
+        status, data = client.uid("search", None, "SINCE", since.strftime("%d-%b-%Y"))
+        uids = (data[0] or b"").split() if status == "OK" and data else []
+        for uid in reversed(uids):
+            scanned += 1
+            key = f"imap:{validity}:{uid.decode()}"
+            if _known(state, key):
+                already += 1
+                continue
+            if len(raws) >= MAX_NEW_PER_FETCH:
+                more = True
+                break
+            status, rows = client.uid("fetch", uid, "(BODY.PEEK[])")
+            for row in rows or []:
+                if isinstance(row, tuple) and len(row) >= 2:
+                    raws.append((key, row[1]))
+                    break
+        return raws, scanned, already, more
+    finally:
+        try:
+            client.logout()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def import_eml(raw: bytes, connect_db) -> dict[str, Any]:
+    """`.eml` 한 통을 초안으로(메일 서버에 못 닿을 때의 길 · 시험). 같은 메일(Message-ID)은 두 번 넣지 않는다."""
+    with _lock:
+        state = _state()
+        parsed_id = parse_message(raw)["message_id"]
+        key = f"eml:{parsed_id or hashlib.sha1(raw).hexdigest()}"
+        if _known(state, key):
+            raise MailDraftError("이미 초안함에 넣었거나 처리한 메일입니다.", 409)
+        conn = connect_db()
+        try:
+            return public(make_draft(conn, raw, key, state))
+        finally:
+            conn.close()
+
+
+# ── 보기 · 고치기 · 저장 ───────────────────────────────────────────────
+
+def summary(draft: dict[str, Any]) -> dict[str, Any]:
+    first = draft["candidates"][0] if draft.get("candidates") else None
+    return {"id": draft["id"], "date": draft["date"], "from": draft["from"], "subject": draft["subject"], "title": draft["title"],
+            "status": draft["status"], "status_label": STATUS_LABELS.get(draft["status"], draft["status"]),
+            "project_id": draft.get("project_id") or "", "suggested": first,
+            "attachments": sum(1 for a in draft["attachments"] if not a["inline"]),
+            "entry_id": draft.get("entry_id"), "decided_at": draft.get("decided_at")}
+
+
+def public(draft: dict[str, Any]) -> dict[str, Any]:
+    out = {key: value for key, value in draft.items() if key not in ("key",)}
+    out["status_label"] = STATUS_LABELS.get(draft["status"], draft["status"])
+    return out
+
+
+def list_drafts(status: str = "", q: str = "", project: str = "") -> dict[str, Any]:
+    items = []
+    base = root()
+    if base.exists():
+        for child in base.iterdir():
+            if not child.is_dir():
+                continue
+            data = _read_json(child / "draft.json", None)
+            if isinstance(data, dict) and data.get("id"):
+                items.append(data)
+    counts = {key: sum(1 for d in items if d["status"] == key) for key in STATUSES}
+    if status in STATUSES:
+        items = [d for d in items if d["status"] == status]
+    elif status != "all":
+        items = [d for d in items if d["status"] in ("new", "later")]
+    if q.strip():
+        needle = q.strip().lower()
+        items = [d for d in items if needle in (d["subject"] + " " + d["from"]["name"] + " " + d["from"]["address"]).lower()]
+    if project:
+        items = [d for d in items if d.get("project_id") == project or any(c["project_id"] == project for c in d.get("candidates", []))]
+    items.sort(key=lambda d: d["date"], reverse=True)
+    state = _state()
+    return {"items": [summary(d) for d in items], "counts": counts, "last_fetch": state.get("last_fetch")}
+
+
+def get(draft_id: str) -> dict[str, Any]:
+    return public(_load(draft_id))
+
+
+def update(draft_id: str, changes: dict[str, Any]) -> dict[str, Any]:
+    with _lock:
+        draft = _load(draft_id)
+        if draft["status"] == "saved":
+            raise MailDraftError("이미 진행일지로 저장한 초안입니다.", 409)
+        for key in ("title", "body", "project_id"):
+            if changes.get(key) is not None:
+                draft[key] = str(changes[key])
+        if changes.get("include") is not None:
+            include = set(changes["include"])
+            for item in draft["attachments"]:
+                item["include"] = item["name"] in include
+        _save(draft)
+        return public(draft)
+
+
+def assign(ids: list[str], project_id: str) -> int:
+    with _lock:
+        n = 0
+        for draft_id in ids:
+            draft = _load(draft_id)
+            if draft["status"] in ("new", "later"):
+                draft["project_id"] = project_id
+                _save(draft)
+                n += 1
+        return n
+
+
+def decide(draft_id: str, status: str, who: str) -> dict[str, Any]:
+    """나중에 · 관련 없음 · 다시 새로 — 사람의 결정은 분류 기록에."""
+    if status not in ("new", "later", "ignored"):
+        raise MailDraftError("상태가 올바르지 않습니다.")
+    with _lock:
+        draft = _load(draft_id)
+        if draft["status"] == "saved":
+            raise MailDraftError("이미 진행일지로 저장한 초안입니다.", 409)
+        draft["status"] = status
+        draft["decided_at"] = clock.now().isoformat(timespec="seconds") if status == "ignored" else None
+        _save(draft)
+        state = _state()
+        if status == "ignored":
+            state["seen"][draft["key"]] = {"status": "ignored", "at": draft["decided_at"]}
+        else:
+            state["seen"].pop(draft["key"], None)
+        _save_state(state)
+    _log_decision(draft, {"later": "나중에", "ignored": "관련 없음", "new": "다시 새로"}[status], who)
+    return public(draft)
+
+
+def attachment_path(draft_id: str, name: str) -> Path:
+    draft = _load(draft_id)
+    if name not in {a["name"] for a in draft["attachments"]}:
+        raise MailDraftError("첨부를 찾을 수 없습니다.", 404)
+    return _draft_dir(draft_id) / "files" / name
+
+
+def save_to_entry(conn: sqlite3.Connection, draft_id: str, payload: dict[str, Any], author: str) -> dict[str, Any]:
+    """[진행일지로 저장] — 메일 1통 = 진행일지 1개(474). 날짜 = 메일 날짜, 작성자 = 팀장(저장한 사람), 고른 첨부를 그 일지에."""
+    from . import attachments as attach_svc
+    from . import entries as entry_svc
+
+    with _lock:
+        draft = _load(draft_id)
+        if draft["status"] == "saved":
+            raise MailDraftError(f"이미 진행일지로 저장한 메일입니다(일지 {draft.get('entry_id')}).", 409)
+        project_id = str(payload.get("project_id") or draft.get("project_id") or "").strip()
+        if not project_id or conn.execute("SELECT 1 FROM project WHERE id = ?", (project_id,)).fetchone() is None:
+            raise MailDraftError("저장할 과제를 골라 주세요.")
+        title = str(payload.get("title") or draft["title"]).strip()[:100] or "메일"
+        body = str(payload.get("body") if payload.get("body") is not None else draft["body"])
+        # 날짜 = 메일 날짜. 메일 서버 시각이 앞서 오늘보다 뒤면 오늘로(진행일지는 오늘보다 뒤일 수 없다)
+        date = min(str(payload.get("date") or draft["date"][:10])[:10], clock.today().isoformat())
+        include = set(payload["include"]) if payload.get("include") is not None else {a["name"] for a in draft["attachments"] if a["include"]}
+        try:
+            entry_id = entry_svc.create_entry(conn, project_id, {"date": date, "title": title, "body": body, "author": author})
+        except ValueError as exc:
+            raise MailDraftError(f"진행일지를 만들지 못했습니다: {exc}") from exc
+        entry = conn.execute("SELECT date FROM entry WHERE id = ?", (entry_id,)).fetchone()
+        links = []
+        for item in draft["attachments"]:
+            if item["name"] not in include:
+                continue
+            path = _draft_dir(draft_id) / "files" / item["name"]
+            if not path.is_file():
+                continue
+            with path.open("rb") as source:
+                saved = attach_svc.save_attachment(conn, project_id=project_id, filename=item["name"], source=source,
+                                                   bucket_rel=f"assets/{entry['date']}", doc_dir=attach_svc.ENTRY_DOC_DIR,
+                                                   entry_id=entry_id, content_type=item["content_type"])
+            links.append(attach_svc.markdown_link(saved["rel_path"], saved["orig_name"], attach_svc.ENTRY_DOC_DIR,
+                                                  attach_svc.is_image(saved["mime"])))
+        if links:
+            entry_svc.update_entry(conn, entry_id, {"body": body.rstrip() + "\n\n**첨부**\n\n" + "\n".join(f"- {link}" for link in links) + "\n"})
+        rank = next((i + 1 for i, c in enumerate(draft.get("candidates", [])) if c["project_id"] == project_id), 0)
+        draft.update(status="saved", decided_at=clock.now().isoformat(timespec="seconds"), entry_id=entry_id, project_id=project_id,
+                     saved_rank=rank, saved_attachments=len(links))
+        _save(draft)
+        state = _state()
+        state["seen"][draft["key"]] = {"status": "saved", "at": draft["decided_at"], "project_id": project_id, "entry_id": entry_id}
+        if draft.get("message_id"):
+            state["threads"][draft["message_id"]] = project_id
+        if draft["from"]["address"]:
+            state["senders"][draft["from"]["address"]] = project_id
+        _save_state(state)
+    _log_decision(draft, "진행일지로 저장", author)
+    return {"entry_id": entry_id, "project_id": project_id, "attachments": len(links), "rank": rank}
+
+
+# ── 분류 기록 ─────────────────────────────────────────────────────────
+
+def _log_path() -> Path:
+    return get_settings().logs_dir / LOG_FILE
+
+
+def _log(line: dict[str, Any]) -> None:
+    path = _log_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with _lock, path.open("a", encoding="utf-8") as out:
+            out.write(json.dumps({"at": clock.now().isoformat(timespec="seconds"), **line}, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
+def _log_decision(draft: dict[str, Any], decision: str, who: str) -> None:
+    cands = draft.get("candidates", [])
+    chosen = draft.get("project_id") if decision == "진행일지로 저장" else ""
+    _log({"event": "decision", "decision": decision, "who": who, "draft": draft["id"], "mail_date": draft["date"],
+          "subject": draft["subject"], **draft.get("features", {}),
+          "candidates": [{"project_id": c["project_id"], "score": c["score"], "reasons": c["reasons"]} for c in cands],
+          "chosen_project": chosen, "chosen_rank": draft.get("saved_rank", 0) if chosen else None,
+          "attachments_saved": draft.get("saved_attachments")})
+
+
+def log_rows() -> list[dict[str, Any]]:
+    rows = []
+    try:
+        lines = _log_path().read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return rows
+    for line in lines:
+        try:
+            item = json.loads(line)
+        except ValueError:
+            continue
+        if item.get("event") == "decision":
+            rows.append(item)
+    return rows
+
+
+CSV_FIELDS = ["at", "decision", "who", "mail_date", "from_address", "from_domain", "from_name", "subject", "subject_words",
+              "to_count", "cc_count", "to_domains", "has_attachments", "attachment_count", "inline_count",
+              "is_reply", "is_forward", "is_auto", "is_list", "is_invite", "size",
+              "candidate1", "candidate1_reasons", "candidate2", "candidate3", "chosen_project", "chosen_rank", "attachments_saved"]
+
+
+def log_csv() -> str:
+    out = io.StringIO()
+    writer = csv.DictWriter(out, fieldnames=CSV_FIELDS, extrasaction="ignore")
+    writer.writeheader()
+    for row in log_rows():
+        cands = row.get("candidates") or []
+        flat = dict(row)
+        for i in range(3):
+            flat[f"candidate{i + 1}"] = cands[i]["project_id"] if i < len(cands) else ""
+        flat["candidate1_reasons"] = " / ".join(cands[0]["reasons"]) if cands else ""
+        flat["subject_words"] = " ".join(row.get("subject_words") or [])
+        flat["to_domains"] = " ".join(row.get("to_domains") or [])
+        writer.writerow(flat)
+    return "﻿" + out.getvalue()      # 엑셀이 한글을 바로 읽게(BOM)
+
+
+def log_stats() -> dict[str, Any]:
+    rows = log_rows()
+    decided = [r for r in rows if r["decision"] in ("진행일지로 저장", "관련 없음")]
+    saved = [r for r in decided if r["decision"] == "진행일지로 저장"]
+    by_sender: dict[str, dict[str, int]] = {}
+    for r in decided:
+        key = r.get("from_address") or "(없음)"
+        slot = by_sender.setdefault(key, {"saved": 0, "ignored": 0})
+        slot["saved" if r["decision"] == "진행일지로 저장" else "ignored"] += 1
+    senders = sorted(({"address": k, **v, "total": v["saved"] + v["ignored"]} for k, v in by_sender.items()),
+                     key=lambda x: (-x["total"], x["address"]))[:30]
+    first_hit = sum(1 for r in saved if r.get("chosen_rank") == 1)
+    return {"decisions": len(rows), "saved": len(saved), "ignored": len(decided) - len(saved),
+            "first_candidate_hit": first_hit, "first_candidate_rate": round(first_hit / len(saved), 2) if saved else None,
+            "senders": senders}
+
+
+# ── 정리 ──────────────────────────────────────────────────────────────
+
+def cleanup() -> int:
+    """저장 · 관련 없음 처리 뒤 30일 지난 초안(첨부 사본 포함)을 지운다. 본 메일 번호(seen)는 남긴다. 분류 기록은 3개월."""
+    removed = 0
+    base = root()
+    limit = (clock.now() - timedelta(days=KEEP_DONE_DAYS)).isoformat(timespec="seconds")
+    if base.exists():
+        for child in base.iterdir():
+            if not child.is_dir():
+                continue
+            data = _read_json(child / "draft.json", None)
+            if isinstance(data, dict) and data.get("status") in ("saved", "ignored") and (data.get("decided_at") or "9") < limit:
+                shutil.rmtree(child, ignore_errors=True)
+                removed += 1
+    try:
+        path = _log_path()
+        if path.exists():
+            cut = (clock.now() - timedelta(days=LOG_KEEP_DAYS)).isoformat(timespec="seconds")
+            lines = path.read_text(encoding="utf-8").splitlines()
+            kept = [line for line in lines if line[8:27] >= cut[:19] or not line.startswith('{"at": "')]
+            if len(kept) != len(lines):
+                path.write_text("\n".join(kept) + ("\n" if kept else ""), encoding="utf-8")
+    except OSError:
+        pass
+    return removed
+
+
+# ── 가져오기 방식(474 6절 — 수동 기본, 자동은 옵션만) ─────────────────────
+
+INTERVALS = (15, 30, 60, 120, 240)
+
+
+def options(owner: str) -> dict[str, Any]:
+    data = mailbox._load_all()["accounts"].get(owner) or {}
+    mode = data.get("fetch_mode") if data.get("fetch_mode") in ("manual", "auto") else "manual"
+    interval = data.get("interval_min") if data.get("interval_min") in INTERVALS else 30
+    days = data.get("days_default") if isinstance(data.get("days_default"), int) and 1 <= data["days_default"] <= MAX_DAYS else DEFAULT_DAYS
+    return {"fetch_mode": mode, "interval_min": interval, "days_default": days, "intervals": list(INTERVALS),
+            "auto_ready": False, "configured": bool(data.get("host") and data.get("user") and data.get("password")),
+            "protocol": data.get("protocol") or "imap"}
+
+
+def save_options(owner: str, changes: dict[str, Any]) -> dict[str, Any]:
+    everything = mailbox._load_all()
+    account = everything["accounts"].setdefault(owner, {})
+    if changes.get("fetch_mode") is not None:
+        if changes["fetch_mode"] not in ("manual", "auto"):
+            raise MailDraftError("가져오기 방식은 수동 · 자동 중 하나입니다.")
+        account["fetch_mode"] = changes["fetch_mode"]
+    if changes.get("interval_min") is not None:
+        if changes["interval_min"] not in INTERVALS:
+            raise MailDraftError("자동 주기는 15분 · 30분 · 1시간 · 2시간 · 4시간 중 하나입니다(최소 15분).")
+        account["interval_min"] = changes["interval_min"]
+    if changes.get("days_default") is not None:
+        days = int(changes["days_default"])
+        if not 1 <= days <= MAX_DAYS:
+            raise MailDraftError(f"기간은 1 ~ {MAX_DAYS}일 사이로 골라 주세요.")
+        account["days_default"] = days
+    mailbox._write(everything)
+    return options(owner)

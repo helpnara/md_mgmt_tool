@@ -17,6 +17,7 @@ import { ServerUpdatingCover, UpdateBand, UpdateCover } from "./components/Updat
 import Help from "./components/Help";
 import IntakeDetail from "./components/IntakeDetail";
 import IntakePool from "./components/IntakePool";
+import MailDrafts from "./components/MailDrafts";
 import SearchResults from "./components/SearchResults";
 import type { Me, Meta } from "./types";
 import { getMe, setMe } from "./me";
@@ -58,6 +59,7 @@ type Route =
   | { name: "help" }
   // 과제 접수 풀 (TODO 136)
   | { name: "intakes"; query: string }
+  | { name: "mail"; query: string }
   | { name: "intake"; id: string; back: string | null; draft?: string | null };
 
 /** 주소 조각을 풀어 쓴다 — 잘못 적힌 `%` 가 있어도 넘어지지 않게 (그때는 그대로) */
@@ -116,6 +118,7 @@ function readRoute(): Route {
       draft: params.get("draft"),
     };
   if (path.replace(/\/$/, "") === "intakes") return { name: "intakes", query: queryString ?? "" };
+  if (path.replace(/\/$/, "") === "mail") return { name: "mail", query: queryString ?? "" };   // 477 — 메일 초안함
   if (path.replace(/\/$/, "") === "projects") return { name: "list", query: queryString ?? "" };
   // 아는 주소가 아니면 홈으로. 손으로 고친 주소에서 빈 화면을 만나는 것보다 낫다.
   return { name: "home", query: path.replace(/\/$/, "") === "" ? queryString ?? "" : "" };
@@ -501,6 +504,7 @@ export default function App() {
         {route.name === "experienceExport" && <ExperienceExport key={route.person} name={route.person} />}
         {route.name === "help" && <Help />}
         {route.name === "intakes" && <IntakePool meta={meta} query={route.query} onMetaChange={loadMeta} />}
+        {route.name === "mail" && <MailDrafts query={route.query} />}
         {route.name === "intake" && (
           <IntakeDetail
             key={route.id}

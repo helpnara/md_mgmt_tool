@@ -1,0 +1,152 @@
+"""메일 초안함 (TODO 477 · 474 ①) — 서버 · 팀장 PC. 설명은 services/mail_drafts.py."""
+from __future__ import annotations
+
+import sqlite3
+
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+
+from .. import who
+from ..db import connect
+from ..deps import get_db
+from ..services import mail_drafts as svc
+from ..services import settings as settings_service
+
+router = APIRouter(prefix="/api/mail-drafts", tags=["mail-drafts"])
+
+
+def _owner() -> str:
+    return settings_service.leader_name() or "팀장"
+
+
+def _manager(request: Request) -> who.User:
+    user = who.of(request)
+    if user.role not in (who.OWNER, who.LEADER):
+        raise HTTPException(status_code=403, detail="메일 초안함은 서버 · 팀장 PC 에서만 씁니다.")
+    return user
+
+
+def _run(call):
+    try:
+        return call()
+    except svc.MailDraftError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+
+
+class FetchIn(BaseModel):
+    days: int = svc.DEFAULT_DAYS
+
+
+class DraftPatch(BaseModel):
+    title: str | None = Field(default=None, max_length=200)
+    body: str | None = None
+    project_id: str | None = None
+    include: list[str] | None = None
+
+
+class DecideIn(BaseModel):
+    status: str
+
+
+class AssignIn(BaseModel):
+    ids: list[str]
+    project_id: str
+
+
+class SaveIn(BaseModel):
+    project_id: str | None = None
+    title: str | None = Field(default=None, max_length=200)
+    body: str | None = None
+    date: str | None = None
+    include: list[str] | None = None
+
+
+class OptionsIn(BaseModel):
+    fetch_mode: str | None = None
+    interval_min: int | None = None
+    days_default: int | None = None
+
+
+@router.get("")
+def list_drafts(request: Request, status: str = "", q: str = "", project: str = "") -> dict:
+    _manager(request)
+    return {**svc.list_drafts(status, q, project), "options": svc.options(_owner())}
+
+
+@router.post("/fetch")
+def fetch(payload: FetchIn, request: Request) -> dict:
+    """받은편지함에서 새 메일을 초안으로 — **쓰기 줄(get_db)을 잡지 않는다**(메일 서버를 기다리는 동안 다른 저장이 막히지 않게)."""
+    _manager(request)
+    return _run(lambda: svc.fetch(_owner(), payload.days, connect))
+
+
+@router.post("/import", status_code=201)
+def import_eml(request: Request, file: UploadFile = File(...)) -> dict:
+    """`.eml` 한 통을 초안으로 — 메일 서버에 못 닿을 때의 길."""
+    _manager(request)
+    raw = file.file.read(50 * 1024 * 1024 + 1)
+    if len(raw) > 50 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="메일 파일은 50MB 까지입니다.")
+    return _run(lambda: svc.import_eml(raw, connect))
+
+
+@router.get("/log.csv")
+def log_csv(request: Request) -> Response:
+    _manager(request)
+    return Response(svc.log_csv(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": "attachment; filename*=UTF-8''mail-decisions.csv"})
+
+
+@router.get("/stats")
+def stats(request: Request) -> dict:
+    _manager(request)
+    return svc.log_stats()
+
+
+@router.put("/options")
+def put_options(payload: OptionsIn, request: Request) -> dict:
+    _manager(request)
+    return _run(lambda: svc.save_options(_owner(), payload.model_dump()))
+
+
+@router.post("/assign")
+def assign(payload: AssignIn, request: Request, conn: sqlite3.Connection = Depends(get_db)) -> dict:
+    _manager(request)
+    if conn.execute("SELECT 1 FROM project WHERE id = ?", (payload.project_id,)).fetchone() is None:
+        raise HTTPException(status_code=404, detail="과제를 찾을 수 없습니다.")
+    return {"assigned": _run(lambda: svc.assign(payload.ids, payload.project_id))}
+
+
+@router.get("/{draft_id}")
+def get_draft(draft_id: str, request: Request) -> dict:
+    _manager(request)
+    return _run(lambda: svc.get(draft_id))
+
+
+@router.patch("/{draft_id}")
+def patch_draft(draft_id: str, payload: DraftPatch, request: Request) -> dict:
+    _manager(request)
+    return _run(lambda: svc.update(draft_id, payload.model_dump()))
+
+
+@router.post("/{draft_id}/decide")
+def decide(draft_id: str, payload: DecideIn, request: Request) -> dict:
+    user = _manager(request)
+    return _run(lambda: svc.decide(draft_id, payload.status, user.name or settings_service.current_author()))
+
+
+@router.post("/{draft_id}/save")
+def save(draft_id: str, payload: SaveIn, request: Request, conn: sqlite3.Connection = Depends(get_db)) -> dict:
+    user = _manager(request)
+    author = user.name if user.role == who.LEADER and user.name else settings_service.current_author()
+    return _run(lambda: svc.save_to_entry(conn, draft_id, payload.model_dump(), author))
+
+
+@router.get("/{draft_id}/files/{name}")
+def download(draft_id: str, name: str, request: Request):
+    _manager(request)
+    from .attachments import file_response
+
+    path = _run(lambda: svc.attachment_path(draft_id, name))
+    return file_response(path)

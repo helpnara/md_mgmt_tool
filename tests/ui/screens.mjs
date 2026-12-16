@@ -8171,6 +8171,56 @@ async function main() {
     }
   });
 
+  await check("메일 초안함 — 초안 목록 · 권하는 과제로 묶음 · 과제 고르기 · 첨부와 함께 진행일지로 저장 · 홈 상자 (477)", async () => {
+    const b64 = (text) => Buffer.from(text, "utf-8").toString("base64");
+    const eml = [
+      `From: =?UTF-8?B?${b64("김서연")}?= <seoyeon@example.com>`,
+      "To: leader@example.com",
+      `Subject: =?UTF-8?B?${b64("RE: 477 점검 결과 공유")}?=`,
+      `Date: ${new Date(Date.now() - 86400000).toUTCString()}`,
+      "Message-ID: <screens-477@example.com>",
+      "MIME-Version: 1.0",
+      'Content-Type: multipart/mixed; boundary="b477"',
+      "",
+      "--b477",
+      "Content-Type: text/plain; charset=utf-8",
+      "Content-Transfer-Encoding: base64",
+      "",
+      b64("점검 결과를 공유드립니다.\n\n-----Original Message-----\nFrom: 이전"),
+      "--b477",
+      'Content-Type: application/pdf; name="477.pdf"',
+      'Content-Disposition: attachment; filename="477.pdf"',
+      "Content-Transfer-Encoding: base64",
+      "",
+      Buffer.from("%PDF-1.4 477").toString("base64"),
+      "--b477--",
+      "",
+    ].join("\r\n");
+    const form = new FormData();
+    form.append("file", new Blob([eml]), "477.eml");
+    const made = await (await fetch(`${BASE}/api/mail-drafts/import`, { method: "POST", body: form })).json();
+    equal(made.title, "477 점검 결과 공유", "RE: 를 걷은 제목");
+    await go("#/");
+    expect((await page.locator("[data-testid=home-mail-box]").innerText()).includes("메일 초안"), "홈 상자");
+    await go("#/mail");
+    const item = page.locator("[data-testid=mail-item]", { hasText: "477 점검 결과 공유" });
+    await item.waitFor({ timeout: 8000 });
+    await item.locator(".mail-item-open").click();
+    const detail = page.locator("[data-testid=mail-detail]");
+    await detail.waitFor({ timeout: 8000 });
+    expect(!(await page.locator("[data-testid=mail-body]").inputValue()).includes("Original Message"), "회신 인용을 걷음");
+    expect(await page.locator("[data-testid=mail-attachments] input[type=checkbox]").first().isChecked(), "첨부 기본 넣기");
+    await page.locator("[data-testid=mail-project-input]").fill(seeded.projectA);
+    await page.locator("[data-testid=mail-save]").click();
+    await page.locator("[data-testid=mail-saved]").waitFor({ timeout: 8000 });
+    const entries = await api.get(`/api/projects/${seeded.projectA}/entries`);
+    const list = Array.isArray(entries) ? entries : entries.items;
+    const saved = list.find((e) => e.title === "477 점검 결과 공유");
+    expect(saved && saved.body.includes("477.pdf"), "진행일지 + 첨부 링크");
+    const csv = await (await fetch(`${BASE}/api/mail-drafts/log.csv`)).text();
+    expect(csv.includes("진행일지로 저장") && csv.includes("seoyeon@example.com"), "분류 기록");
+  });
+
   console.log("\n[76] 표 폭 다시 · 명부 두 단 · 설정 반영 작은 보완 (TODO 278 · 276)");
 
   await check("보고대상 · 접수 표 — 제목 칸이 절반을 넘지 않고, 다른 칸은 줄바꿈 없이 한 줄 (278)", async () => {

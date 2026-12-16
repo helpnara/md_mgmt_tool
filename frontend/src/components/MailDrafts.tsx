@@ -1,0 +1,317 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Inbox, Mail } from "lucide-react";
+import { api } from "../api";
+import { isManager } from "../me";
+import { notifyError, notifyInfo } from "../notify";
+import { projectLink } from "../nav";
+import type { MailDraft, MailDraftListing, Project } from "../types";
+import IconTitle from "./IconTitle";
+
+/**
+ * 메일 초안함 (TODO 477 · 474 ①) — 받은편지함 메일을 진행일지 **초안**으로 모아 두고, 과제를 골라 저장한다.
+ * 메일 1통 = 진행일지 1개. 과제는 사람이 고름(후보 1 ~ 3 과 까닭). 첨부는 기본 모두 넣기 — 빼고 싶은 것만 체크를 푼다.
+ * 사람의 결정(저장 · 관련 없음 · 나중에)은 분류 기록에 남아 필터 · 매핑 규칙을 키운다.
+ */
+const STATUS_CHIPS: { key: string; label: string }[] = [
+  { key: "", label: "할 일(새로 · 나중에)" },
+  { key: "new", label: "새로" },
+  { key: "later", label: "나중에" },
+  { key: "saved", label: "저장됨" },
+  { key: "ignored", label: "관련 없음" },
+  { key: "all", label: "전체" },
+];
+const DAY_CHOICES = [7, 14, 30];
+
+export default function MailDrafts({ query }: { query: string }) {
+  const params = new URLSearchParams(query);
+  const focusProject = params.get("project") ?? "";
+  const [listing, setListing] = useState<MailDraftListing | null>(null);
+  const [status, setStatus] = useState("");
+  const [q, setQ] = useState("");
+  const [days, setDays] = useState<number | null>(null);
+  const [fetching, setFetching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [bulkProject, setBulkProject] = useState("");
+  const [projects, setProjects] = useState<Project[]>([]);
+
+  const load = useCallback(() => {
+    api.mailDrafts({ status, q, project: focusProject })
+      .then((data) => {
+        setListing(data);
+        setDays((now) => now ?? data.options.days_default);
+        setError(null);
+      })
+      .catch((err: Error) => setError(err.message));
+  }, [status, q, focusProject]);
+  useEffect(load, [load]);
+  useEffect(() => {
+    api.listProjects({ year: "all" }).then(setProjects).catch(() => setProjects([]));
+  }, []);
+
+  const titles = useMemo(() => new Map(projects.map((p) => [p.id, p.title])), [projects]);
+  const groups = useMemo(() => {
+    const out = new Map<string, MailDraftListing["items"]>();
+    for (const item of listing?.items ?? []) {
+      const key = item.project_id || "";
+      out.set(key, [...(out.get(key) ?? []), item]);
+    }
+    return [...out.entries()].sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)));
+  }, [listing]);
+
+  if (!isManager()) return <section className="card"><p className="muted">메일 초안함은 서버 · 팀장 PC 에서만 씁니다.</p></section>;
+
+  const fetchMail = async () => {
+    setFetching(true);
+    try {
+      const res = await api.fetchMail(days ?? 14);
+      notifyInfo(`새 메일 ${res.new}통을 초안함에 넣었습니다${res.already ? ` · 이미 본 메일 ${res.already}통은 건너뜀` : ""}${res.more ? " · 더 있음 — 한 번 더 누르세요" : ""}${res.errors ? ` · 읽지 못한 메일 ${res.errors}통` : ""}.`);
+      load();
+    } catch (err) {
+      notifyError((err as Error).message);
+    } finally {
+      setFetching(false);
+    }
+  };
+
+  const assign = async () => {
+    if (!bulkProject || checked.size === 0) return;
+    try {
+      const res = await api.assignMailDrafts([...checked], bulkProject);
+      notifyInfo(`${res.assigned}건의 과제를 ${bulkProject} 로 정했습니다 — 저장은 한 건씩 확인한 뒤.`);
+      setChecked(new Set());
+      load();
+    } catch (err) {
+      notifyError((err as Error).message);
+    }
+  };
+
+  const last = listing?.last_fetch;
+  return (
+    <section className="mail-drafts" data-testid="mail-drafts">
+      <div className="card mail-toolbar">
+        <IconTitle icon={Inbox}>메일 초안함</IconTitle>
+        <p className="hint">
+          받은편지함의 메일을 진행일지 초안으로 모아 둡니다. 메일 한 통이 진행일지 하나입니다. 과제를 고르고, 필요 없는 첨부는 체크를 풀어 [진행일지로 저장]하세요.
+          고른 결정(저장 · 관련 없음 · 나중에)은 분류 기록에 남아 필터를 키우는 데 씁니다.
+        </p>
+        <div className="filters mail-filters">
+          <button type="button" className="primary" disabled={fetching || !listing?.options.configured} data-testid="mail-fetch" onClick={() => void fetchMail()}
+            title={listing?.options.configured ? undefined : "서버 PC 의 설정 › 시험 › 메일 서버 연결에서 먼저 설정해 주세요"}>
+            {fetching ? "가져오는 중…" : "새 메일 가져오기"}
+          </button>
+          <label className="inline-label">기간
+            <select value={DAY_CHOICES.includes(days ?? 14) ? String(days ?? 14) : "custom"} data-testid="mail-days"
+              onChange={(e) => setDays(e.target.value === "custom" ? (days ?? 14) : Number(e.target.value))}>
+              {DAY_CHOICES.map((n) => <option key={n} value={n}>최근 {n}일</option>)}
+              <option value="custom">직접</option>
+            </select>
+          </label>
+          {!DAY_CHOICES.includes(days ?? 14) && (
+            <input type="number" min={1} max={120} className="mail-days-input" value={days ?? 14} aria-label="기간(일)"
+              onChange={(e) => setDays(Math.max(1, Math.min(120, Number(e.target.value) || 1)))} />
+          )}
+          <input type="search" value={q} placeholder="보낸 사람 · 제목 찾기" aria-label="초안 찾기" onChange={(e) => setQ(e.target.value)} />
+          <a className="button-like ghost" href="/api/mail-drafts/log.csv" data-testid="mail-log-csv">분류 기록 CSV</a>
+        </div>
+        <div className="edit-kinds" role="group" aria-label="상태">
+          {STATUS_CHIPS.map((chip) => {
+            const n = chip.key === "" ? (listing ? listing.counts.new + listing.counts.later : 0)
+              : chip.key === "all" ? Object.values(listing?.counts ?? {}).reduce((a, b) => a + b, 0) : listing?.counts[chip.key as "new"] ?? 0;
+            return (
+              <button key={chip.key || "todo"} type="button" className={status === chip.key ? "chip on" : "chip"} aria-pressed={status === chip.key}
+                onClick={() => setStatus(chip.key)}>{chip.label} {n}</button>
+            );
+          })}
+          {focusProject && <span className="edit-kind-note">{focusProject} 의 후보만 보는 중 · <a href="#/mail">전체</a></span>}
+        </div>
+        <p className="hint" data-testid="mail-last-fetch">
+          {last ? `마지막 가져오기 ${last.at.replace("T", " ").slice(0, 16)} · 최근 ${last.days}일 · 새 ${last.new}통 · 이미 본 ${last.already}통` : "아직 가져온 적이 없습니다."}
+          {listing && <> · 가져오기: {listing.options.fetch_mode === "auto" ? `자동(${listing.options.interval_min}분)` : "누를 때만"}</>}
+        </p>
+        {listing && (
+          <details className="mail-options">
+            <summary>가져오기 방식 — {listing.options.fetch_mode === "auto" ? `자동 ${listing.options.interval_min}분` : "누를 때만"} · 기본 기간 {listing.options.days_default}일</summary>
+            <div className="filters">
+              <label className="check-label"><input type="radio" name="mail-mode" checked={listing.options.fetch_mode === "manual"}
+                onChange={() => void api.saveMailOptions({ fetch_mode: "manual" }).then(load)} /> 누를 때만(수동)</label>
+              <label className="check-label" title="분류 기록이 쌓여 규칙이 자리 잡은 뒤 켭니다(474)">
+                <input type="radio" name="mail-mode" disabled checked={listing.options.fetch_mode === "auto"} /> 일정 주기(자동) — 사용 기간 뒤에 켬
+              </label>
+              <label className="inline-label">주기
+                <select value={listing.options.interval_min} onChange={(e) => void api.saveMailOptions({ interval_min: Number(e.target.value) }).then(load)}>
+                  {listing.options.intervals.map((n) => <option key={n} value={n}>{n < 60 ? `${n}분` : `${n / 60}시간`}</option>)}
+                </select>
+              </label>
+              <label className="inline-label">기본 기간
+                <select value={listing.options.days_default} onChange={(e) => { const n = Number(e.target.value); setDays(n); void api.saveMailOptions({ days_default: n }).then(load); }}>
+                  {DAY_CHOICES.map((n) => <option key={n} value={n}>{n}일</option>)}
+                </select>
+              </label>
+              <span className="hint">자동은 최소 15분 · 새 메일만 · 근무 시간만. 지금은 누를 때만 가져옵니다.</span>
+            </div>
+          </details>
+        )}
+        {!listing?.options.configured && <p className="warn-text">메일 서버 설정이 없습니다 — 서버 PC 의 설정 › 시험 › 메일 서버 연결에서 먼저 설정하고 [연결 시험] 해 주세요.</p>}
+      </div>
+      {error && <p className="error">{error}</p>}
+      <div className="mail-layout">
+        <div className="card mail-list" data-testid="mail-list">
+          {checked.size > 0 && (
+            <div className="mail-bulk" data-testid="mail-bulk">
+              <span>고른 {checked.size}건 →</span>
+              <input list="mail-project-options" value={bulkProject} placeholder="과제 번호" onChange={(e) => setBulkProject(e.target.value)} />
+              <button type="button" className="primary small" disabled={!bulkProject} onClick={() => void assign()}>이 과제로 한꺼번에</button>
+              <button type="button" className="ghost small" onClick={() => setChecked(new Set())}>고르기 풀기</button>
+            </div>
+          )}
+          {(listing?.items.length ?? 0) === 0 && <p className="muted">초안이 없습니다{status === "" ? " — [새 메일 가져오기]를 누르세요" : ""}.</p>}
+          {groups.map(([pid, items]) => (
+            <div key={pid || "none"} className="mail-group">
+              <h4 className="mail-group-head">{pid ? <>{pid} {titles.get(pid) ?? ""}</> : "과제 미정"} <span className="muted">{items.length}</span></h4>
+              <ul className="mail-items">
+                {items.map((item) => (
+                  <li key={item.id} className={[selected === item.id ? "on" : "", `mail-${item.status}`].join(" ")} data-testid="mail-item">
+                    <input type="checkbox" checked={checked.has(item.id)} disabled={item.status === "saved"} aria-label="고르기"
+                      onChange={(e) => setChecked((now) => { const next = new Set(now); if (e.target.checked) next.add(item.id); else next.delete(item.id); return next; })} />
+                    <button type="button" className="mail-item-open" onClick={() => setSelected(item.id)}>
+                      <span className="mail-item-head">
+                        <span className="muted">{item.date.slice(5, 16).replace("T", " ")}</span>
+                        <b>{item.from.name || item.from.address}</b>
+                        {item.status !== "new" && <span className="tag">{item.status_label}</span>}
+                        {item.attachments > 0 && <span className="muted">📎{item.attachments}</span>}
+                      </span>
+                      <span className="mail-item-subject">{item.subject}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          <datalist id="mail-project-options">{projects.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</datalist>
+        </div>
+        {selected ? (
+          <DraftPanel key={selected} id={selected} titles={titles} focusProject={focusProject} onChanged={load} />
+        ) : (
+          <div className="card mail-detail muted">왼쪽에서 초안을 고르세요.</div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function DraftPanel({ id, titles, focusProject, onChanged }: { id: string; titles: Map<string, string>; focusProject: string; onChanged: () => void }) {
+  const [draft, setDraft] = useState<MailDraft | null>(null);
+  const [form, setForm] = useState({ title: "", body: "", project_id: "", include: new Set<string>() });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.mailDraft(id).then((data) => {
+      setDraft(data);
+      setForm({ title: data.title, body: data.body, project_id: data.project_id || focusProject,
+        include: new Set(data.attachments.filter((a) => a.include).map((a) => a.name)) });
+    }).catch((err: Error) => setError(err.message));
+  }, [id, focusProject]);
+
+  if (error) return <div className="card mail-detail"><p className="error">{error}</p></div>;
+  if (!draft) return <div className="card mail-detail"><p className="muted loading-line" role="status">불러오는 중…</p></div>;
+  const done = draft.status === "saved";
+
+  const save = async () => {
+    if (!form.project_id) { notifyError("저장할 과제를 골라 주세요."); return; }
+    setBusy(true);
+    try {
+      const res = await api.saveMailDraft(id, { project_id: form.project_id, title: form.title, body: form.body, include: [...form.include] });
+      notifyInfo(`${res.project_id} 에 진행일지로 저장했습니다${res.attachments ? ` · 첨부 ${res.attachments}개` : ""}.`);
+      setDraft({ ...draft, status: "saved", status_label: "저장됨", entry_id: res.entry_id, project_id: res.project_id });
+      onChanged();
+    } catch (err) {
+      notifyError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const decide = async (status: "new" | "later" | "ignored") => {
+    setBusy(true);
+    try {
+      setDraft(await api.decideMailDraft(id, status));
+      onChanged();
+    } catch (err) {
+      notifyError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const people = (list: MailDraft["to"]) => list.map((p) => p.name || p.address).join(", ");
+
+  return (
+    <div className="card mail-detail" data-testid="mail-detail">
+      <IconTitle icon={Mail}>{draft.subject}</IconTitle>
+      <p className="hint">
+        {draft.date.replace("T", " ")} · 보낸 사람 <b>{draft.from.name}</b> &lt;{draft.from.address}&gt;
+        {draft.to.length > 0 && <> · 받는 사람 {people(draft.to)}</>}{draft.cc.length > 0 && <> · 참조 {people(draft.cc)}</>}
+        {" "}· <span className="tag">{draft.status_label}</span>
+      </p>
+      <details className="mail-original">
+        <summary>원문 보기{draft.cut.quote || draft.cut.signature ? " (회신 인용 · 서명을 걷어 낸 초안입니다)" : ""}</summary>
+        <pre>{draft.original}</pre>
+      </details>
+      {done ? (
+        <p className="hint llm-ok" data-testid="mail-saved">
+          ✓ {draft.project_id} {titles.get(draft.project_id) ?? ""} 의 진행일지로 저장했습니다 —{" "}
+          <a href={projectLink(draft.project_id, draft.entry_id ? { entry: String(draft.entry_id) } : {})}>열어 보기</a>
+        </p>
+      ) : draft.status === "ignored" ? null : (
+        <>
+          <div className="mail-projects" data-testid="mail-candidates">
+            <span className="mail-label">과제</span>
+            {draft.candidates.map((c, index) => (
+              <label key={c.project_id} className="check-label mail-candidate">
+                <input type="radio" name={`project-${id}`} checked={form.project_id === c.project_id} onChange={() => setForm({ ...form, project_id: c.project_id })} />
+                <span><b>{c.project_id}</b> {c.title} <span className="muted">— {index === 0 ? "가장 가까움 · " : ""}{c.reasons.join(" · ")}</span></span>
+              </label>
+            ))}
+            {draft.candidates.length === 0 && <span className="muted">권할 과제를 찾지 못했습니다 — 아래에서 고르세요.</span>}
+            <label className="inline-label">다른 과제
+              <input list="mail-project-options" value={draft.candidates.some((c) => c.project_id === form.project_id) ? "" : form.project_id}
+                placeholder="과제 번호" data-testid="mail-project-input" onChange={(e) => setForm({ ...form, project_id: e.target.value.trim() })} />
+            </label>
+          </div>
+          <label className="mail-field">제목
+            <input value={form.title} maxLength={100} data-testid="mail-title" onChange={(e) => setForm({ ...form, title: e.target.value })} />
+          </label>
+          <label className="mail-field">진행일지 초안 <span className="muted">(날짜 = 메일 날짜 {draft.date.slice(0, 10)} · 작성자 = 저장한 사람)</span>
+            <textarea rows={12} value={form.body} data-testid="mail-body" onChange={(e) => setForm({ ...form, body: e.target.value })} />
+          </label>
+          {draft.attachments.length > 0 && (
+            <div className="mail-attachments" data-testid="mail-attachments">
+              <span className="mail-label">첨부 — 빼고 싶은 것만 체크를 푸세요</span>
+              {draft.attachments.map((a) => (
+                <label key={a.name} className="check-label">
+                  <input type="checkbox" checked={form.include.has(a.name)}
+                    onChange={(e) => setForm((now) => { const next = new Set(now.include); if (e.target.checked) next.add(a.name); else next.delete(a.name); return { ...now, include: next }; })} />
+                  <a href={`/api/mail-drafts/${id}/files/${encodeURIComponent(a.name)}`}>{a.name}</a>
+                  <span className="muted">{Math.max(1, Math.round(a.size / 1024)).toLocaleString()}KB{a.inline ? " · 본문 속 그림" : ""}</span>
+                </label>
+              ))}
+            </div>
+          )}
+          <div className="form-actions">
+            <button type="button" className="ghost" disabled={busy} data-testid="mail-ignore" onClick={() => void decide("ignored")}>관련 없음</button>
+            {draft.status === "later"
+              ? <button type="button" className="ghost" disabled={busy} onClick={() => void decide("new")}>다시 새로</button>
+              : <button type="button" className="ghost" disabled={busy} data-testid="mail-later" onClick={() => void decide("later")}>나중에</button>}
+            <button type="button" className="primary" disabled={busy || !form.project_id} data-testid="mail-save" onClick={() => void save()}>
+              {busy ? "저장 중…" : "진행일지로 저장"}
+            </button>
+          </div>
+        </>
+      )}
+      {draft.status === "ignored" && (
+        <p className="hint">관련 없음으로 넘긴 메일입니다. <button type="button" className="link-button" onClick={() => void decide("new")}>다시 새로</button></p>
+      )}
+    </div>
+  );
+}

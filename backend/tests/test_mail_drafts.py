@@ -1,0 +1,204 @@
+"""메일 초안함 (TODO 477 · 474 ①) — 가짜 POP3 받은편지함으로 가져오기 · 다듬기 · 과제 후보 · 저장 · 결정 · 분류 기록 · 권한."""
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
+from email.utils import format_datetime
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import clock
+from app.config import get_settings
+from app.services import mail_drafts, mailbox
+
+
+def _mail(subject, days_ago, sender=("김서연", "seoyeon@example.com"), body="본문", html=None, pdf=False, logo=False,
+          message_id=None, in_reply_to=None):
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = f"{sender[0]} <{sender[1]}>"
+    msg["To"] = "팀장님 <leader@example.com>"
+    msg["Cc"] = "박도윤 <doyun@example.com>"
+    msg["Date"] = format_datetime(clock.now() - timedelta(days=days_ago))
+    msg["Message-ID"] = message_id or f"<{subject.encode('utf-8').hex()[:20]}@example.com>"
+    if in_reply_to:
+        msg["In-Reply-To"] = in_reply_to
+    msg.set_content(body)
+    if html:
+        msg.add_alternative(html, subtype="html")
+    if pdf:
+        msg.add_attachment(b"%PDF-1.4 test", maintype="application", subtype="pdf", filename="점검결과.pdf")
+    if logo:
+        msg.add_attachment(b"\x89PNG" + b"0" * 100, maintype="image", subtype="png", filename="logo.png", disposition="inline")
+    return msg.as_bytes()
+
+
+class FakePop:
+    def __init__(self, box, state):
+        self.box, self.state = box, state
+
+    def user(self, name):
+        pass
+
+    def pass_(self, password):
+        pass
+
+    def stat(self):
+        return len(self.box), 0
+
+    def uidl(self):
+        return b"+OK", [f"{i + 1} UID{i + 1}".encode() for i in range(len(self.box))], 0
+
+    def top(self, number, lines):
+        head = self.box[number - 1].split(b"\n\n", 1)[0]
+        return b"+OK", head.split(b"\n"), 0
+
+    def retr(self, number):
+        self.state.setdefault("retr", []).append(number)
+        return b"+OK", self.box[number - 1].split(b"\n"), 0
+
+    def dele(self, number):
+        self.state["dele"] = number
+
+    def quit(self):
+        pass
+
+
+@pytest.fixture()
+def env(tmp_path, monkeypatch):
+    monkeypatch.setenv("MD_MGMT_VAULT", str(tmp_path / "vault"))
+    monkeypatch.setenv("MD_MGMT_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("MD_MGMT_SHARE", "1")
+    get_settings.cache_clear()
+    from app import share, who
+
+    monkeypatch.setattr(share, "_today", {"date": None, "ips": set(), "requests": 0})
+    monkeypatch.setattr(share, "_seen", {})
+    who.forget()
+    state: dict = {}
+    box: list[bytes] = []
+    monkeypatch.setattr(mailbox, "_connect_pop", lambda data: FakePop(box, state))
+    from app.main import app
+
+    with TestClient(app, client=("127.0.0.1", 51301)) as owner, \
+            TestClient(app, client=("10.0.0.7", 51302)) as leader, \
+            TestClient(app, client=("10.0.0.5", 51303)) as member:
+        assert owner.put("/api/people", json={"people": [
+            {"name": "팀장님", "leader": True, "ips": ["10.0.0.7"]}, {"name": "가팀원", "ips": ["10.0.0.5"]},
+            {"name": "김서연"}]}).status_code == 200
+        owner.put("/api/mailbox", json={"protocol": "pop3", "host": "mail.example.com", "port": 995, "user": "leader", "password": "pw"})
+        p1 = owner.post("/api/projects", json={"title": "전극봉 원단위 절감", "owners": ["김서연"], "status": "in_progress",
+                                               "start_date": "2026-01-01"}).json()["id"]
+        p2 = owner.post("/api/projects", json={"title": "가열로 연소 최적화", "owners": ["가팀원"], "status": "in_progress",
+                                               "start_date": "2026-01-01"}).json()["id"]
+        yield {"owner": owner, "leader": leader, "member": member, "box": box, "state": state, "p1": p1, "p2": p2,
+               "vault": tmp_path / "vault"}
+    who.forget()
+    get_settings.cache_clear()
+
+
+def test_clean_subject_and_body():
+    assert mail_drafts.clean_subject("RE: FW: [외부] 회신: 전극봉 일정") == "전극봉 일정"
+    body, cut = mail_drafts.clean_body("안녕하세요.\n일정 공유드립니다.\n\n감사합니다.\n김서연 드림\n010-0000\n\n-----Original Message-----\nFrom: x")
+    assert body.endswith("감사합니다.") and "Original" not in body and "010" not in body and cut["signature"]
+    body, cut = mail_drafts.clean_body("네 확인했습니다.\n\n보낸 사람: 박도윤\n받는 사람: 팀장\n지난 내용")
+    assert body == "네 확인했습니다." and cut["quote"]
+    assert "표" in mail_drafts.html_to_text("<p>첫 줄</p><table><tr><td>표</td></tr></table><style>x{}</style>")
+
+
+def test_fetch_makes_drafts_newest_only_once(env):
+    owner, box, state, p1 = env["owner"], env["box"], env["state"], env["p1"]
+    box.extend([
+        _mail("아주 오래된 메일", 60), _mail("오래된 메일 2", 59), _mail("오래된 메일 3", 58), _mail("오래된 메일 4", 57), _mail("오래된 메일 5", 56),
+        _mail(f"[{p1}] 전극봉 점검 결과 공유", 3, pdf=True, logo=True,
+              body="점검 결과를 공유드립니다.\n\n감사합니다.\n김서연\n\n-----Original Message-----\nFrom: 이전"),
+        _mail("RE: 가열로 연소 회의", 1, sender=("최민재", "minjae@example.com")),
+    ])
+    result = owner.post("/api/mail-drafts/fetch", json={"days": 14}).json()
+    assert result["new"] == 2 and result["already"] == 0 and "dele" not in state
+    assert sorted(state["retr"]) == [6, 7]                        # 기간 안의 것만 본문을 받는다
+    again = owner.post("/api/mail-drafts/fetch", json={"days": 14}).json()
+    assert again["new"] == 0 and again["already"] == 2              # 같은 메일은 다시 넣지 않는다
+    listing = owner.get("/api/mail-drafts").json()
+    assert listing["counts"]["new"] == 2 and listing["last_fetch"]["new"] == 0 and listing["options"]["days_default"] == 14
+    first = next(i for i in listing["items"] if "전극봉" in i["subject"])
+    assert first["suggested"]["project_id"] == p1 and first["attachments"] == 1
+    draft = owner.get(f"/api/mail-drafts/{first['id']}").json()
+    assert draft["title"] == f"[{p1}] 전극봉 점검 결과 공유" and "Original" not in draft["body"] and draft["body"].startswith("**메일**")
+    names = {a["name"]: a["include"] for a in draft["attachments"]}
+    assert names == {"점검결과.pdf": True, "logo.png": False}       # 첨부는 기본 모두, 본문 속 작은 그림은 빼 둠
+    assert any("제목에 과제 번호" in r for r in draft["candidates"][0]["reasons"])
+    reply = next(i for i in listing["items"] if "가열로" in i["subject"])
+    assert owner.get(f"/api/mail-drafts/{reply['id']}").json()["title"] == "가열로 연소 회의"
+
+
+def test_save_to_entry_with_attachments_and_log(env):
+    owner, box, p1, p2 = env["owner"], env["box"], env["p1"], env["p2"]
+    box.append(_mail("전극봉 점검 결과", 2, pdf=True, logo=True, message_id="<thread-1@example.com>"))
+    owner.post("/api/mail-drafts/fetch", json={"days": 14})
+    item = owner.get("/api/mail-drafts").json()["items"][0]
+    # 과제를 바꿔 고름(2번째 후보이거나 후보 밖) · 본문 고침 · 첨부는 기본
+    saved = owner.post(f"/api/mail-drafts/{item['id']}/save", json={"project_id": p2, "body": "고친 본문"}).json()
+    assert saved["project_id"] == p2 and saved["attachments"] == 1
+    entry = owner.get(f"/api/projects/{p2}/entries").json()
+    entry = entry["items"] if isinstance(entry, dict) else entry
+    mine = next(e for e in entry if e["title"] == "전극봉 점검 결과")
+    expected_date = (clock.now() - timedelta(days=2)).date().isoformat()
+    assert mine["date"] == expected_date and "점검결과.pdf" in mine["body"] and mine["body"].startswith("고친 본문")
+    assert owner.post(f"/api/mail-drafts/{item['id']}/save", json={"project_id": p2}).status_code == 409
+    assert owner.get("/api/mail-drafts").json()["counts"]["saved"] == 1
+    # 같은 스레드의 회신은 앞 일지의 과제를 먼저 권한다
+    box.append(_mail("RE: 전극봉 점검 결과", 1, sender=("박도윤", "doyun@example.com"), in_reply_to="<thread-1@example.com>"))
+    owner.post("/api/mail-drafts/fetch", json={"days": 14})
+    reply = next(i for i in owner.get("/api/mail-drafts").json()["items"] if i["subject"].startswith("RE:"))
+    assert reply["suggested"]["project_id"] == p2
+    # 분류 기록 — 저장 · 관련 없음, 특징 · 몇 번째 후보, 본문은 남기지 않음
+    owner.post(f"/api/mail-drafts/{reply['id']}/decide", json={"status": "ignored"})
+    csv_text = owner.get("/api/mail-drafts/log.csv").text
+    assert "진행일지로 저장" in csv_text and "관련 없음" in csv_text and "seoyeon@example.com" in csv_text and "고친 본문" not in csv_text
+    stats = owner.get("/api/mail-drafts/stats").json()
+    assert stats["saved"] == 1 and stats["ignored"] == 1
+
+
+def test_decide_assign_options_import(env):
+    owner, box, p1 = env["owner"], env["box"], env["p1"]
+    box.extend([_mail("메일 하나", 1), _mail("메일 둘", 1)])
+    owner.post("/api/mail-drafts/fetch", json={"days": 7})
+    ids = [i["id"] for i in owner.get("/api/mail-drafts").json()["items"]]
+    assert owner.post("/api/mail-drafts/assign", json={"ids": ids, "project_id": p1}).json()["assigned"] == 2
+    assert {owner.get(f"/api/mail-drafts/{i}").json()["project_id"] for i in ids} == {p1}
+    later = owner.post(f"/api/mail-drafts/{ids[0]}/decide", json={"status": "later"}).json()
+    assert later["status"] == "later" and owner.get("/api/mail-drafts", params={"status": "later"}).json()["items"][0]["id"] == ids[0]
+    patched = owner.patch(f"/api/mail-drafts/{ids[1]}", json={"title": "새 제목", "include": []}).json()
+    assert patched["title"] == "새 제목"
+    # 가져오기 방식 — 수동 기본, 자동 주기는 최소 15분
+    opts = owner.put("/api/mail-drafts/options", json={"fetch_mode": "auto", "interval_min": 30, "days_default": 21}).json()
+    assert opts["fetch_mode"] == "auto" and opts["interval_min"] == 30 and opts["days_default"] == 21
+    assert owner.put("/api/mail-drafts/options", json={"interval_min": 5}).status_code == 400
+    # 메일 서버 설정을 다시 저장해도 가져오기 방식은 남는다
+    owner.put("/api/mailbox", json={"user": "leader2"})
+    assert owner.get("/api/mail-drafts").json()["options"]["interval_min"] == 30
+    raw = _mail("eml 로 넣은 메일", 1, message_id="<eml-1@example.com>")
+    made = owner.post("/api/mail-drafts/import", files={"file": ("a.eml", raw, "message/rfc822")})
+    assert made.status_code == 201 and made.json()["title"] == "eml 로 넣은 메일"
+    assert owner.post("/api/mail-drafts/import", files={"file": ("a.eml", raw, "message/rfc822")}).status_code == 409
+
+
+def test_drafts_stay_out_of_backup(env):
+    from app.services import export, restore
+
+    env["box"].append(_mail("백업 시험", 1, pdf=True))
+    env["owner"].post("/api/mail-drafts/fetch", json={"days": 7})
+    files = [rel for _, rel in export._vault_files(env["vault"], True)]
+    assert files and not any(".mail-drafts" in rel for rel in files)
+    assert ".mail-drafts" in restore.KEEP_IN_PLACE
+
+
+def test_only_manager_pcs(env):
+    assert env["leader"].get("/api/mail-drafts").status_code == 200
+    assert env["leader"].post("/api/mail-drafts/fetch", json={"days": 7}).status_code == 200
+    assert env["member"].get("/api/mail-drafts").status_code == 403
+    assert env["member"].post("/api/mail-drafts/fetch", json={"days": 7}).status_code == 403
+    assert env["owner"].post("/api/mail-drafts/fetch", json={"days": 0}).status_code == 400

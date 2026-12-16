@@ -87,6 +87,7 @@ BLOCKED_PREFIXES = (
     "/api/yearcards", "/api/team-skills", "/api/update",
     "/api/llm",  # 사내 LLM 연동 시험 (TODO 471) — 관리자만
     "/api/mailbox",  # 메일 서버 연결 시험 (TODO 475) — 관리자만
+    "/api/mail-drafts",  # 메일 초안함 (TODO 477) — 서버 · 팀장 PC 만
     "/api/notices",  # 팀 전체 일정 · 공지 (TODO 432) — 팀 안의 것. 팀원 PC 는 MEMBER_OPEN_PREFIXES 로 봄
     "/api/growth",  # 개인 육성 목표 (TODO 292 C) — 팀장과 본인만(팀원은 MEMBER_OPEN_PREFIXES 로 자기 것)  # 연말 회고 카드 · 감사 편지 (TODO 285) · 팀 역량 (TODO 284) — 팀장 · 관리자만
     # API 문서 — 끝점 전체 · 스키마 필드명이 보인다 (TODO 206 ㉘)

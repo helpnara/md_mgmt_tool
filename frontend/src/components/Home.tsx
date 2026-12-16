@@ -377,6 +377,8 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
   const drafts = useDrafts();
   // 팀원이 고친 것 — 최근 7일 (TODO 233 ⑥). 팀장만 본다(바깥에는 막혀 있다)
   const [teamEdits, setTeamEdits] = useState<EditItem[]>([]);
+  // 477 — 메일 초안함(서버 · 팀장 PC, 메일 서버를 설정했을 때)
+  const [mailBox, setMailBox] = useState<{ new: number; later: number; configured: boolean; last: string | null } | null>(null);
   // 292 G · B — 12월 팀 역량 기록 · 기한 지난 승계 계획(팀장 홈)
   const [teamReminders, setTeamReminders] = useState<TeamReminders | null>(null);
   // 305 — 줄을 펼쳐 바뀐 곳 미리보기(B) · 본 것 표시(C, 이 브라우저에 기억)
@@ -420,6 +422,10 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
     // 자동 백업 띠는 관리자(서버 PC)만 (TODO 289) — 서버를 돌보는 일은 서버 PC 몫(247), 팀장은 띠를 봐도 고칠 것이 없다
     if (getMe().role === "owner") api.backupStatus().then(setBackup).catch(() => setBackup(null));
     api.recentEdits().then((data) => setTeamEdits(data.items)).catch(() => setTeamEdits([]));
+    if (isManager()) {
+      api.mailDrafts().then((data) => setMailBox({ new: data.counts.new, later: data.counts.later, configured: data.options.configured,
+        last: data.last_fetch?.at ?? null })).catch(() => setMailBox(null));
+    }
     api.teamReminders().then(setTeamReminders).catch(() => setTeamReminders(null));
   }, []);
   // 띠가 떠 있으면 1분 뒤 한 번 더 — 서버를 켜자마자 연 홈은 첫 자동 백업(켠 뒤 20초)이 끝나기 전 상태를 보고 있을 수 있다 (TODO 289)
@@ -545,7 +551,8 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
   const teamEvents = week.team_notices?.events ?? [];
   const scheduleSide = teamEvents.length > 0 || (week.team_upcoming?.items.length ?? 0) > 0 || (week.team_missed?.length ?? 0) > 0 || teamEdits.length > 0
     || Boolean(teamReminders && (teamReminders.snapshot_due || teamReminders.overdue.length > 0));
-  const reportSide = retroDue.length > 0 || drafts.length > 0 || week.drafts > 0 || week.stale.length > 0 || week.owner_gaps_total > 0 || week.plans.length > 0 || (week.feedback_open?.total ?? 0) > 0 || (week.open_tasks?.total ?? 0) > 0 || (week.hold_review?.total ?? 0) > 0 || (week.member_requests?.length ?? 0) > 0;
+  const mailSide = Boolean(mailBox && (mailBox.configured || mailBox.new + mailBox.later > 0));
+  const reportSide = mailSide || retroDue.length > 0 || drafts.length > 0 || week.drafts > 0 || week.stale.length > 0 || week.owner_gaps_total > 0 || week.plans.length > 0 || (week.feedback_open?.total ?? 0) > 0 || (week.open_tasks?.total ?? 0) > 0 || (week.hold_review?.total ?? 0) > 0 || (week.member_requests?.length ?? 0) > 0;
   const todo = (
     <div className="card home-week">
       <IconTitle icon={ListChecks}>
@@ -908,6 +915,19 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
             ))}
           </ul>
           {more("unsaved", drafts.length)}
+        </section>
+      )}
+
+      {/* 477 — 메일 초안함: 받은편지함 메일을 진행일지 초안으로 모아 둔 것 */}
+      {mailSide && mailBox && (
+        <section className="wk-box wk-check" data-tone={"check"} data-testid="home-mail-box">
+          <p className="hint">
+            <b>메일 초안 {mailBox.new + mailBox.later}건</b>
+            {mailBox.new + mailBox.later > 0
+              ? <> 새로 {mailBox.new} · 나중에 {mailBox.later} — 과제를 골라 진행일지로 저장하거나 관련 없음으로 넘기세요.</>
+              : <> 처리할 초안이 없습니다{mailBox.last ? ` · 마지막 가져오기 ${mailBox.last.replace("T", " ").slice(5, 16)}` : ""}.</>}
+            {" "}<a href="#/mail" data-testid="home-mail-link">메일 초안함 →</a>
+          </p>
         </section>
       )}
 

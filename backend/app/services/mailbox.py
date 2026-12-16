@@ -120,7 +120,9 @@ def save(owner: str, changes: dict[str, Any]) -> dict[str, Any]:
     elif changes.get("password"):
         data["password"] = str(changes["password"])
     everything = _load_all()
-    everything["accounts"][owner] = data
+    # 477 — 같은 줄의 다른 칸(가져오기 방식 · 주기 · 기본 기간)은 그대로 둔다
+    previous = everything["accounts"].get(owner) if isinstance(everything["accounts"].get(owner), dict) else {}
+    everything["accounts"][owner] = {**previous, **data}
     _write(everything)
     return public(owner)
 
