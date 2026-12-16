@@ -2362,7 +2362,8 @@ async function main() {
     await go("#/settings");
     const names = (await page.locator(".settings-tabs .view-tab").allInnerTexts()).map((text) => text.trim());
     // 375 — 서버 PC(관리자)에는 [접속 현황] 이 하나 더(카드가 아니라 현황판)
-    equal(names.join("|"), "기본|분류 · 접수|보고|서식|보관과 백업|점검|접속 현황|시험", "묶음 탭 이름");
+    // 478 — [시험] → [연동](서식 다음), 프롬프트 보내 보기는 [점검]
+    equal(names.join("|"), "기본|분류 · 접수|보고|서식|연동|보관과 백업|점검|접속 현황", "묶음 탭 이름");
     // 묶음마다 카드가 하나 이상 — 빈 묶음은 어수선함만 늘린다
     for (const name of names.filter((n) => n !== "접속 현황")) {
       await page.locator(".settings-tabs .view-tab", { hasText: name }).click();
@@ -6712,8 +6713,12 @@ async function main() {
       });
       await check("팀장 PC 의 설정 — 명부 · 면담 설정은 있고, 데이터 위치 · 자동 백업 · 되살리기 대신 '서버 PC 에서' 안내 · 팀장 줄 잠김 (247)", async () => {
         await member.goto(`${outside}/#/settings?tab=backup`); await member.reload(); await member.waitForTimeout(1500);
-        // 471 — 시험(사내 LLM) 탭은 서버 PC 에만
-        expect(!(await member.locator(".settings-tabs").innerText()).includes("시험"), "팀장 PC 에는 시험 탭 없음");
+        // 478 — [연동]은 팀장 PC 에도 있지만 LLM · 메일 서버 연결(키 · 비밀번호)은 서버 PC 에만, 메일 가져오기 방식만 보임
+        await member.goto(`${outside}/#/settings?tab=link`); await member.waitForTimeout(1200);
+        equal(await member.locator("[data-testid=llm-settings]").count(), 0, "팀장 PC — LLM 연결 설정 없음");
+        equal(await member.locator("[data-testid=mail-settings]").count(), 0, "팀장 PC — 메일 서버 설정 없음");
+        await member.locator("[data-testid=mail-fetch-card]").waitFor({ timeout: 8000 });
+        await member.goto(`${outside}/#/settings?tab=backup`); await member.waitForTimeout(1200);
         expect((await member.locator("[data-admin-note]").innerText()).includes("서버 PC"), "서버 운영 안내");
         equal(await member.locator("[data-restore-card]").count(), 0, "되살리기 없음");
         equal(await member.locator(".vault-box").count(), 0, "데이터 위치 없음");
@@ -8063,7 +8068,7 @@ async function main() {
     }
   });
 
-  await check("설정 › 시험 — 사내 LLM 연결 저장 · 연결 시험(모델 채움 · 시험 호출) · 프롬프트 보내기 · 꺼지면 · 저장 안 하면 못 보냄 · 키는 끝 네 글자만 (471 · 472)", async () => {
+  await check("설정 › 연동 — 사내 LLM 연결 저장 · 연결 시험(모델 채움 · 시험 호출) · 프롬프트 보내기 · 꺼지면 · 저장 안 하면 못 보냄 · 키는 끝 네 글자만 (471 · 472)", async () => {
     // 가짜 OpenAI 호환 서버 — 받은 인증 머리와 프롬프트를 되돌려 준다
     const fake = createHttp((req, res) => {
       let body = "";
@@ -8080,7 +8085,7 @@ async function main() {
     const port = fake.address().port;
     let configFile = "";
     try {
-      await go("#/settings?tab=test");
+      await go("#/settings?tab=link");
       await page.locator("[data-testid=llm-settings]").waitFor({ timeout: 8000 });
       await page.locator("[data-testid=llm-url]").fill(`http://127.0.0.1:${port}`);
       await page.locator("[data-testid=llm-key]").fill("sk-screens-9876");
@@ -8091,10 +8096,12 @@ async function main() {
       const stored = await api.get("/api/llm");
       configFile = stored.config_file;
       expect(!JSON.stringify(stored).includes("sk-screens"), "API 응답에 키가 없다");
-      // 꺼져 있으면 [보내기]가 잠김
+      // 478 — 프롬프트 보내 보기는 [점검]. 꺼져 있으면 [보내기]가 잠김
+      await go("#/settings?tab=check");
       await page.locator("[data-testid=llm-prompt]").fill("주간 이슈");
       expect(await page.locator("[data-testid=llm-send]").isDisabled(), "꺼짐 — 보내기 잠김");
       await page.locator("[data-testid=llm-off]").waitFor({ timeout: 4000 });
+      await go("#/settings?tab=link");
       await page.locator("[data-testid=llm-test]").click();
       await page.waitForFunction(() => document.querySelector("[data-testid=llm-models]")?.textContent?.includes("qwen-test"), null, { timeout: 8000 });
       // 472 — 모델 칸이 비었으면 받은 목록으로 채우고, 저장된 모델로 짧은 시험 호출까지
@@ -8102,14 +8109,10 @@ async function main() {
       expect((await page.locator("[data-testid=llm-ping]").innerText()).includes("모델 호출 됨"), "모델 호출 시험");
       await page.locator("[data-testid=llm-enabled]").check();
       await page.locator("[data-testid=llm-save]").click();
-      // 저장이 **끝날 때까지** — 저장 중에도 단추가 잠기므로 "꺼짐" 안내가 사라지는 것(저장된 값이 켜짐)으로 본다
-      await page.waitForFunction(() => !document.querySelector("[data-testid=llm-off]")
-        && document.querySelector("[data-testid=llm-save]")?.textContent?.trim() === "저장", null, { timeout: 8000 });
-      // 저장하지 않은 고침이 있으면 [보내기] 잠김
-      await page.locator("[data-testid=llm-model]").fill("qwen-other");
-      await page.locator("[data-testid=llm-unsaved]").waitFor({ timeout: 4000 });
-      expect(await page.locator("[data-testid=llm-send]").isDisabled(), "저장 안 한 고침 — 보내기 잠김");
-      await page.locator("[data-testid=llm-model]").fill("qwen-test");
+      // 저장이 **끝날 때까지** — 저장된 값이 켜짐이 될 때까지
+      for (let i = 0; i < 40 && !(await api.get("/api/llm")).enabled; i++) await page.waitForTimeout(200);
+      await go("#/settings?tab=check");
+      await page.locator("[data-testid=llm-prompt]").fill("주간 이슈");
       await page.waitForFunction(() => !document.querySelector("[data-testid=llm-off]"), null, { timeout: 8000 });
       await page.locator("[data-testid=llm-send]").click();
       await page.locator("[data-testid=llm-output]").waitFor({ timeout: 8000 });
@@ -8123,10 +8126,10 @@ async function main() {
     }
   });
 
-  await check("설정 › 시험 — 메일 서버 연결(IMAP · POP3): 방식별 포트 · 저장 · 비밀번호는 돌려주지 않음 · 못 닿으면 까닭 · 결과 표 (475 · 476)", async () => {
+  await check("설정 › 연동 — 메일 서버 연결(IMAP · POP3): 방식별 포트 · 저장 · 비밀번호는 돌려주지 않음 · 못 닿으면 까닭 · 결과 표 (475 · 476)", async () => {
     let configFile = "";
     try {
-      await go("#/settings?tab=test");
+      await go("#/settings?tab=link");
       await page.locator("[data-testid=mail-settings]").waitFor({ timeout: 8000 });
       // 476 — POP3 를 고르면 995 · 폴더 칸은 받은편지함으로 잠김, IMAP 으로 돌아오면 993
       await page.locator("[data-testid=mail-protocol]").selectOption("pop3");

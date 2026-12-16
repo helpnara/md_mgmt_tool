@@ -9,7 +9,8 @@ import { api } from "../api";
 import { backTarget, useAddressBar } from "../nav";
 import type { Health, Meta } from "../types";
 import { formatBytes } from "../upload";
-import { isAdmin } from "../me";
+import { isAdmin, isManager } from "../me";
+import MailFetchCard from "./MailFetchCard";
 import { useEditedUnsaved } from "../util";
 import AiPromptCard from "./AiPromptCard";
 import ReportTemplateCard from "./ReportTemplateCard";
@@ -47,23 +48,24 @@ import LabelValuesCard from "./LabelValuesCard";
 import { useNotifyError } from "../notify";
 
 /** 설정 묶음 (TODO 249 ⑤) — "" = 기본. title 은 탭 아래 한 줄 설명이기도 하다 */
-type SettingsTab = "" | "class" | "report" | "forms" | "backup" | "check" | "access" | "test";
+type SettingsTab = "" | "class" | "report" | "forms" | "link" | "backup" | "check" | "access";
 const SETTINGS_TABS: { key: SettingsTab; label: string; title: string }[] = [
   { key: "", label: "기본", title: "누가 쓰는가 · 과제를 무엇으로 가르는가 — 작성자 · 담당자 명부 · 면담 · 과제 속성 · 번호 체계 · 효과 금액" },
   { key: "class", label: "분류 · 접수", title: "스마트과제의 성격 · 분류 · 수행 방식 · 비용구분 목록 · 접수 서식 · 묵힘 기준 · 사전점검 · 역량 사전" },
   { key: "report", label: "보고", title: "언제 보고하는가 · 무엇을 후보로 올리는가" },
   { key: "forms", label: "서식", title: "새 문서를 무엇으로 시작하는가 — 진행일지 · 보고 초안 · AI 프롬프트" },
+  // 478 — [시험] → [연동]: 늘 쓰는 연결 설정(사내 LLM · 메일 서버 — 서버 PC) + 메일 가져오기 방식(팀장 PC 도)
+  { key: "link", label: "연동", title: "다른 시스템과 잇기 — 사내 LLM · 메일 서버 연결 설정과 [연결 시험](서버 PC), 메일 가져오기 방식" },
   { key: "backup", label: "보관과 백업", title: "어디에 쌓이는가 · 잘못됐을 때 어디서 되찾는가" },
-  { key: "check", label: "점검", title: "뭔가 안 됐을 때 볼 자리 — 실행 중인 배포본 · 최근 오류 · 첨부 링크 · 붙여넣기" },
+  { key: "check", label: "점검", title: "뭔가 안 됐을 때 볼 자리 — 실행 중인 배포본 · 최근 오류 · 첨부 링크 · 붙여넣기 · LLM 프롬프트 보내 보기" },
   // 375 — 서버 PC(관리자)만 보이는 탭
   { key: "access", label: "접속 현황", title: "누가 · 언제 · 어디서 들어와 무엇을 했나 — 다른 PC 의 접속 · 보안 · 응답 속도 (서버 PC 에서만)" },
-  // 471 — 서버 PC(관리자)만: 사내 LLM 연동 시험
-  { key: "test", label: "시험", title: "새 기능을 붙이기 전에 시험해 보는 자리 — 사내 LLM 연결 · 프롬프트 보내 보기 · 메일 서버 연결 (서버 PC 에서만)" },
 ];
 /** 375 — 접속 현황 탭은 관리자(서버 PC)에게만 */
-const visibleTabs = () => SETTINGS_TABS.filter((item) => (item.key !== "access" && item.key !== "test") || isAdmin());
+const visibleTabs = () => SETTINGS_TABS.filter((item) => (item.key === "access" ? isAdmin() : item.key === "link" ? isAdmin() || isManager() : true));
 function tabFrom(params: URLSearchParams): SettingsTab {
-  const value = params.get("tab") ?? "";
+  const asked = params.get("tab") ?? "";
+  const value = asked === "test" ? "link" : asked;   // 478 — 옛 주소(#/settings?tab=test)도 [연동]으로
   return visibleTabs().some((item) => item.key === value) ? (value as SettingsTab) : "";
 }
 
@@ -388,7 +390,15 @@ export default function Settings({ meta, onSaved, back, query = "" }: { meta: Me
 
       {/* 375 — 접속 현황(관리자만). 찾기에는 섞지 않는다(카드가 아니라 현황판) */}
       {tab === "access" && isAdmin() && !searching && <AccessDashboard />}
-      {tab === "test" && isAdmin() && !searching && <div className="settings-grid llm-test"><LlmTestCard /><MailTestCard /></div>}
+      {tab === "link" && (isAdmin() || isManager()) && !searching && (
+        <div className="settings-grid llm-test">
+          {isAdmin() ? <><LlmTestCard part="settings" /><MailTestCard /></> : (
+            <p className="hint" data-admin-note>사내 LLM · 메일 서버 연결(주소 · 키 · 비밀번호)은 서버 PC 에서 설정합니다.</p>
+          )}
+          <MailFetchCard />
+        </div>
+      )}
+      {tab === "check" && isAdmin() && !searching && <div className="settings-grid llm-test"><LlmTestCard part="chat" /></div>}
 
       {(tab === "check" || searching) && (
         <>

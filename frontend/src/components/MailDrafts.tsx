@@ -192,27 +192,10 @@ export default function MailDrafts({ query }: { query: string }) {
         {job?.running && <FetchProgress job={job} onCancel={() => void api.cancelMailFetch().then(setJob)} />}
         {hit && <HitRate hit={hit} titles={titles} />}
         {listing && (
-          <details className="mail-options">
-            <summary>가져오기 방식 — {listing.options.fetch_mode === "auto" ? `자동 ${listing.options.interval_min}분` : "누를 때만"} · 기본 기간 {listing.options.days_default}일</summary>
-            <div className="filters">
-              <label className="check-label"><input type="radio" name="mail-mode" checked={listing.options.fetch_mode === "manual"}
-                onChange={() => void api.saveMailOptions({ fetch_mode: "manual" }).then(load)} /> 누를 때만(수동)</label>
-              <label className="check-label" title="분류 기록이 쌓여 규칙이 자리 잡은 뒤 켭니다(474)">
-                <input type="radio" name="mail-mode" disabled checked={listing.options.fetch_mode === "auto"} /> 일정 주기(자동) — 사용 기간 뒤에 켬
-              </label>
-              <label className="inline-label">주기
-                <select value={listing.options.interval_min} onChange={(e) => void api.saveMailOptions({ interval_min: Number(e.target.value) }).then(load)}>
-                  {listing.options.intervals.map((n) => <option key={n} value={n}>{n < 60 ? `${n}분` : `${n / 60}시간`}</option>)}
-                </select>
-              </label>
-              <label className="inline-label">기본 기간
-                <select value={listing.options.days_default} onChange={(e) => { const n = Number(e.target.value); setDays(n); void api.saveMailOptions({ days_default: n }).then(load); }}>
-                  {DAY_CHOICES.map((n) => <option key={n} value={n}>{n}일</option>)}
-                </select>
-              </label>
-              <span className="hint">자동은 최소 15분 · 새 메일만 · 근무 시간만. 지금은 누를 때만 가져옵니다.</span>
-            </div>
-          </details>
+          <span className="hint" data-testid="mail-mode-line">
+            가져오기 — {listing.options.fetch_mode === "auto" ? `자동 ${listing.options.interval_min}분` : "누를 때만"} · 기본 기간 {listing.options.days_default}일 ·{" "}
+            <a href="#/settings?tab=link">설정 › 연동에서 바꾸기</a>
+          </span>
         )}
         </div>
         {!listing?.options.configured && <p className="warn-text">메일 서버 설정이 없습니다 — 서버 PC 의 설정 › 시험 › 메일 서버 연결에서 먼저 설정하고 [연결 시험] 해 주세요.</p>}

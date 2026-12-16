@@ -12,7 +12,8 @@ import CardIntro from "./CardIntro";
  * 주소 · 모델 · API 키 · 켜기를 적고 [연결 시험](모델 목록) · 프롬프트를 보내 답을 받아 본다.
  * 키는 서버가 프로그램 폴더의 llm-config.json 에만 두고 화면에는 끝 네 글자만 돌려준다(백업에 섞이지 않음).
  */
-export default function LlmTestCard() {
+/** 478 — part: "settings"(설정 › 연동 — 연결 설정 + [연결 시험]) · "chat"(설정 › 점검 — 프롬프트 보내 보기) */
+export default function LlmTestCard({ part = "both" }: { part?: "settings" | "chat" | "both" } = {}) {
   const [stored, setStored] = useState<LlmSettings | null>(null);
   const [form, setForm] = useState({ enabled: false, url: "", model: "", timeout: "60", key: "" });
   const [busy, setBusy] = useState<"" | "save" | "models" | "chat">("");
@@ -95,6 +96,7 @@ export default function LlmTestCard() {
   const canSend = stored.enabled && Boolean(stored.url) && prompt.trim() !== "" && busy === "" && !dirty;
   return (
     <>
+      {part !== "chat" && (
       <section className="card llm-card" data-testid="llm-settings">
         <IconTitle icon={Bot}>사내 LLM 연결</IconTitle>
         <CardIntro id="llm-settings">
@@ -159,10 +161,12 @@ export default function LlmTestCard() {
         </div>
       </section>
 
+      )}
+      {part !== "settings" && (
       <section className="card llm-card" data-testid="llm-chat">
         <IconTitle icon={MessageSquareText}>프롬프트 보내 보기</IconTitle>
         <p className="hint">보낸 프롬프트와 답은 어디에도 저장하지 않습니다(이 화면에서만 보임). 주간 이슈 요약 · 메일 정리 프롬프트를 붙여 넣어 답을 견주어 보세요.</p>
-        {!stored.enabled && <p className="warn-text" data-testid="llm-off">LLM 연동이 꺼져 있습니다 — 위에서 켜고 저장해야 보낼 수 있습니다.</p>}
+        {!stored.enabled && <p className="warn-text" data-testid="llm-off">LLM 연동이 꺼져 있습니다 — 설정 › 연동에서 켜고 저장해야 보낼 수 있습니다.</p>}
         {stored.enabled && dirty && <p className="warn-text" data-testid="llm-unsaved">위 연결 설정에 저장하지 않은 고침이 있습니다 — [저장]한 뒤 보내 주세요(보내기는 저장된 설정을 씁니다).</p>}
         <label><span>시스템 프롬프트 <span className="muted">(선택 — 역할 · 말투 · 형식)</span></span>
           <textarea rows={2} className="llm-system" value={system} placeholder="예: 너는 제조 AX 팀의 주간 보고를 정리하는 비서다. 한국어 개조식으로 답한다."
@@ -202,6 +206,7 @@ export default function LlmTestCard() {
           </div>
         )}
       </section>
+      )}
     </>
   );
 }
