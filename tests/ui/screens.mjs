@@ -10539,6 +10539,57 @@ async function main() {
     }
   });
 
+  // 503 S6 — 키보드만으로: Tab 으로 닿고 Enter 로 열고 쓰고 Ctrl+S 로 저장
+  async function tabTo(test, max = 80) {
+    await page.evaluate(() => { (document.activeElement instanceof HTMLElement) && document.activeElement.blur(); window.scrollTo(0, 0); });
+    for (let i = 0; i < max; i += 1) {
+      await page.keyboard.press("Tab");
+      if (await page.evaluate(test)) return true;
+    }
+    return false;
+  }
+
+  await check("503 U4 · S6 — 홈 [오늘 한 일 적기]: 키보드만으로 과제를 골라 새 기록을 쓰고 저장", async () => {
+    const proj = await api.get(`/api/projects/${seeded.projectA}`);
+    const before = (await api.get(`/api/projects/${seeded.projectA}/entries`)).length;
+    await go("#/");
+    await page.locator("[data-testid=quick-entry]").waitFor({ timeout: 8000 });
+    expect(await tabTo(() => document.activeElement?.getAttribute("data-testid") === "quick-entry"), "Tab 으로 [오늘 한 일 적기]에 닿음");
+    await page.keyboard.press("Enter");
+    await page.locator("[data-testid=quick-entry-pick]").waitFor({ timeout: 8000 });
+    equal(await page.evaluate(() => document.activeElement?.getAttribute("data-testid")), "quick-entry-pick", "열자마자 찾기 칸에 초점");
+    await page.keyboard.type(proj.id);
+    await page.locator("[data-testid=quick-entry-pick-list] li").first().waitFor({ timeout: 8000 });
+    await page.keyboard.press("Enter");
+    await page.locator(".entry-editor").waitFor({ timeout: 8000 });
+    expect(page.url().includes(`/projects/${proj.id}`) && !page.url().includes("write=1"), `과제로 가고 주소에 write 가 남지 않음: ${page.url()}`);
+    equal(await page.evaluate(() => document.activeElement?.getAttribute("placeholder")), "예: 1차 측정 결과", "새 기록 제목 칸에 초점");
+    await page.keyboard.type("503 키보드로 쓴 기록");
+    await page.keyboard.press("Control+s");
+    await page.locator(".entry-editor").waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+    await page.waitForTimeout(800);
+    const entries = await api.get(`/api/projects/${seeded.projectA}/entries`);
+    const mine = entries.filter((e) => e.title === "503 키보드로 쓴 기록");
+    equal(entries.length, before + 1, "기록 하나 늘어남");
+    for (const e of mine) await fetch(`${BASE}/api/entries/${e.id}`, { method: "DELETE" });
+  });
+
+  await check("503 S6 — 키보드만으로 과제 만들기([과제 추가] → 제목 → Enter)", async () => {
+    await go("#/projects?year=all");
+    await page.getByRole("button", { name: "과제 추가" }).waitFor({ timeout: 8000 });
+    expect(await tabTo(() => (document.activeElement?.textContent || "").trim() === "과제 추가"), "Tab 으로 [과제 추가]에 닿음");
+    await page.keyboard.press("Enter");
+    const card = page.locator(".card", { hasText: "새 과제" });
+    await card.waitFor({ timeout: 8000 });
+    expect(await page.evaluate(() => !!document.activeElement?.closest(".card") && document.activeElement?.tagName === "INPUT"), "새 과제 칸에 초점");
+    await page.keyboard.type("503 키보드 과제");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(1500);
+    const made = (await api.get("/api/projects")).filter((p) => p.title === "503 키보드 과제");
+    equal(made.length, 1, "과제가 만들어짐");
+    for (const p of made) await api.patch(`/api/projects/${p.id}`, { status: "dropped" });
+  });
+
   console.log("\n[4] 화면 오류가 하나도 없었는가");
   await check("전체를 도는 동안 화면 오류가 없다", () => {
     equal(pageErrors.length, 0, `화면 오류: ${JSON.stringify(pageErrors.slice(0, 5), null, 1)}`);

@@ -27,6 +27,7 @@ import { changeLinkParams, DiffLines, diffCounts, itemDiffQuery, loadSeen, saveS
 import { getMe, isManager, isMember } from "../me";
 import { isReadonly } from "../readonly";
 import LeftTag from "./LeftTag";
+import QuickEntry from "./QuickEntry";
 
 /** 기준 연도 옆의 기간 (TODO 110). 서버 home.py 의 PERIODS 와 같은 열쇠다. */
 const PERIODS: [string, string][] = [
@@ -1610,6 +1611,8 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
               : "과제 수행 현황 — 그 해 우리 팀이 무엇을 했는지 봅니다. 숫자를 누르면 그 조건의 목록으로 갑니다."}
           </p>
         </div>
+        {/* 503 U4 — 오늘 한 일 적기(보기만 하는 사람에게는 없음) */}
+        {!isReadonly() && <QuickEntry statuses={meta.statuses} />}
         {/* 426 — 팀원의 [할 일] · [나의 성장] 은 기준 연도와 무관(늘 지금 · 올해)이라 세우지 않는다 */}
         {!(isMember() && tab !== "status") && <label className="home-year">
           기준 연도

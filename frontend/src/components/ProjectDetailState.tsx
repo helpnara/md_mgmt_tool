@@ -97,6 +97,15 @@ export function useProjectDetail({ projectId, meta, onMetaChange, openReportId, 
   const [pasteOffer, setPasteOffer] = useState<PasteOffer | null>(null);
   const closeOffer = useCallback(() => setPasteOffer(null), []);
   const [creatingEntry, setCreatingEntry] = useState(false);
+  // 503 U4 — 홈 [오늘 한 일 적기]로 왔으면(?write=1) 새 기록 편집기를 연 채로. 주소에서는 지워 새로 고침에 또 열리지 않게
+  useEffect(() => {
+    const [path, query = ""] = window.location.hash.split("?");
+    const params = new URLSearchParams(query);
+    if (params.get("write") !== "1") return;
+    params.delete("write");
+    window.history.replaceState(null, "", `${path}${params.toString() ? `?${params}` : ""}`);
+    setCreatingEntry(true);
+  }, [projectId]);
   // [이어쓰기]로 시작하면 지난 기록의 내용을 담아 온다. 없으면 서식에서 시작한다.
   const [entrySeed, setEntrySeed] = useState<string | null>(null);
   // 첨부 때문에 편집 도중 먼저 만들어진 기록. 편집기 아래 타임라인에 중복 표시하지 않는다.

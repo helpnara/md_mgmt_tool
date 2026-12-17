@@ -466,6 +466,8 @@ export default function EntryEditor({ projectId, knownTags = [], dirName, initia
               markDirty();
             }}
             placeholder="예: 1차 측정 결과"
+            // 503 S6 — 새 기록이면 제목 칸에서 바로 쓰기 시작(마우스 없이)
+            autoFocus={!title}
             aria-invalid={titleError ? true : undefined}
           />
           {titleError ? (

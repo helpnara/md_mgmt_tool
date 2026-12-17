@@ -7,13 +7,14 @@ export interface PickItem { id: string; title: string; status: string; kind?: "p
 /** 483 — 과제 고르기: 번호 · 이름으로 찾고, 줄마다 작은 번호 + 과제 이름 + 상태(머리 띠 검색과 같은 느낌) */
 const flat = (text: string) => text.toLowerCase().replace(/\s+/g, "");
 
-export default function ProjectPicker({ projects, statuses = [], value, onPick, placeholder = "과제 번호 · 이름으로 찾기", testId }: {
+export default function ProjectPicker({ projects, statuses = [], value, onPick, placeholder = "과제 번호 · 이름으로 찾기", testId, autoFocus }: {
   projects: PickItem[];
   statuses?: StatusInfo[];
   value: string;
   onPick: (id: string) => void;
   placeholder?: string;
   testId?: string;
+  autoFocus?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -39,7 +40,7 @@ export default function ProjectPicker({ projects, statuses = [], value, onPick, 
 
   return (
     <span className="project-picker">
-      <input value={open ? query : chosen ? "" : query} placeholder={chosen ? "바꾸려면 찾기" : placeholder} data-testid={testId} autoComplete="off"
+      <input value={open ? query : chosen ? "" : query} placeholder={chosen ? "바꾸려면 찾기" : placeholder} data-testid={testId} autoComplete="off" autoFocus={autoFocus}
         onFocus={() => { setOpen(true); setActive(0); }}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onChange={(e) => { setQuery(e.target.value); setOpen(true); setActive(0); }}
