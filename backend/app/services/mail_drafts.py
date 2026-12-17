@@ -1059,8 +1059,96 @@ def options(owner: str) -> dict[str, Any]:
     interval = data.get("interval_min") if data.get("interval_min") in INTERVALS else 30
     days = data.get("days_default") if isinstance(data.get("days_default"), int) and 1 <= data["days_default"] <= MAX_DAYS else DEFAULT_DAYS
     return {"fetch_mode": mode, "interval_min": interval, "days_default": days, "intervals": list(INTERVALS),
-            "auto_ready": False, "configured": bool(data.get("host") and data.get("user") and data.get("password")),
-            "protocol": data.get("protocol") or "imap"}
+            "auto_ready": True, "configured": bool(data.get("host") and data.get("user") and data.get("password")),
+            "protocol": data.get("protocol") or "imap", "work_hours": list(WORK_HOURS),
+            "auto": auto_status(owner) if mode == "auto" else None}
+
+
+# ── 500 자동 가져오기(일정 주기) ─────────────────────────────────────────────────
+# 서버 PC 의 프로그램이 1분마다 살펴(`auto_tick`) — 방식이 "자동"이고 메일 설정이 있고 **평일 근무 시간**이면,
+# 지난 자동 가져오기에서 주기가 지났을 때 [새 메일 가져오기]와 같은 일을 뒤에서 한다(새 메일만 · 읽기만).
+# 손으로 가져오는 중이면 그 회차는 건너뛴다. 결과 · 실패는 메모리에(껐다 켜면 처음부터 — 마지막 가져오기는 state.json 에 남음).
+WORK_HOURS = (8, 19)          # 08:00 ~ 18:59
+_auto: dict[str, Any] = {"last_at": None, "last_job": None, "fails": 0, "last_error": None, "last_new": None}
+
+
+def default_owner() -> str:
+    from .settings import leader_name
+
+    return leader_name() or "팀장"
+
+
+def _in_work_hours(now: datetime) -> bool:
+    return now.weekday() < 5 and WORK_HOURS[0] <= now.hour < WORK_HOURS[1]
+
+
+def _next_auto(now: datetime, interval_min: int) -> datetime:
+    """다음 자동 가져오기 시각 — 지난 회차 + 주기, 근무 시간 밖이면 다음 근무일 시작."""
+    last = _auto["last_at"]
+    nxt = max(now, last + timedelta(minutes=interval_min)) if last else now
+    for _ in range(8):
+        if _in_work_hours(nxt):
+            return nxt.replace(second=0, microsecond=0)
+        start = nxt.replace(hour=WORK_HOURS[0], minute=0, second=0, microsecond=0)
+        nxt = start if nxt < start else start + timedelta(days=1)
+    return nxt
+
+
+def _collect_auto_result() -> None:
+    """지난 자동 회차가 끝났으면 결과를 거둔다(실패 수 · 새 메일 수)."""
+    job_id = _auto.get("last_job")
+    if not job_id:
+        return
+    with _job_lock:
+        job = dict(_job)
+    if job.get("started") != job_id or job.get("running"):
+        return
+    if job.get("error"):
+        _auto.update(fails=_auto["fails"] + 1, last_error=job["error"])
+    else:
+        _auto.update(fails=0, last_error=None, last_new=(job.get("result") or {}).get("new"))
+    _auto["last_job"] = None
+
+
+def auto_status(owner: str) -> dict[str, Any]:
+    _collect_auto_result()
+    data = mailbox._load_all()["accounts"].get(owner) or {}
+    interval = data.get("interval_min") if data.get("interval_min") in INTERVALS else 30
+    now = clock.now().replace(tzinfo=None)   # 자동 가져오기는 이 PC 의 벽시계로 셈(시간대 없이)
+    return {"next_at": _next_auto(now, interval).isoformat(timespec="minutes"),
+            "last_at": _auto["last_at"].isoformat(timespec="minutes") if _auto["last_at"] else None,
+            "last_new": _auto["last_new"], "fails": _auto["fails"], "last_error": _auto["last_error"],
+            "in_work_hours": _in_work_hours(now)}
+
+
+def auto_tick(connect_db, now: datetime | None = None) -> str:
+    """1분마다 — 할 때가 되었으면 자동 가져오기를 시작한다. 무엇을 했는지 짧게 돌려준다(시험 · 기록용)."""
+    _collect_auto_result()
+    owner = default_owner()
+    opts = options(owner)
+    if opts["fetch_mode"] != "auto":
+        return "manual"
+    if not opts["configured"]:
+        return "not-configured"
+    now = (now or clock.now()).replace(tzinfo=None)
+    if not _in_work_hours(now):
+        return "off-hours"
+    last = _auto["last_at"]
+    if last and now - last < timedelta(minutes=opts["interval_min"]):
+        return "wait"
+    with _job_lock:
+        busy = bool(_job.get("running"))
+    if busy:
+        return "busy"
+    _auto["last_at"] = now
+    try:
+        job = start_fetch(owner, opts["days_default"], connect_db)
+    except MailDraftError as exc:
+        _auto.update(fails=_auto["fails"] + 1, last_error=str(exc))
+        return "error"
+    with _job_lock:
+        _auto["last_job"] = _job.get("started")
+    return "started" if job.get("running") or job.get("finished") else "started"
 
 
 def save_options(owner: str, changes: dict[str, Any]) -> dict[str, Any]:

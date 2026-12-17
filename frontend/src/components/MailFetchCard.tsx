@@ -24,8 +24,9 @@ export default function MailFetchCard() {
         <div className="mail-fetch-options">
           <label className="check-label"><input type="radio" name="mail-mode-set" checked={options.fetch_mode === "manual"}
             onChange={() => save({ fetch_mode: "manual" })} /> 누를 때만(수동)</label>
-          <label className="check-label" title="분류 기록이 쌓여 규칙이 자리 잡은 뒤 켭니다(474)">
-            <input type="radio" name="mail-mode-set" disabled checked={options.fetch_mode === "auto"} /> 일정 주기(자동) — 사용 기간 뒤에 켬
+          <label className="check-label">
+            <input type="radio" name="mail-mode-set" data-testid="mail-mode-auto" checked={options.fetch_mode === "auto"}
+              onChange={() => save({ fetch_mode: "auto" })} /> 일정 주기(자동) — 서버 PC 가 평일 {options.work_hours?.[0] ?? 8}:00 ~ {options.work_hours?.[1] ?? 19}:00 에 주기마다 새 메일만
           </label>
           <label className="inline-label">주기
             <select value={options.interval_min} onChange={(e) => save({ interval_min: Number(e.target.value) })}>
@@ -37,7 +38,14 @@ export default function MailFetchCard() {
               {DAY_CHOICES.map((n) => <option key={n} value={n}>{n}일</option>)}
             </select>
           </label>
-          <span className="hint">자동은 최소 15분 · 새 메일만 · 근무 시간만. 지금은 누를 때만 가져옵니다.</span>
+          {options.fetch_mode === "auto" && options.auto ? (
+            <span className={options.auto.fails >= 3 ? "warn-text" : "hint"} data-testid="mail-auto-status">
+              다음 가져오기 {options.auto.next_at.replace("T", " ")}
+              {options.auto.last_at && <> · 마지막 {options.auto.last_at.slice(11)}{options.auto.last_new !== null && ` (새 ${options.auto.last_new}통)`}</>}
+              {options.auto.fails > 0 && <> · 이어서 {options.auto.fails}번 실패{options.auto.last_error ? ` — ${options.auto.last_error}` : ""}</>}
+            </span>
+          ) : <span className="hint">자동은 최소 15분 · 새 메일만 · 평일 근무 시간만(서버 PC 가 켜져 있을 때). 손으로 가져오는 중이면 그 회차는 건너뜁니다.</span>}
+          {!options.configured && <span className="warn-text">메일 계정이 아직 없습니다 — 자동을 켜도 계정을 넣기 전에는 가져오지 않습니다.</span>}
         </div>
       )}
     </section>

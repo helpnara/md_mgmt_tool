@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import time
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from email.utils import format_datetime
@@ -306,3 +307,29 @@ def test_intake_in_review_is_a_target(env):
     assert "점검결과.pdf" in mine["body"] and mine["date"] == (clock.now() - timedelta(days=1)).date().isoformat()
     # 판정이 난 접수는 대상이 아님
     assert owner.post("/api/mail-drafts/assign", json={"ids": [item["id"]], "project_id": "R1999-001"}).status_code == 404
+
+
+def test_auto_fetch_runs_on_schedule_in_work_hours(env, monkeypatch):
+    """500 — 방식이 "자동"이면 평일 근무 시간에 주기마다 새 메일을 가져오고, 밤 · 주말 · 주기 안 · 수동이면 쉰다."""
+    from datetime import datetime as dt
+
+    from app.db import connect
+    from app.services import mail_drafts as svc
+
+    owner, box = env["owner"], env["box"]
+    monkeypatch.setattr(svc, "_auto", {"last_at": None, "last_job": None, "fails": 0, "last_error": None, "last_new": None})
+    assert svc.auto_tick(connect, dt(2026, 12, 15, 9, 0)) == "manual"
+    assert owner.put("/api/mail-drafts/options", json={"fetch_mode": "auto", "interval_min": 15}).json()["auto_ready"] is True
+    box.append(_mail("자동 가져오기 메일", 0))
+    assert svc.auto_tick(connect, dt(2026, 12, 19, 10, 0)) == "off-hours"   # 토요일
+    assert svc.auto_tick(connect, dt(2026, 12, 15, 20, 0)) == "off-hours"   # 밤
+    assert svc.auto_tick(connect, dt(2026, 12, 15, 9, 0)) == "started"
+    for _ in range(100):
+        if not owner.get("/api/mail-drafts/fetch").json().get("running"):
+            break
+        time.sleep(0.05)
+    assert any(i["subject"] == "자동 가져오기 메일" for i in owner.get("/api/mail-drafts").json()["items"])
+    assert svc.auto_tick(connect, dt(2026, 12, 15, 9, 10)) == "wait"         # 주기(15분) 안
+    status = owner.get("/api/mail-drafts").json()["options"]["auto"]
+    assert status["last_new"] == 1 and status["fails"] == 0 and status["next_at"]
+    assert svc.auto_tick(connect, dt(2026, 12, 15, 9, 16)) == "started"

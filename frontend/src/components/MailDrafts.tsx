@@ -194,7 +194,10 @@ export default function MailDrafts({ query }: { query: string }) {
         {hit && <HitRate hit={hit} titles={titles} />}
         {listing && (
           <span className="hint" data-testid="mail-mode-line">
-            가져오기 — {listing.options.fetch_mode === "auto" ? `자동 ${listing.options.interval_min}분` : "누를 때만"} · 기본 기간 {listing.options.days_default}일 ·{" "}
+            가져오기 — {listing.options.fetch_mode === "auto"
+              ? `자동 ${listing.options.interval_min < 60 ? `${listing.options.interval_min}분` : `${listing.options.interval_min / 60}시간`}${listing.options.auto ? ` · 다음 ${listing.options.auto.next_at.slice(5).replace("T", " ")}` : ""}`
+              : "누를 때만"} · 기본 기간 {listing.options.days_default}일 ·{" "}
+            {listing.options.auto && listing.options.auto.fails >= 3 && <b className="warn-text">자동 가져오기 {listing.options.auto.fails}번 실패 · </b>}
             <a href="#/settings?tab=link">설정 › 연동에서 바꾸기</a>
           </span>
         )}

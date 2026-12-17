@@ -2334,6 +2334,9 @@ export interface MailFetchOptions {
   auto_ready: boolean;
   configured: boolean;
   protocol: string;
+  /** 500 — 자동 가져오기(평일 근무 시간) */
+  work_hours?: [number, number];
+  auto?: { next_at: string; last_at: string | null; last_new: number | null; fails: number; last_error: string | null; in_work_hours: boolean } | null;
 }
 /** 481 — 가져오기 진행 */
 export interface MailFetchJob {

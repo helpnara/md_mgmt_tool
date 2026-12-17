@@ -82,13 +82,28 @@ async def lifespan(app: FastAPI):
     # 줄을 선다 (TODO 190 실측). 넉넉히 둔다 — SQLite 읽기는 서로 막지 않는다.
     anyio.to_thread.current_default_thread_limiter().total_tokens = THREAD_POOL_SIZE
     backup_task = asyncio.create_task(_backup_loop())
+    mail_task = asyncio.create_task(_mail_auto_loop())   # 500 — 메일 자동 가져오기(방식이 "자동"일 때만)
     # 414 — 경험 파일을 미리 한 번 읽어 둔다(뒤에서). 켜진 뒤 처음 [팀역량]을 연 사람이 수백 건을 읽는 값을 치르지 않게.
     threading.Thread(target=_warm_experiences, name="warm-experiences", daemon=True).start()
     try:
         yield
     finally:
         backup_task.cancel()
+        mail_task.cancel()
         deps.teardown()
+
+
+async def _mail_auto_loop() -> None:
+    """500 — 1분마다 메일 자동 가져오기를 살핀다. 할 일은 mail_drafts.auto_tick 이 정한다(수동이면 아무것도 안 함)."""
+    from .db import connect
+    from .services import mail_drafts
+
+    while True:
+        await asyncio.sleep(60)
+        try:
+            await asyncio.to_thread(mail_drafts.auto_tick, connect)
+        except Exception:  # noqa: BLE001 — 자동 가져오기가 서버를 멈추게 하지 않는다
+            pass
 
 
 def _startup_reindex(conn):
