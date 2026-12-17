@@ -418,3 +418,27 @@ def test_rule_check_and_apply(env):
     assert owner.put("/api/mail-drafts/rules", json={"key": "nope"}).status_code == 400
     assert env["member"].put("/api/mail-drafts/rules", json={"key": "all"}).status_code == 403
     assert owner.put("/api/mail-drafts/rules", json={"key": "default"}).json()["rule"]["threshold"] == 0
+
+
+def test_ai_summary_only_when_llm_on(env, monkeypatch):
+    """498 — 사내 LLM 이 켜져 있을 때만 요약(5줄 · 자세히 20줄) + 확인 필요사항(최대 5개). 첨부는 이름만, 본문 · 답은 기록에 남기지 않음."""
+    from app.services import llm
+
+    owner, box = env["owner"], env["box"]
+    box.append(_mail("전극봉 원가 보고", 1, body="원단위 1.82 에서 1.75 로 낮아졌습니다. 12월 말까지 2호기 적용 예정.", pdf=True,
+                     message_id="<ai-1@example.com>"))
+    _fetch(owner, 7)
+    item = owner.get("/api/mail-drafts").json()["items"][0]
+    assert owner.get("/api/mail-drafts").json()["llm"] is False
+    assert owner.post(f"/api/mail-drafts/{item['id']}/ai-summary", json={}).status_code == 409
+    sent = {}
+    monkeypatch.setattr(llm, "load", lambda: {"enabled": True, "url": "http://llm", "model": "", "timeout": 60, "api_key": ""})
+    monkeypatch.setattr(llm, "chat", lambda prompt, system="", **kw: sent.update(prompt=prompt, system=system) or {"text": "## 요약\n- 원단위 1.75\n## 확인 필요사항\n- [팀장] 2호기 일정", "model": "qwen", "elapsed_ms": 5, "usage": {}})
+    assert owner.get("/api/mail-drafts").json()["llm"] is True
+    out = owner.post(f"/api/mail-drafts/{item['id']}/ai-summary", json={"detail": True}).json()
+    assert "확인 필요사항" in out["text"] and out["detail"] is True
+    assert "최대 20줄" in sent["prompt"] and "최대 5개" in sent["prompt"] and "1.82" in sent["prompt"] and "점검결과.pdf" in sent["prompt"]
+    assert "%PDF" not in sent["prompt"] and "지어내지" in sent["system"]
+    owner.post(f"/api/mail-drafts/{item['id']}/decide", json={"status": "ignored"})
+    csv_text = owner.get("/api/mail-drafts/log.csv").text
+    assert "1.82" not in csv_text and "원단위 1.75" not in csv_text

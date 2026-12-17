@@ -1032,7 +1032,7 @@ def _log_decision(draft: dict[str, Any], decision: str, who: str) -> None:
           "subject": draft["subject"], **draft.get("features", {}),
           "candidates": [{"project_id": c["project_id"], "score": c["score"], "reasons": c["reasons"], "parts": c.get("parts") or {}} for c in cands],
           "chosen_project": chosen, "chosen_rank": draft.get("saved_rank", 0) if chosen else None,
-          "attachments_saved": draft.get("saved_attachments")})
+          "attachments_saved": draft.get("saved_attachments"), "ai_used": draft.get("ai_used") or ""})
 
 
 def log_rows() -> list[dict[str, Any]]:
@@ -1104,6 +1104,52 @@ def log_stats() -> dict[str, Any]:
             "senders": senders,
             "hit": {"mapped": len(mapped), "top1": top1, "top3": top3, "outside": len(mapped) - top3,
                     "top1_rate": rate(top1), "top3_rate": rate(top3), "outside_rate": rate(len(mapped) - top3), "misses": misses}}
+
+
+# ── 498 사내 LLM 요약 + 확인 필요사항 ─────────────────────────────────────────────────────────
+AI_BODY_LIMIT = 12000   # 메일 본문은 이만큼까지(다듬은 본문 — 회신 인용 · 서명 걷은 것)
+AI_SYSTEM = ("너는 제조 AX 팀의 팀장을 돕는 비서다. 메일을 읽고 한국어 개조식으로 짧게 정리한다. "
+             "메일에 없는 사실 · 숫자 · 기한은 지어내지 않는다. 근거가 없으면 '없음'이라고 쓴다.")
+
+
+def mark_ai_used(draft_id: str, detail: bool) -> None:
+    """분류 기록에 "요약을 썼는지"만 남기려고 초안에 표시(내용은 남기지 않음)."""
+    with _lock:
+        try:
+            draft = _load(draft_id)
+        except MailDraftError:
+            return
+        draft["ai_used"] = "detail" if detail else "summary"
+        _save(draft)
+
+
+def ai_prompt(draft_id: str, detail: bool = False) -> str:
+    """498 — 고른 메일의 요약 프롬프트. 첨부는 이름만(내용은 보내지 않음). 보낸 글 · 받은 답은 어디에도 남기지 않는다."""
+    draft = _load(draft_id)
+    people = lambda rows: ", ".join(p.get("name") or p.get("address") for p in rows[:8])   # noqa: E731
+    files = ", ".join(a["name"] for a in draft.get("attachments", []) if not a.get("inline")) or "없음"
+    body = (draft.get("body") or "")[:AI_BODY_LIMIT]
+    summary_rule = ("## 요약 — 핵심 사실 · 숫자 · 요청 · 기한 · 할 일을 빠짐없이 **최대 20줄** 개조식으로"
+                    if detail else "## 요약 — **5줄 내외** 개조식(무엇이 · 어떻게 되었고 · 다음은 무엇인지)")
+    return "\n".join([
+        "아래 메일을 정리해 주세요. 두 단락만 쓰고 다른 말은 덧붙이지 마세요.",
+        "",
+        summary_rule,
+        "## 확인 필요사항 — **최대 5개**, 한 줄씩. 앞에 [팀장] 또는 [경영진 질문]을 붙인다.",
+        "- [팀장] 팀장으로서 챙길 것(기한 · 결정할 것 · 담당 · 리스크)",
+        "- [경영진 질문] 경영진이 물을 만한 질문(효과 · 비용 · 일정 · 근거)",
+        "- 메일에 근거가 없으면 '없음' 한 줄만.",
+        "",
+        "---",
+        f"제목: {draft.get('subject', '')}",
+        f"보낸 사람: {draft['from'].get('name') or ''} <{draft['from'].get('address') or ''}>",
+        f"받는 사람: {people(draft.get('to', []))}" + (f" / 참조: {people(draft.get('cc', []))}" if draft.get("cc") else ""),
+        f"날짜: {draft.get('date', '')[:16].replace('T', ' ')}",
+        f"첨부(이름만): {files}",
+        "",
+        "본문:",
+        body,
+    ])
 
 
 # ── 499 후보 규칙 점검 — 반출 없이 앱 안에서 집계 · 규칙 후보를 쌓인 기록에 다시 매겨 비교 ─────────────────────

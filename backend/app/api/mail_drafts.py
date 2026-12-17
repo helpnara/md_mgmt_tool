@@ -86,7 +86,11 @@ class OptionsIn(BaseModel):
 @router.get("")
 def list_drafts(request: Request, status: str = "", q: str = "", project: str = "") -> dict:
     _manager(request)
-    return {**svc.list_drafts(status, q, project), "options": svc.options(svc.current_owner())}
+    from ..services import llm
+
+    ai = llm.load()
+    return {**svc.list_drafts(status, q, project), "options": svc.options(svc.current_owner()),
+            "llm": bool(ai["enabled"] and ai["url"])}   # 498 — 켜져 있을 때만 [사내 LLM 요약]
 
 
 @router.post("/fetch")
@@ -225,3 +229,29 @@ def undo_already(draft_id: str, request: Request) -> dict:
     """492 — [이미 반영]으로 넘긴 것을 되돌림(다시 새로)."""
     user = _manager(request)
     return _run(lambda: svc.undo_already(draft_id, user.name or settings_service.current_author()))
+
+
+
+class AiIn(BaseModel):
+    detail: bool = False
+
+
+@router.post("/{draft_id}/ai-summary")
+def ai_summary(draft_id: str, payload: AiIn, request: Request) -> dict:
+    """498 — 고른 메일을 사내 LLM 으로 요약(5줄 내외 · [더 자세히] 최대 20줄) + 확인 필요사항(최대 5개).
+    사내 LLM 연동이 켜져 있을 때만. **쓰기 줄(get_db)을 잡지 않는다** — 답을 기다리는 동안 다른 저장이 막히지 않게.
+    메일 본문 · 답은 남기지 않는다(분류 기록에는 요약을 썼는지만)."""
+    from ..services import llm
+
+    _manager(request)
+    data = llm.load()
+    if not (data["enabled"] and data["url"]):
+        raise HTTPException(status_code=409, detail="사내 LLM 연동이 꺼져 있습니다 — 서버 PC 의 설정 › 연동에서 켜 주세요.")
+    prompt = _run(lambda: svc.ai_prompt(draft_id, payload.detail))
+    try:
+        result = llm.chat(prompt, system=svc.AI_SYSTEM)
+    except llm.LlmError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+    svc.mark_ai_used(draft_id, payload.detail)
+    return {"text": result.get("text", ""), "model": result.get("model"), "elapsed_ms": result.get("elapsed_ms"), "usage": result.get("usage"),
+            "detail": payload.detail}

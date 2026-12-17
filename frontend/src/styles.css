@@ -4657,3 +4657,9 @@ li.entry .entry-date { word-break: keep-all; }
 .rule-table { width: 100%; margin: 4px 0 8px; }
 .rule-table td.num { text-align: right; white-space: nowrap; }
 .rule-table tr.on td { background: var(--accent-soft); }
+
+/* 498 — 메일 초안의 사내 LLM 요약 */
+.mail-ai { margin-top: 10px; padding: 8px 10px; border: 1px solid var(--ai-200); border-radius: var(--radius); background: var(--ai-50); }
+.mail-ai .form-actions { margin: 0; justify-content: flex-start; flex-wrap: wrap; }
+.mail-ai-answer textarea { width: 100%; margin-top: 8px; min-height: 0; font: inherit; font-size: var(--fs-sm); background: var(--surface); }
+.mail-ai-answer .form-actions { justify-content: flex-end; }

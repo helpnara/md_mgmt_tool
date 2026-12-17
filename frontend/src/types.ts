@@ -2371,4 +2371,6 @@ export interface MailDraftListing {
   counts: Record<"new" | "later" | "saved" | "already" | "ignored", number>;
   last_fetch: { at: string; days: number; new: number; already: number; scanned: number; more: boolean; errors: number } | null;
   options: MailFetchOptions;
+  /** 498 — 사내 LLM 연동이 켜져 있으면 초안에 [사내 LLM 요약] */
+  llm?: boolean;
 }

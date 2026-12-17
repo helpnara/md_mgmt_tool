@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { copyText } from "../clipboard";
 import Ico from "./Ico";
 import ProjectPicker, { type PickItem } from "./ProjectPicker";
 import { Inbox, Mail, Paperclip, Check } from "lucide-react";
@@ -247,7 +248,7 @@ export default function MailDrafts({ query }: { query: string }) {
           ))}
         </div>
         {selected ? (
-          <DraftPanel key={selected} id={selected} titles={titles} projects={targets} statuses={statuses} focusProject={focusProject} onChanged={load} onDecided={() => advance(selected)} />
+          <DraftPanel key={selected} id={selected} titles={titles} projects={targets} statuses={statuses} focusProject={focusProject} onChanged={load} onDecided={() => advance(selected)} llm={!!listing?.llm} />
         ) : (
           <div className="card mail-detail muted">왼쪽에서 초안을 고르세요.</div>
         )}
@@ -285,6 +286,54 @@ function HitRate({ hit, titles }: { hit: MailHitStats; titles: Map<string, strin
       <p className="hint">과제를 고른 메일(진행일지로 저장 · 이미 반영)만 셉니다. 틀린 예는 최근 10건 — 후보 규칙을 고칠 자료입니다(484).</p>
       <RuleCheck />
     </details>
+  );
+}
+
+/** 498 — 사내 LLM 요약(5줄 내외 · [더 자세히] 최대 20줄) + 확인 필요사항(최대 5개). 받은 답은 저장 전에 사람이 고친다 */
+function AiSummary({ id, onInsert }: { id: string; onInsert: (text: string) => void }) {
+  const [busy, setBusy] = useState<"" | "summary" | "detail">("");
+  const [secs, setSecs] = useState(0);
+  const [answer, setAnswer] = useState<{ text: string; meta: string } | null>(null);
+  useEffect(() => {
+    if (!busy) return;
+    setSecs(0);
+    const timer = window.setInterval(() => setSecs((n) => n + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [busy]);
+  const ask = async (detail: boolean) => {
+    setBusy(detail ? "detail" : "summary");
+    try {
+      const res = await api.mailAiSummary(id, detail);
+      setAnswer({ text: res.text, meta: `${res.model ?? ""} · ${((res.elapsed_ms ?? 0) / 1000).toFixed(1)}초${res.usage?.total_tokens ? ` · 토큰 ${res.usage.total_tokens}` : ""}` });
+    } catch (err) {
+      notifyError((err as Error).message);
+    } finally {
+      setBusy("");
+    }
+  };
+  return (
+    <div className="mail-ai" data-testid="mail-ai">
+      <div className="form-actions">
+        <span className="mail-label">사내 LLM</span>
+        <button type="button" className="ghost report" disabled={!!busy} data-testid="mail-ai-summary" onClick={() => void ask(false)}>
+          {busy === "summary" ? `요약 중… ${secs}초` : "사내 LLM 요약"}
+        </button>
+        <button type="button" className="ghost" disabled={!!busy} data-testid="mail-ai-detail" onClick={() => void ask(true)}>
+          {busy === "detail" ? `정리 중… ${secs}초` : "더 자세히(최대 20줄)"}
+        </button>
+        <span className="hint">요약 + 확인 필요사항(팀장 · 경영진 질문, 최대 5개). 첨부는 이름만 보냅니다 · 답은 저장하지 않습니다.</span>
+      </div>
+      {answer && (
+        <div className="mail-ai-answer">
+          <textarea readOnly rows={Math.min(22, answer.text.split("\n").length + 1)} value={answer.text} data-testid="mail-ai-text" />
+          <div className="form-actions">
+            <span className="muted">{answer.meta}</span>
+            <button type="button" className="ghost" onClick={async () => notifyInfo(await copyText(answer.text) ? "답을 복사했습니다." : "복사하지 못했습니다.")}>복사</button>
+            <button type="button" className="primary" data-testid="mail-ai-insert" onClick={() => { onInsert(answer.text); notifyInfo("초안 맨 위에 넣었습니다 — 고친 뒤 저장하세요."); }}>초안에 넣기</button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -339,7 +388,7 @@ function RuleCheck() {
   );
 }
 
-function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged, onDecided }: { id: string; titles: Map<string, string>; projects: PickItem[]; statuses: StatusInfo[]; onDecided: () => void; focusProject: string; onChanged: () => void }) {
+function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged, onDecided, llm }: { id: string; titles: Map<string, string>; projects: PickItem[]; statuses: StatusInfo[]; onDecided: () => void; focusProject: string; onChanged: () => void; llm: boolean }) {
   const [draft, setDraft] = useState<MailDraft | null>(null);
   const [form, setForm] = useState({ title: "", body: "", project_id: "", include: new Set<string>() });
   const [busy, setBusy] = useState(false);
@@ -455,6 +504,7 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged, o
           <label className="mail-field">제목
             <input value={form.title} maxLength={100} data-testid="mail-title" onChange={(e) => setForm({ ...form, title: e.target.value })} />
           </label>
+          {llm && <AiSummary id={id} onInsert={(text) => setForm((now) => ({ ...now, body: `${text.trim()}\n\n${now.body}` }))} />}
           <label className="mail-field">진행일지 초안 <span className="muted">(날짜 = 메일 날짜 {draft.date.slice(0, 10)} · 작성자 = 저장한 사람)</span>
             <textarea rows={12} value={form.body} data-testid="mail-body" onChange={(e) => setForm({ ...form, body: e.target.value })} />
           </label>
