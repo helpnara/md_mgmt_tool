@@ -8173,10 +8173,16 @@ async function main() {
       await page.locator("[data-testid=mail-security]").selectOption("ssl");
       await page.locator("[data-testid=mail-host]").fill("127.0.0.1");
       await page.locator("[data-testid=mail-port]").fill("9");
-      await page.locator("[data-testid=mail-user]").fill("leader@example.com");
-      await page.locator("[data-testid=mail-password]").fill("screens-pw");
+      // 501 — 관리자 카드는 공통 접속 정보만(사용자 이름 · 비밀번호 칸 없음)
+      equal(await page.locator("[data-testid=mail-settings] [data-testid=mail-user]").count(), 0, "공통 카드에 계정 칸 없음");
       await page.locator("[data-testid=mail-save]").click();
-      await page.waitForFunction(() => document.querySelector("[data-testid=mail-password]")?.getAttribute("placeholder")?.includes("저장됨"), null, { timeout: 8000 });
+      await page.waitForFunction(() => document.querySelector("[data-testid=mail-save]")?.hasAttribute("disabled"), null, { timeout: 8000 });
+      // 501 — 계정은 [내 메일 계정](서버 PC 에서는 팀장 계정) — 비밀번호는 돌려주지 않음
+      await page.locator("[data-testid=my-mail-user]").fill("leader@example.com");
+      await page.locator("[data-testid=my-mail-password]").fill("screens-pw");
+      await page.locator("[data-testid=my-mail-save]").click();
+      await page.waitForFunction(() => document.querySelector("[data-testid=my-mail-password]")?.getAttribute("placeholder")?.includes("저장됨"), null, { timeout: 8000 });
+      expect(!JSON.stringify(await api.get("/api/mailbox/me")).includes("screens-pw"), "내 계정도 비밀번호를 돌려주지 않음");
       const stored = await api.get("/api/mailbox");
       configFile = stored.config_file;
       expect(stored.has_password && !JSON.stringify(stored).includes("screens-pw"), "비밀번호를 돌려주지 않음");
@@ -8373,6 +8379,35 @@ async function main() {
     equal(before - (await page.locator(".split .preview").count()), 1, "접으면 미리보기가 사라진다");
     await toggle.click();
     await page.getByRole("button", { name: "취소" }).first().click().catch(() => {});
+  });
+
+  await check("내 설정(480 · 501) · 메일 자동 가져오기(500) · 후보 규칙 점검(499) · LLM 요약은 켜졌을 때만(498)", async () => {
+    // 480 — 머리 띠 [내 설정] → 내 메일 계정 · 메일 가져오기 · 내 메일 초안함 · 화면
+    await go("#/");
+    await page.locator("[data-testid=my-settings-link]").click();
+    await page.locator("[data-testid=my-settings]").waitFor({ timeout: 8000 });
+    for (const id of ["my-mail-card", "mail-fetch-card", "my-mail-box-card", "my-screen-card"]) {
+      equal(await page.locator(`[data-testid=${id}]`).count(), 1, `내 설정의 ${id}`);
+    }
+    // 500 — 자동을 고르면 다음 가져오기 시각이 보이고, 다시 수동으로
+    const fetchCard = page.locator("[data-testid=mail-fetch-card]");
+    await fetchCard.locator("[data-testid=mail-mode-auto]").waitFor({ state: "attached", timeout: 8000 }).catch(async () => { throw new Error(`가져오기 카드: ${await fetchCard.innerText()}`); });
+    await fetchCard.locator("[data-testid=mail-mode-auto]").click();
+    await page.locator("[data-testid=mail-auto-status]").waitFor({ timeout: 8000 });
+    expect((await page.locator("[data-testid=mail-auto-status]").innerText()).includes("다음 가져오기"), "다음 가져오기 시각");
+    await api.put("/api/mail-drafts/options", { fetch_mode: "manual" });
+    // 499 — 맞힘률 칸을 펼치면 후보 규칙 점검(까닭별 · 규칙 후보)
+    await go("#/mail");
+    await page.locator("[data-testid=mail-hit] summary").click();
+    await page.locator("[data-testid=mail-rule-check]").waitFor({ timeout: 8000 });
+    expect(await page.locator("[data-testid=mail-rule-variants] tr").count() >= 4, "규칙 후보 줄");
+    // 498 — 사내 LLM 이 꺼져 있으면 초안에 [사내 LLM 요약]이 없다
+    const first = page.locator("[data-testid=mail-item] .mail-item-open").first();
+    if (await first.count()) {
+      await first.click();
+      await page.locator("[data-testid=mail-detail]").waitFor({ timeout: 8000 });
+      equal(await page.locator("[data-testid=mail-ai]").count(), 0, "LLM 꺼짐 — 요약 단추 없음");
+    }
   });
 
   await check("글꼴 — Pretendard 를 프로그램에 싣고 화면 글자가 그 글꼴 (487 A1)", async () => {
