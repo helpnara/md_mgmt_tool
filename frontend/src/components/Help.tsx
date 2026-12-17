@@ -87,7 +87,8 @@ export default function Help() {
           화면 지도
           <span className="hint">메뉴마다 하는 일 하나</span>
         </h2>
-        <div className="settings-grid">
+        {/* 497 — 설명 길이가 크게 달라(과제목록 ↔ 로드맵) 줄 높이를 맞추면 짧은 카드 아래가 비었다 → 두 줄기로 흘려 채움 */}
+        <div className="settings-grid help-map">
           <div className="card">
             <h2>홈</h2>
             <p className="hint">

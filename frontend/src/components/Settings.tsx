@@ -392,13 +392,13 @@ export default function Settings({ meta, onSaved, back, query = "" }: { meta: Me
       {tab === "access" && isAdmin() && !searching && <AccessDashboard />}
       {tab === "link" && (isAdmin() || isManager()) && !searching && (
         <div className="settings-grid llm-test">
-          {isAdmin() ? <><LlmTestCard part="settings" /><MailTestCard /></> : (
+          {/* 497 — 사내 LLM 연결 · 메일 가져오기를 한 줄에 짝지어(전에는 둘 다 반쪽으로 혼자), 메일 서버 연결은 아래 한 줄 전체 */}
+          {isAdmin() ? <><LlmTestCard part="settings" /><MailFetchCard /><MailTestCard /></> : (
             <p className="hint" data-admin-note>사내 LLM · 메일 서버 연결(주소 · 키 · 비밀번호)은 서버 PC 에서 설정합니다.</p>
           )}
-          <MailFetchCard />
+          {!isAdmin() && <MailFetchCard />}
         </div>
       )}
-      {tab === "check" && isAdmin() && !searching && <div className="settings-grid llm-test"><LlmTestCard part="chat" /></div>}
 
       {(tab === "check" || searching) && (
         <>
@@ -466,6 +466,8 @@ export default function Settings({ meta, onSaved, back, query = "" }: { meta: Me
             <LinkFixCard />
             <PasteCheckCard />
           </div>
+          {/* 478 · 497 — 프롬프트 보내 보기는 점검 카드들 뒤 한 줄 전체(전에는 맨 위에 혼자 반쪽으로 떠 있었다) */}
+          {tab === "check" && isAdmin() && !searching && <div className="settings-wide"><LlmTestCard part="chat" /></div>}
         </div>
         </>
       )}

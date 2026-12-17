@@ -4439,7 +4439,7 @@ button.chip:is(.on, [aria-pressed="true"], [aria-selected="true"]) :is(b, .muted
   font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* 471 — 설정 › 시험: 사내 LLM 연결 · 프롬프트 보내 보기 */
-.llm-test { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 16px; align-items: start; }
+.llm-test { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
 @media (max-width: 1100px) { .llm-test { grid-template-columns: minmax(0, 1fr); } }
 .llm-card label { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: var(--fs-sm); }
 .llm-card label.check-label { flex-direction: row; align-items: center; gap: 8px; }
@@ -4609,3 +4609,8 @@ main h1, main h2, main h3 { letter-spacing: -0.015em; }
 .mail-fetch-options { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-top: var(--title-desc-gap); }
 .mail-fetch-options .check-label { white-space: nowrap; }
 .mail-fetch-options .inline-label { white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; }
+
+/* 497 — 도움말 화면 지도: 두 줄기로 흘려 채움(짧은 카드 아래 빈 자리 없이) */
+.settings-grid.help-map { display: block; columns: 2; column-gap: 16px; }
+.settings-grid.help-map > .card { break-inside: avoid; margin: 0 0 16px; }
+@media (max-width: 1000px) { .settings-grid.help-map { columns: 1; } }
