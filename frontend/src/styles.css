@@ -3636,7 +3636,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--primary-500); 
 
 /* 321 — 마크다운 도구 띠. [미리보기 접기]와 한 줄에 서게 오른쪽 자리를 비워 두고, 미리보기 단추를 그 자리로 올린다 */
 .md-toolbar { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 6px 0 6px; padding-right: 150px; min-height: 32px; }
-.md-toolbar + .split-head { margin-top: -38px; pointer-events: none; }
+/* 493 — 서식 띠(.md-toolbar, 머리에 붙어 위에 그려짐)가 이 단추 위를 덮어 [미리보기 접기]를 눌러도 띠가 받았다 → 단추 줄을 띠보다 위로 */
+.md-toolbar + .split-head { margin-top: -38px; pointer-events: none; position: relative; z-index: var(--z-sticky-over); }
 .md-toolbar + .split-head > * { pointer-events: auto; }
 .md-btn { min-width: 32px; height: 30px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font-size: var(--fs-sm); line-height: 1; cursor: pointer; }
 .md-btn:hover { background: var(--neutral-50); filter: none; }
