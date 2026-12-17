@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Star } from "lucide-react";
+import Ico from "./Ico";
 import IntakeStatsCard from "./IntakeStatsCard";
 import { api } from "../api";
 import { isReadonly } from "../readonly";
@@ -323,7 +325,7 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
           )}
           <label className="check-label picked-filter">
             <input type="checkbox" checked={filters.picked === "1"} onChange={(e) => set({ picked: e.target.checked ? "1" : "" })} />
-            ★ 착수 후보만
+            <Ico i={Star} filled />착수 후보만
           </label>
           {myIntakes.length > 0 && (
             <button type="button" className={reviewOnly ? "ghost small mine-toggle on" : "ghost small mine-toggle"} aria-pressed={reviewOnly}
@@ -428,7 +430,7 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
               </colgroup>
               <thead>
                 <tr>
-                  <th className="pick-col" title="착수 후보">★</th>
+                  <th className="pick-col" title="착수 후보" aria-label="착수 후보"><Ico i={Star} filled /></th>
                   <SortHeader {...header("id")}>접수 번호</SortHeader>
                   <SortHeader {...header("title")}>과제명</SortHeader>
                   <th className="col-leader">과제리더 · 소속</th>
@@ -460,10 +462,10 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
                           title={item.picked ? "착수 후보에서 빼기" : "착수 후보로 표시"}
                           aria-label={item.picked ? "착수 후보에서 빼기" : "착수 후보로 표시"}
                         >
-                          {item.picked ? "★" : "☆"}
+                          <Ico i={Star} filled={item.picked} />
                         </button>
                       ) : (
-                        item.picked && <span className="star on">★</span>
+                        item.picked && <span className="star on"><Ico i={Star} filled /></span>
                       )}
                     </td>
                     {/* 과제의 번호 딱지(.project-id, 11px)를 빌려 쓰면 제 칸에서는 작고 흐리다 (TODO 139) */}

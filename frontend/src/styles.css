@@ -4614,3 +4614,31 @@ main h1, main h2, main h3 { letter-spacing: -0.015em; }
 .settings-grid.help-map { display: block; columns: 2; column-gap: 16px; }
 .settings-grid.help-map > .card { break-inside: avoid; margin: 0 0 16px; }
 @media (max-width: 1000px) { .settings-grid.help-map { columns: 1; } }
+
+/* 494 — [⋯] 더 보기 메뉴(머리 · 편집기): 주 단추만 밖에, 나머지는 메뉴 — 삭제는 맨 아래 구분선 뒤 빨간 글 */
+.more-menu { position: relative; display: inline-flex; }
+.more-menu-button { min-width: var(--control-h); padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; }
+.more-menu-panel { position: absolute; right: 0; top: calc(100% + 4px); z-index: var(--z-dropdown); min-width: 200px; padding: 4px;
+  display: flex; flex-direction: column; gap: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-3); }
+.more-menu-panel button, .more-menu-panel .export-menu > button { justify-content: flex-start; text-align: left; width: 100%; border-color: transparent; background: transparent; white-space: nowrap; }
+.more-menu-panel button:hover:not(:disabled) { background: var(--accent-soft); border-color: transparent; }
+.more-menu-panel button.on { background: var(--accent-soft); }
+.more-menu-danger { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); display: flex; flex-direction: column; }
+.more-menu-danger button.danger { color: var(--danger); background: transparent; border-color: transparent; }
+.more-menu-danger button.danger:hover:not(:disabled) { background: var(--danger-50); }
+/* 494 — 진행일지 · 검토기록 카드의 단추: 같은 굵기의 선 아이콘 + 짧은 말, 마우스를 올리거나 키보드로 들어간 카드에만(③ + ④).
+   "작성 중" · 누가 고치는 중 표시는 늘 보임. 마우스가 없는 화면(터치)은 늘 보임 */
+.btn-ico { flex: none; margin-right: 4px; vertical-align: -2px; }
+.entry-actions > button { display: inline-flex; align-items: center; }
+@media (hover: hover) {
+  li.entry .entry-actions > button { opacity: 0; transition: opacity var(--dur-fast); }
+  li.entry:hover .entry-actions > button, li.entry:focus-within .entry-actions > button { opacity: 1; }
+}
+/* 494 — 아이콘이 붙어 넓어진 카드 단추를 조금 좁게, 날짜 줄은 낱말 중간에서 끊지 않게 */
+li.entry .entry-actions { gap: 2px; flex-wrap: wrap; justify-content: flex-end; }
+li.entry .entry-actions > button { padding: 0 8px; }
+li.entry .entry-date { word-break: keep-all; }
+.btn-ico.after { margin: 0 0 0 4px; }
+:is(span, a, li, p, td, th, b) > .btn-ico { display: inline-block; }
+.star .btn-ico, th.pick-col .btn-ico { margin-right: 0; }
+.md-btn .btn-ico { margin: 0; }

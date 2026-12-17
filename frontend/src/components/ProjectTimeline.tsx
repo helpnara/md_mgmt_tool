@@ -1,4 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
+import Ico from "./Ico";
+import { CornerDownRight, MessageSquare, Reply, Pencil, ArrowRightLeft, Trash2, FileText, Image as ImageIcon } from "lucide-react";
 import { api } from "../api";
 import { attempt, notifyError, notifyInfo } from "../notify";
 import { isReadonly } from "../readonly";
@@ -125,7 +127,7 @@ export default function ProjectTimeline({ v }: { v: DetailView }) {
                       setCreatingEntry(true);
                     }}
                   >
-                    이어쓰기
+                    <CornerDownRight size={15} aria-hidden="true" className="btn-ico" />이어쓰기
                   </button>
                   {/* 고치다 만 글이 남아 있다 — [수정] 을 누르면 되살아난다 (TODO 170) */}
                   {hasDraft(`entry:${entry.id}`) && (
@@ -142,7 +144,7 @@ export default function ProjectTimeline({ v }: { v: DetailView }) {
                         if (!text) return;
                         if (await attempt(() => api.addEntryMemo(entry.id, text))) load(["entries"]);
                       }}>
-                      메모
+                      <MessageSquare size={15} aria-hidden="true" className="btn-ico" />메모
                     </button>
                   )}
                   {hasWaitingMemo(entry.body) && canEditProject(projectId) && !isReadonly() && (
@@ -152,17 +154,17 @@ export default function ProjectTimeline({ v }: { v: DetailView }) {
                         if (!text) return;
                         if (await attempt(() => api.answerEntryMemo(entry.id, text))) load(["entries"]);
                       }}>
-                      답하기
+                      <Reply size={15} aria-hidden="true" className="btn-ico" />답하기
                     </button>
                   )}
                   {/* 팀원은 본인이 쓴 기록만 고치고 지운다 (TODO 233 ③) */}
                   <button data-write data-owner-only={canEditEntry(projectId, entry.author) ? undefined : true} className="ghost" onClick={() => void editGate.tryEdit(`entry:${entry.id}`, () => setEditingEntryId(entry.id))}>
-                    수정
+                    <Pencil size={15} aria-hidden="true" className="btn-ico" />수정
                   </button>
                   {/* 390 — 다른 과제(다음 단계)로 옮기기 · 이어 쓰기 */}
                   <button data-write data-owner-only={canEditEntry(projectId, entry.author) ? undefined : true} className="ghost"
                     title="다른 과제(다음 단계 등)로 옮기거나, 원문은 두고 이어 씁니다" onClick={() => setMoving(entry)}>
-                    옮기기
+                    <ArrowRightLeft size={15} aria-hidden="true" className="btn-ico" />옮기기
                   </button>
                   <button
                     className="ghost danger"
@@ -173,7 +175,7 @@ export default function ProjectTimeline({ v }: { v: DetailView }) {
                       load(["entries", "files"]);
                     }}
                   >
-                    삭제
+                    <Trash2 size={15} aria-hidden="true" className="btn-ico" />삭제
                   </button>
                 </div>
               </div>
@@ -199,7 +201,7 @@ export default function ProjectTimeline({ v }: { v: DetailView }) {
                             : isManager() || (canEditProject(projectId) && mark.by === getMe().name);
                           return (
                             <li key={mark.index} className={`memo-line memo-${mark.kind}`}>
-                              <span className="memo-kind">{mark.kind === "memo" ? "💬 팀장 메모" : "↳ 답"}</span>
+                              <span className="memo-kind">{mark.kind === "memo" ? <><Ico i={MessageSquare} />팀장 메모</> : "↳ 답"}</span>
                               <span className="muted">{mark.date} · {mark.by}</span>
                               <span className="memo-text">{mark.text}</span>
                               {mine && !isReadonly() && (
@@ -230,7 +232,7 @@ export default function ProjectTimeline({ v }: { v: DetailView }) {
                   <span className="muted">첨부</span>
                   {(filesByEntry.get(entry.id) ?? []).map((file) => (
                     <a key={file.id} href={file.url} target="_blank" rel="noreferrer" className="file-chip">
-                      {file.is_image ? "🖼" : "📄"} {file.orig_name}
+                      <Ico i={file.is_image ? ImageIcon : FileText} />{file.orig_name}
                       <span className="muted">{formatBytes(file.size_bytes)}</span>
                     </a>
                   ))}

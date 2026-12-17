@@ -1,4 +1,7 @@
 import { withoutDue } from "../mdEdit";
+import { Square } from "lucide-react";
+import Ico from "./Ico";
+import MoreMenu from "./MoreMenu";
 import { Fragment } from "react";
 import { api } from "../api";
 import { backTarget, intakeBackLink, listLink, projectLink, screenLink } from "../nav";
@@ -161,6 +164,28 @@ export default function ProjectHeaderCards({ v }: { v: DetailView }) {
             <button data-write data-owner-only className="ghost" onClick={() => setEditingProject((value) => !value)}>
               {editingProject ? "닫기" : "과제 정보 수정"}
             </button>
+            {/* 494 — 자주 쓰지 않는 것(이 과제로 새 과제 · 접수로 되돌리기 · 삭제)은 [⋯] 메뉴로. 삭제는 맨 아래 빨간 글 */}
+            <MoreMenu ownerOnly writeOnly testId="project-more" danger={<>
+            <button
+              className="ghost danger"
+              data-owner-only
+              onClick={async () => {
+                // 접수에서 온 과제면 확인창 대신 판을 연다 — 지우면 접수가 풀로 돌아간다는 것과
+                // 그만둔 과제는 [중단]이 맞다는 것을 함께 말해야 한다 (TODO 145)
+                if ((project.intakes ?? []).length > 0) {
+                  setConfirmingArchive((value) => !value);
+                  return;
+                }
+                if (!window.confirm("이 과제를 삭제 보관함으로 옮길까요?\n\n설정 → [보관과 백업] → 삭제 보관함에서 되돌릴 수 있습니다.")) return;
+                if (!(await attempt(() => api.archiveProject(project.id)))) return;
+                // 보관한 과제는 사라진다. 온 곳이 목록 성격이면 그리로 돌려보낸다.
+                window.location.hash = backTarget(back).href;
+              }}
+            >
+              {/* 이름은 **삭제** — 기록·접수·첨부의 삭제와 같은 말. 모두 보관함으로 옮길 뿐이다 (TODO 147) */}
+              삭제
+            </button>
+            </>}>
             {/* 끝난 과제의 후속 과제 (TODO 109). 개요·담당자·태그가 넘어오고 이력은 남지 않는다.
                 누르면 **미리 채운 새 과제 칸**만 연다 — [만들기] 를 눌러야 생긴다 (TODO 173). */}
             <button data-write data-owner-only
@@ -201,25 +226,7 @@ export default function ProjectHeaderCards({ v }: { v: DetailView }) {
                 접수로 되돌리기
               </button>
             )}
-            <button
-              className="ghost danger"
-              data-owner-only
-              onClick={async () => {
-                // 접수에서 온 과제면 확인창 대신 판을 연다 — 지우면 접수가 풀로 돌아간다는 것과
-                // 그만둔 과제는 [중단]이 맞다는 것을 함께 말해야 한다 (TODO 145)
-                if ((project.intakes ?? []).length > 0) {
-                  setConfirmingArchive((value) => !value);
-                  return;
-                }
-                if (!window.confirm("이 과제를 삭제 보관함으로 옮길까요?\n\n설정 → [보관과 백업] → 삭제 보관함에서 되돌릴 수 있습니다.")) return;
-                if (!(await attempt(() => api.archiveProject(project.id)))) return;
-                // 보관한 과제는 사라진다. 온 곳이 목록 성격이면 그리로 돌려보낸다.
-                window.location.hash = backTarget(back).href;
-              }}
-            >
-              {/* 이름은 **삭제** — 기록·접수·첨부의 삭제와 같은 말. 모두 보관함으로 옮길 뿐이다 (TODO 147) */}
-              삭제
-            </button>
+            </MoreMenu>
           </div>
         </div>
 
@@ -554,9 +561,9 @@ export default function ProjectHeaderCards({ v }: { v: DetailView }) {
               <li key={`${task.entry_id ?? "o"}-${task.line}`}>
                 <span className="muted">{task.date ?? "개요"}</span>{" "}
                 {task.entry_id ? (
-                  <a href={projectLink(project.id, { entry: String(task.entry_id) })} title={`${task.entry_title} — 그 일지로`}>☐ {withoutDue(task.text)}</a>
+                  <a href={projectLink(project.id, { entry: String(task.entry_id) })} title={`${task.entry_title} — 그 일지로`}><Ico i={Square} />{withoutDue(task.text)}</a>
                 ) : (
-                  <button type="button" className="linkish" onClick={() => overviewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}>☐ {withoutDue(task.text)}</button>
+                  <button type="button" className="linkish" onClick={() => overviewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}><Ico i={Square} />{withoutDue(task.text)}</button>
                 )}
                 {/* 428 — 기한 딱지 */}
                 {task.due && (task.due_certain

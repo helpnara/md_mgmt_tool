@@ -1,4 +1,6 @@
 import { forwardRef, useImperativeHandle, useRef, useState } from "react";
+import { Paperclip } from "lucide-react";
+import Ico from "./Ico";
 import { api } from "../api";
 import type { ActivityFile } from "../types";
 import { formatBytes, uploadAttachment } from "../upload";
@@ -89,7 +91,7 @@ const ActivityFiles = forwardRef<ActivityFilesHandle, {
       {files.map((file) => (
         <span key={file.url} className="activity-file">
           <a href={file.url} target="_blank" rel="noreferrer" title={`${file.orig_name} · ${formatBytes(file.size_bytes)} — 눌러서 열기 · 내려받기`}>
-            📎 {file.orig_name}
+            <Ico i={Paperclip} />{file.orig_name}
           </a>
           <span className="muted"> {formatBytes(file.size_bytes)}</span>
           {owners?.get(file) && <span className="muted"> · {owners.get(file)}</span>}

@@ -1,5 +1,6 @@
 import TitleIcon from "./TitleIcon";
-import { Briefcase, Calendar, GraduationCap } from "lucide-react";
+import Ico from "./Ico";
+import { Briefcase, Calendar, GraduationCap, Check } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { copyText, COPY_FAILED } from "../clipboard";
@@ -383,10 +384,10 @@ export default function PersonHistory({ meta, name, back }: { meta: Meta; name: 
             </label>
             <span className="muted">{chosen.length}건 고름</span>
             <button className="ghost" disabled={chosen.length === 0} onClick={() => void copy("text")}>
-              {copied === "text" ? "복사됨 ✓" : "글로 복사"}
+              {copied === "text" ? <><Ico i={Check} />복사됨</> : "글로 복사"}
             </button>
             <button className="ghost" disabled={chosen.length === 0} onClick={() => void copy("table")}>
-              {copied === "table" ? "복사됨 ✓" : "표로 복사"}
+              {copied === "table" ? <><Ico i={Check} />복사됨</> : "표로 복사"}
             </button>
             <button
               className={showPrompt ? "ghost on" : "ghost"}
@@ -406,7 +407,7 @@ export default function PersonHistory({ meta, name, back }: { meta: Meta; name: 
             </p>
             <textarea className="refine-text" readOnly value={refinePrompt(chosen)} aria-label="STAR 정리 프롬프트" />
             <div className="form-actions">
-              <button onClick={() => void copy("prompt")}>{copied === "prompt" ? "복사됨 ✓" : "복사"}</button>
+              <button onClick={() => void copy("prompt")}>{copied === "prompt" ? <><Ico i={Check} />복사됨</> : "복사"}</button>
             </div>
           </div>
         )}

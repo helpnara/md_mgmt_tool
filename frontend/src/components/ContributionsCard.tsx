@@ -1,5 +1,6 @@
 import TitleIcon from "./TitleIcon";
-import { Users } from "lucide-react";
+import Ico from "./Ico";
+import { Users, Check, Star } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { getMe, isManager } from "../me";
@@ -122,7 +123,7 @@ export default function ContributionsCard({
                   {row.derived && <span className="muted"> · 시작일부터</span>}
                 </span>
                 <span className={hasRetro(row) ? "retro-state retro-written" : "retro-state retro-missing"}>
-                  {hasRetro(row) ? "회고 ✓" : "회고 비어 있음"}
+                  {hasRetro(row) ? <><Ico i={Check} />회고 있음</> : "회고 비어 있음"}
                 </span>
                 {/* 463 — data-write 를 떼었다: 읽기 전용 화면(넘겨준 과제)에서도 내 줄의 [적기]가 서야 한다. 누가 보나는 canEdit 이 정한다 */}
                 {canEdit(row.name) && editing !== row.name && (
@@ -347,7 +348,7 @@ export function ContributionForm({
       {/* 성과 후보 일지 (TODO 243 B3) — ★성과 태그가 붙은 일지. 회고 쓸 때 다시 찾지 않게 */}
       {stars.length > 0 && (
         <div className="star-entries">
-          <span className="milestone-head">★ 성과 후보 일지 <span className="muted">— 회고를 쓸 때 보세요</span></span>
+          <span className="milestone-head"><Ico i={Star} />성과 후보 일지 <span className="muted">— 회고를 쓸 때 보세요</span></span>
           <ul>
             {stars.map((entry) => (
               <li key={entry.id}>

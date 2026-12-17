@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { Check } from "lucide-react";
+import Ico from "./Ico";
 import { api } from "../api";
 import type { SkillEntry } from "../types";
 
@@ -60,7 +62,7 @@ export default function NeedSkillPicker({ value, onChange, dictionary, title = "
   const chip = (name: string, extra?: string) => (
     <button key={name} type="button" className={`tag-pick${chosenNames.has(name) ? " on" : ""}`} disabled={full && !chosenNames.has(name)}
       onClick={() => toggle(name)} title={extra}>
-      {chosenNames.has(name) ? "✓ " : ""}{name}{extra && <span className="need-why"> · {extra}</span>}
+      {chosenNames.has(name) ? <Ico i={Check} /> : null}{name}{extra && <span className="need-why"> · {extra}</span>}
     </button>
   );
 

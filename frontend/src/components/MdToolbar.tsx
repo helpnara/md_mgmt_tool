@@ -1,4 +1,6 @@
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ListTodo, Quote } from "lucide-react";
+import Ico from "./Ico";
 import { api } from "../api";
 import {
   type Active, type Edit, type LineKind, type Wrap,
@@ -221,7 +223,7 @@ export default function MdToolbar({ target }: { target: RefObject<HTMLTextAreaEl
     apply(linkProject(area.value, area.selectionStart, p.id, p.title));
   }
 
-  const btn = (label: string, title: string, on: boolean, onClick: () => void, cls = "") => (
+  const btn = (label: ReactNode, title: string, on: boolean, onClick: () => void, cls = "") => (
     <button type="button" className={`md-btn${on ? " on" : ""}${cls ? ` ${cls}` : ""}`} title={title} aria-label={title} aria-pressed={on}
       // 누를 때 칸의 고른 범위를 잃지 않게
       onMouseDown={(event) => event.preventDefault()} onClick={onClick}>
@@ -242,9 +244,9 @@ export default function MdToolbar({ target }: { target: RefObject<HTMLTextAreaEl
       <span className="md-sep" aria-hidden />
       {btn("•", "글머리 목록 (-)", active.line === "bullet", () => line("bullet"))}
       {btn("1.", "번호 목록 (1.)", active.line === "number", () => line("number"))}
-      {btn("☐", "할 일 목록 (- [ ])", active.line === "task", () => line("task"))}
+      {btn(<Ico i={ListTodo} size={16} />, "할 일 목록 (- [ ])", active.line === "task", () => line("task"))}
       {btn("기한", "할 일 기한 — 날짜를 고르면 줄 끝에 (12/10) · (12/말) 처럼 팀 표기로 답니다", dueOpen, () => setDueOpen((v) => !v), "md-due")}
-      {btn("❝", "인용 (>)", active.line === "quote", () => line("quote"))}
+      {btn(<Ico i={Quote} size={16} />, "인용 (>)", active.line === "quote", () => line("quote"))}
       {btn("⇤", "내어쓰기 (Shift+Tab)", false, () => run((t, s, e) => shiftLines(t, s, e, false)))}
       {btn("⇥", "들여쓰기 (Tab)", false, () => run((t, s, e) => shiftLines(t, s, e, true)))}
       <span className="md-sep" aria-hidden />

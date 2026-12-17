@@ -1,5 +1,6 @@
 import TitleIcon from "./TitleIcon";
-import { CircleDashed, Lightbulb, Network, ShieldAlert, ThumbsUp, TrendingUp } from "lucide-react";
+import Ico from "./Ico";
+import { CircleDashed, Lightbulb, Network, ShieldAlert, ThumbsUp, TrendingUp, Check } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -599,7 +600,7 @@ function Targets({ data, interactive, onSaved }: { data: Data; interactive: bool
                   <td>{t.kind}</td>
                   <td>{t.name}{t.matched && t.matched !== t.name ? <span className="muted"> ({t.matched})</span> : null}</td>
                   <td>{t.want}명</td><td>{t.have ?? 0}명</td>
-                  <td>{t.gap ? <b className="warn-text">{t.gap}명</b> : "✓"}</td>
+                  <td>{t.gap ? <b className="warn-text">{t.gap}명</b> : <Ico i={Check} />}</td>
                 </tr>
               ))}
             </tbody>

@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { Paperclip } from "lucide-react";
+import Ico from "./Ico";
 import { api } from "../api";
 import type { ClassificationKey, Intake, Meta, SkillEntry } from "../types";
 import { useFormUnsaved } from "../unsaved";
@@ -384,7 +386,7 @@ export default function IntakeForm({ meta, initial, submitLabel, onSubmit, onCan
           }}
         >
           <label className="attach-button">
-            📎 파일 첨부
+            <Ico i={Paperclip} />파일 첨부
             <input
               type="file"
               multiple

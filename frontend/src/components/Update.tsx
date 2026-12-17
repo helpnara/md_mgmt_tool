@@ -1,5 +1,6 @@
 import TitleIcon from "./TitleIcon";
-import { RefreshCw } from "lucide-react";
+import Ico from "./Ico";
+import { RefreshCw, Check } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { getMe } from "../me";
@@ -150,7 +151,7 @@ export function UpdateCover() {
             return (
               <li key={step.key} className={`${state}${skipped ? " skipped" : ""}`} data-step={step.key}>
                 <div className="update-step-line">
-                  <span className="mark" aria-hidden>{state === "done" ? (skipped ? "–" : "✓") : state === "now" ? "" : "·"}</span>
+                  <span className="mark" aria-hidden>{state === "done" ? (skipped ? "–" : <Ico i={Check} size={14} />) : state === "now" ? "" : "·"}</span>
                   {step.label}<span className="muted">{skipped ? ` — 건너뜀 (${job.skip})` : count}</span>
                 </div>
                 {showBackup && (

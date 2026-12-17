@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import Ico from "./Ico";
 import ProjectPicker, { type PickItem } from "./ProjectPicker";
-import { Inbox, Mail } from "lucide-react";
+import { Inbox, Mail, Paperclip, Check } from "lucide-react";
 import { api } from "../api";
 import { isManager } from "../me";
 import { notifyError, notifyInfo } from "../notify";
@@ -225,7 +226,7 @@ export default function MailDrafts({ query }: { query: string }) {
                         <span className="muted">{item.date.slice(5, 16).replace("T", " ")}</span>
                         <b>{item.from.name || item.from.address}</b>
                         {item.status !== "new" && <span className="tag">{item.status_label}</span>}
-                        {item.attachments > 0 && <span className="muted">📎{item.attachments}</span>}
+                        {item.attachments > 0 && <span className="muted"><Ico i={Paperclip} />{item.attachments}</span>}
                       </span>
                       <span className="mail-item-subject">{item.subject}</span>
                     </button>
@@ -362,12 +363,12 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged, o
       </details>
       {done ? (
         <p className="hint llm-ok" data-testid="mail-saved">
-          ✓ {draft.project_id} {titles.get(draft.project_id) ?? ""} 의 {isIntake(draft.project_id) ? "검토기록" : "진행일지"}으로 저장했습니다 —{" "}
+          <Ico i={Check} />{draft.project_id} {titles.get(draft.project_id) ?? ""} 의 {isIntake(draft.project_id) ? "검토기록" : "진행일지"}으로 저장했습니다 —{" "}
           <a href={isIntake(draft.project_id) ? targetLink(draft.project_id) : projectLink(draft.project_id, draft.entry_id ? { entry: String(draft.entry_id) } : {})}>열어 보기</a>
         </p>
       ) : draft.status === "already" ? (
         <p className="hint llm-ok" data-testid="mail-already-done">
-          ✓ {draft.project_id} {titles.get(draft.project_id) ?? ""} 의 진행일지에 이미 반영된 메일로 넘겼습니다(맞힌 과제로 기록) —{" "}
+          <Ico i={Check} />{draft.project_id} {titles.get(draft.project_id) ?? ""} 의 진행일지에 이미 반영된 메일로 넘겼습니다(맞힌 과제로 기록) —{" "}
           <a href={targetLink(draft.project_id)}>{isIntake(draft.project_id) ? "접수 열기" : "과제 열기"}</a>
           {" · "}<button type="button" className="link-button" data-testid="mail-undo" disabled={busy}
             title="잘못된 과제로 넘겼으면 — 다시 새로 돌려 바른 과제를 고릅니다(진행일지는 만들지 않았으므로 지울 것 없음)"

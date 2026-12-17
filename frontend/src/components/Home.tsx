@@ -1,10 +1,11 @@
 import TitleIcon from "./TitleIcon";
+import Ico from "./Ico";
 import { useCallback, useEffect, useRef, useState } from "react";
 import SortHeader from "./SortHeader";
 import { useLocalSort } from "../localSort";
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { ChartColumn, Compass, FolderTree, Layers, ListChecks, Megaphone, Tags, TrendingUp, Users } from "lucide-react";
+import { ChartColumn, Compass, FolderTree, Layers, ListChecks, Megaphone, Tags, TrendingUp, Users, Square } from "lucide-react";
 import IconTitle from "./IconTitle";
 import { api } from "../api";
 import { attempt, notifyError, notifyInfo } from "../notify";
@@ -1001,7 +1002,7 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
       {(week.open_tasks?.total ?? 0) > 0 && (
         <section className="wk-box wk-check" data-tone={"check"}>
           <p className="hint">
-            <b>일지 속 남은 할 일 {week.open_tasks!.total}건</b> 과제 {week.open_tasks!.projects}개의 진행일지 · 개요에 체크하지 않은 할 일(☐)입니다.
+            <b>일지 속 남은 할 일 {week.open_tasks!.total}건</b> 과제 {week.open_tasks!.projects}개의 진행일지 · 개요에 체크하지 않은 할 일입니다.
           </p>
           <ul className="home-stale home-open-tasks" data-testid="home-open-tasks">
             {lines("tasks", week.open_tasks!.items).map((item) => (
@@ -1009,7 +1010,7 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
                 <span className="due">{item.date ?? "개요"}</span>
                 {/* 389 — 앞 단계에서 넘어온 것은 뒤 단계 과제로(그 일지는 앞 단계에 있다) */}
                 <a href={projectLink(item.project_id!, item.entry_id && !item.from_project ? { entry: String(item.entry_id) } : {})}>{item.project_title}</a>
-                <span className="muted">☐ {item.text}{item.from_project ? ` · ↳ ${item.from_project}에서 넘어옴` : ""}</span>
+                <span className="muted"><Ico i={Square} />{item.text}{item.from_project ? ` · ↳ ${item.from_project}에서 넘어옴` : ""}</span>
               </li>
             ))}
           </ul>

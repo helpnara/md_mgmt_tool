@@ -1,5 +1,6 @@
 import TitleIcon from "./TitleIcon";
-import { CalendarRange } from "lucide-react";
+import Ico from "./Ico";
+import { CalendarRange, Check } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { copyText, COPY_FAILED } from "../clipboard";
@@ -75,7 +76,7 @@ export default function YearCard({ name, years }: { name: string; years: string[
             window.setTimeout(() => setCopied(false), 1500);
           }}
         >
-          {copied ? "복사됨 ✓" : "한 해 글로 복사"}
+          {copied ? <><Ico i={Check} />복사됨</> : "한 해 글로 복사"}
         </button>
       </div>
       {!review ? (

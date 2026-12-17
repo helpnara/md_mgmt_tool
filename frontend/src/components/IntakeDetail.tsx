@@ -1,5 +1,7 @@
 import TitleIcon from "./TitleIcon";
-import { FileText } from "lucide-react";
+import Ico from "./Ico";
+import MoreMenu from "./MoreMenu";
+import { FileText, Star } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { PencilBadge, useEditGate, usePresenceList } from "../presence";
@@ -138,7 +140,7 @@ export default function IntakeDetail({ intakeId, meta, back, onMetaChange, openD
           <div>
             <span className="intake-id-head">{intake.id}</span>
             <h1>
-              {intake.picked && <span className="star on" title="착수 후보">★ </span>}
+              {intake.picked && <span className="star on" title="착수 후보"><Ico i={Star} filled /></span>}
               {intake.title}
             </h1>
             <div className="meta-line">
@@ -242,12 +244,8 @@ export default function IntakeDetail({ intakeId, meta, back, onMetaChange, openD
                 <button data-write data-owner-only className="ghost" onClick={() => setEditingMeta((v) => !v)}>
                   {editingMeta ? "닫기" : "접수 정보 수정"}
                 </button>
-                <button data-write data-owner-only
-                  className="ghost"
-                  onClick={() => run(() => api.updateIntake(intake.id, { picked: !intake.picked }))}
-                >
-                  {intake.picked ? "☆ 후보에서 빼기" : "★ 착수 후보로"}
-                </button>
+                {/* 494 — 착수 후보 표시 · 삭제는 [⋯] 메뉴로(삭제는 맨 아래 빨간 글) */}
+                <MoreMenu ownerOnly writeOnly testId="intake-more" danger={<>
                 {/* 삭제는 과제 상세와 같은 자리·같은 이름 — 머리의 맨 끝 (TODO 147) */}
                 <button
                   className="ghost danger"
@@ -266,6 +264,14 @@ export default function IntakeDetail({ intakeId, meta, back, onMetaChange, openD
                 >
                   삭제
                 </button>
+                </>}>
+                <button data-write data-owner-only
+                  className="ghost"
+                  onClick={() => run(() => api.updateIntake(intake.id, { picked: !intake.picked }))}
+                >
+                  {intake.picked ? <><Ico i={Star} />후보에서 빼기</> : <><Ico i={Star} filled />착수 후보로</>}
+                </button>
+                </MoreMenu>
               </>
             ) : (
               intake.status !== "started" && (

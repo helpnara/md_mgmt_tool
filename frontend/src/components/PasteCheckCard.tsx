@@ -1,8 +1,9 @@
 import { useState } from "react";
+import Ico from "./Ico";
 import { copyText } from "../clipboard";
 import { describeClipboard } from "../htmlPaste";
 import CardIntro from "./CardIntro";
-import { ClipboardCheck } from "lucide-react";
+import { ClipboardCheck, Check } from "lucide-react";
 import IconTitle from "./IconTitle";
 
 /**
@@ -43,7 +44,7 @@ export default function PasteCheckCard() {
             className="ghost small"
             onClick={async () => setCopied(await copyText(lines.join("\n")))}
           >
-            {copied ? "복사했습니다 ✓" : "요약 복사"}
+            {copied ? <><Ico i={Check} />복사했습니다</> : "요약 복사"}
           </button>
         </>
       )}

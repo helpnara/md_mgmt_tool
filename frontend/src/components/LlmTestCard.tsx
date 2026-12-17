@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Bot, MessageSquareText } from "lucide-react";
+import Ico from "./Ico";
+import { Bot, MessageSquareText, Check, X } from "lucide-react";
 import { api } from "../api";
 import { copyText } from "../clipboard";
 import { notifyError, notifyInfo } from "../notify";
@@ -129,13 +130,13 @@ export default function LlmTestCard({ part = "both" }: { part?: "settings" | "ch
           </label>
         </div>
         {stored.endpoint && <p className="hint">보내는 곳: <code data-testid="llm-endpoint">{stored.endpoint}</code></p>}
-        {models && <p className={models.ok ? "hint llm-ok" : "error"} data-testid="llm-models">{models.ok ? "✓ " : ""}{models.text}</p>}
+        {models && <p className={models.ok ? "hint llm-ok" : "error"} data-testid="llm-models">{models.ok ? <Ico i={Check} /> : null}{models.text}</p>}
         {/* 472 — 목록만이 아니라 저장된 모델로 짧은 시험 호출(답 1토큰)까지 — 키의 모델 권한을 여기서 본다 */}
         {models?.ping && (
           <p className={models.ping.ok ? "hint llm-ok" : "error"} data-testid="llm-ping">
             {models.ping.ok
-              ? `✓ 모델 호출 됨 — '${models.ping.model || "서버 기본"}' 으로 시험 문장을 보내 답을 받았습니다`
-              : `✗ 모델 호출 실패 — ${models.ping.message}`}
+              ? <><Ico i={Check} />{`모델 호출 됨 — '${models.ping.model || "서버 기본"}' 으로 시험 문장을 보내 답을 받았습니다`}</>
+              : <><Ico i={X} />{`모델 호출 실패 — ${models.ping.message}`}</>}
           </p>
         )}
         {models?.unlisted && (

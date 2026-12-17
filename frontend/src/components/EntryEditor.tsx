@@ -1,4 +1,6 @@
 import { storageGet, storageSet } from "../storage";
+import { Star, Paperclip } from "lucide-react";
+import Ico from "./Ico";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { attempt, notifyError } from "../notify";
@@ -497,7 +499,7 @@ export default function EntryEditor({ projectId, knownTags = [], dirName, initia
                   markDirty();
                 }}
               >
-                {starred ? "★ 성과 후보" : "☆ 성과 후보로"}
+                {starred ? <><Ico i={Star} filled />성과 후보</> : <><Ico i={Star} />성과 후보로</>}
               </button>
             );
           })()}
@@ -602,7 +604,7 @@ export default function EntryEditor({ projectId, knownTags = [], dirName, initia
           <div className="attach-actions">
             <span className="hint">이미지는 Ctrl+V, 파일은 끌어다 놓아도 됩니다.</span>
             <button className="attach-button" onClick={() => fileInputRef.current?.click()}>
-              📎 파일 첨부
+              <Ico i={Paperclip} />파일 첨부
             </button>
             <input
               ref={fileInputRef}

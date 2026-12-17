@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Mail } from "lucide-react";
+import Ico from "./Ico";
+import { Mail, Check } from "lucide-react";
 import { api } from "../api";
 import { notifyError, notifyInfo } from "../notify";
 import type { MailSettings, MailTestResult } from "../types";
@@ -125,7 +126,7 @@ export default function MailTestCard() {
       {result && (
         <div className="mail-result" data-testid="mail-result">
           <p className="hint llm-ok">
-            ✓ {result.steps.join(" → ")} · {result.elapsed_ms.toLocaleString()}ms · 폴더 {result.folders.length}개 · '{result.folder}' 메일 {result.total.toLocaleString()}통
+            <Ico i={Check} />{result.steps.join(" → ")} · {result.elapsed_ms.toLocaleString()}ms · 폴더 {result.folders.length}개 · '{result.folder}' 메일 {result.total.toLocaleString()}통
           </p>
           {result.welcome && <p className="hint">서버 첫인사: <code>{result.welcome}</code></p>}
           {result.capabilities.length > 0 && <p className="hint">서버 기능: <code>{result.capabilities.join(" ")}</code></p>}

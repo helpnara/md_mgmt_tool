@@ -1,5 +1,6 @@
 import TitleIcon from "./TitleIcon";
-import { Contact, Mail } from "lucide-react";
+import Ico from "./Ico";
+import { Contact, Mail, Check } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api";
@@ -212,7 +213,7 @@ export default function YearCards() {
                 {p.left && <span className="tag left-tag">{p.left_reason || "떠남"} {p.left_on}</span>}
                 {p.leader
                   ? <span className="muted yc-state">카드 대상 아님</span>
-                  : <span className={p.missing.length ? "muted yc-state" : "yc-state ok"}>{p.missing.length ? `남음: ${p.missing.join(" · ")}` : "준비 끝 ✓"}</span>}
+                  : <span className={p.missing.length ? "muted yc-state" : "yc-state ok"}>{p.missing.length ? `남음: ${p.missing.join(" · ")}` : <><Ico i={Check} />준비 끝</>}</span>}
               </button>
             </li>
           ))}

@@ -1,6 +1,7 @@
 import { SkillPickBox, likeness } from "./SkillTagPicker";
+import Ico from "./Ico";
 import { useEffect, useMemo, useState } from "react";
-import { Wand2 } from "lucide-react";
+import { Wand2, Check } from "lucide-react";
 import { api } from "../api";
 import { copyText, COPY_FAILED } from "../clipboard";
 import { notifyError } from "../notify";
@@ -212,7 +213,7 @@ export default function SkillCleanupCard() {
         <div className="refine-panel" data-testid="tag-prompt">
           <p className="hint">사내 AI 에 붙여넣을 글입니다 — <b>읽어 보고</b> 복사하세요. 답의 <code>태그 | 맞출 곳</code> 줄을 아래에 붙이면 줄마다 <b>AI 제안 칩</b>이 붙습니다(바로 적용하지 않음).</p>
           <textarea className="refine-text" readOnly value={prompt} aria-label="태그 맞추기 프롬프트" />
-          <div className="form-actions"><button onClick={() => void copyPrompt()}>{copied ? "복사됨 ✓" : "전문 복사"}</button></div>
+          <div className="form-actions"><button onClick={() => void copyPrompt()}>{copied ? <><Ico i={Check} />복사됨</> : "전문 복사"}</button></div>
           <textarea className="import-paste" value={answer} onChange={(e) => setAnswer(e.target.value)} aria-label="AI 의 답" placeholder="- 알고리즘 개발 | 버림" />
           <div className="form-actions">
             <button className="ghost" disabled={!answer.trim()} onClick={() => void readAnswer()}>답 읽기</button>

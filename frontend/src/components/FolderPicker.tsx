@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { Folder } from "lucide-react";
+import Ico from "./Ico";
 import { api } from "../api";
 import type { FolderListing } from "../types";
 import { useNotifyError } from "../notify";
@@ -113,7 +115,7 @@ export default function FolderPicker({
           <li key={item.path}>
             <button className="folder-row" onClick={() => load(item.path)} title={item.path}>
               <span className="folder-icon" aria-hidden="true">
-                📁
+                <Ico i={Folder} />
               </span>
               {item.name}
             </button>

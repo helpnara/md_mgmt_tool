@@ -2751,6 +2751,7 @@ async function main() {
   await check("[이 과제로 새 과제]는 미리 채운 칸만 열고, [만들기]를 눌러야 생긴다 (TODO 109 · 173)", async () => {
     await go(`#/projects/${seeded.projectA}`);
     const before = (await api.get("/api/projects")).length;
+    await page.locator("[data-testid=project-more]").click();   // 494 — [⋯] 메뉴 안
     await page.getByRole("button", { name: "이 과제로 새 과제" }).click();
     await page.waitForTimeout(700);
     const panel = page.locator(".clone-panel");
@@ -2764,6 +2765,7 @@ async function main() {
     equal(await page.locator(".clone-panel").count(), 0, "칸이 닫힌다");
     equal((await api.get("/api/projects")).length, before, "취소하면 과제 수 그대로");
     // 다시 열어 [만들기]
+    await page.locator("[data-testid=project-more]").click();   // 494 — [⋯] 메뉴 안
     await page.getByRole("button", { name: "이 과제로 새 과제" }).click();
     await page.waitForTimeout(700);
     await page.locator(".clone-panel").getByRole("button", { name: "만들기" }).click();
@@ -2791,7 +2793,7 @@ async function main() {
     const lines = text.trim().split("\n");
     expect(lines[0].startsWith("번호\t과제\t상태"), `머리글: ${lines[0]}`);
     equal(lines.length - 1, await page.locator("table.grid tbody tr").count(), "줄 수가 표와 같다");
-    equal(await page.locator(".toolbar .copy-table").innerText(), "복사됨 ✓", "눌린 표시");
+    equal((await page.locator(".toolbar .copy-table").innerText()).trim(), "복사됨", "눌린 표시(486 — ✓ 는 아이콘)");
     await go("#/reports");
     equal(await page.locator(".toolbar .copy-table").count(), 1, "보고대상");
     await go("#/?tab=status");
@@ -3778,7 +3780,8 @@ async function main() {
     const id = encodeURIComponent(made.id);
     const promoted = await api.post(`/api/intakes/${id}/promote`, { owners: ["권경락"] });
     await go(`#/projects/${promoted.project_id}`);
-    await page.locator(".detail-actions, .card").first().getByRole("button", { name: "삭제", exact: true }).first().click();
+    await page.locator("[data-testid=project-more]").click();   // 494 — 삭제는 [⋯] 메뉴 맨 아래
+    await page.locator(".more-menu-panel").getByRole("button", { name: "삭제", exact: true }).click();
     const panel = page.locator(".archive-panel");
     await panel.waitFor({ timeout: 3000 });
     expect((await panel.innerText()).includes(made.id), "판에 접수 번호가 없다");
@@ -5060,9 +5063,11 @@ async function main() {
       equal(await page.locator(".report-editor textarea").count(), 0, "초안인데 본문 textarea 가 있다");
       equal(await page.locator(".report-editor .markdown.snapshot").count(), 1, "본문은 스냅숏으로");
       equal(await page.locator('.report-editor input[list="audience-options"]').count(), 0, "피보고자 입력 칸이 있다");
-      for (const name of ["확정 해제", "피보고자만 저장", "지시사항 저장", "답변함", "저장", "보고 확정", "삭제", "진행 내용 지우기", "📎 파일 첨부"]) {
+      for (const name of ["확정 해제", "피보고자만 저장", "지시사항 저장", "답변함", "저장", "보고 확정", "삭제", "진행 내용 지우기", "파일 첨부"]) {
         equal(await visibleButton(".report-editor", name), 0, `[${name}] 가 읽기 전용에서 보인다`);
       }
+      await page.locator("[data-testid=report-more]").click();   // 494 — 복사 · 인쇄는 [⋯] 메뉴 안(읽기 전용에서도 [⋯]는 보인다)
+      equal(await visibleButton(".report-editor", "진행 내용 지우기"), 0, "[진행 내용 지우기] 가 읽기 전용 메뉴에 보인다");
       equal(await visibleButton(".report-editor", "엑셀 셀로 복사"), 1, "[엑셀 셀로 복사] 는 남는다");
       equal(await visibleButton(".report-editor", "평문 복사"), 1, "[평문 복사] 는 남는다");
       equal(await visibleButton(".report-editor .attachments", "내용 보기"), 1, "첨부 엑셀 [내용 보기] 가 보여야 한다");
@@ -6540,7 +6545,7 @@ async function main() {
         await member.goto(`${outside}/#/intakes/${mine.id}`); await member.reload(); await member.waitForTimeout(1500);
         const visible = async (name) => member.getByRole("button", { name, exact: true }).filter({ visible: true }).count();
         equal(await visible("기록 추가"), 1, "[기록 추가]");
-        equal(await visible("📎 파일 첨부"), 1, "[파일 첨부]");
+        equal(await visible("파일 첨부"), 1, "[파일 첨부]");
         equal(await visible("체크리스트"), 1, "[체크리스트]");
         equal(await visible("착수 · 과제로 승격"), 0, "승격 없음");
         equal(await visible("검토 시작"), 0, "판정 없음");
@@ -6594,7 +6599,7 @@ async function main() {
         await member.waitForTimeout(1000);
         const row = (await call("GET", `/api/projects/${both.id}`)).contributions.find((item) => item.name === "가팀원");
         expect(row.role === "참여" && row.did === "현장 데이터 수집", `저장된 줄: ${JSON.stringify(row)}`);
-        expect((await card.locator('[data-person="가팀원"]').innerText()).includes("회고 ✓"), "회고 ✓");
+        expect((await card.locator('[data-person="가팀원"]').innerText()).includes("회고 있음"), "회고 있음(486 — ✓ 는 아이콘)");
       });
       await check("팀원 화면 — [내보내기]에 과제 폴더 백업이 없고 · 머리 띠 [내 이력] 은 자기 이력 (238 ① ③)", async () => {
         await member.getByRole("button", { name: "내보내기" }).click();
@@ -7085,7 +7090,7 @@ async function main() {
       await page.getByRole("button", { name: "기록 추가" }).click();
       await page.waitForTimeout(400);
       await page.locator(".entry-editor label", { hasText: "제목" }).locator("input").fill("시범 운영 결과");
-      await page.locator(".entry-editor").getByRole("button", { name: "☆ 성과 후보로" }).click();
+      await page.locator(".entry-editor").getByRole("button", { name: "성과 후보로" }).click();
       expect((await page.locator(".entry-editor label", { hasText: "태그" }).locator("input").first().inputValue()).includes("★성과"), "태그에 ★성과");
       await page.locator(".entry-editor").getByRole("button", { name: "저장", exact: true }).click();
       await page.waitForTimeout(1000);
@@ -8350,7 +8355,8 @@ async function main() {
       });
       expect(ratio < 0.5, `${route} 제목 칸 비율 ${ratio.toFixed(2)}`);
       // 486 뒤 — 글자가 한 단계 커져 제목 칸(번호 + 이름 두 줄) 때문에 줄 높이가 64px 를 넘는다 → 높이 대신 칸 글의 실제 줄 수로 본다
-      const wrapped = await table.evaluate((t) => [...t.querySelectorAll("tbody tr:first-child td:not(.fill-col)")]
+      // 496 — 과제리더(이름 / 소속) · 검토 담당(두 명씩) · 성격 / 분류는 일부러 두 줄 → 뺀다
+      const wrapped = await table.evaluate((t) => [...t.querySelectorAll("tbody tr:first-child td:not(.fill-col):not(.col-leader):not(.col-reviewers):not(.class-cell)")]
         .filter((td) => {
           if (!td.textContent.trim()) return false;
           // 글자(텍스트 노드)의 줄만 센다 — 딱지 · 단추의 테두리 상자는 빼고, 6px 안의 줄은 같은 줄로
@@ -9906,6 +9912,7 @@ async function main() {
     await page.emulateMedia({ media: "screen" });
     const report = (await api.get("/api/reports?state=frozen"))[0];
     await go(`#/projects/${report.project_id}?report=${report.id}`);
+    await page.locator("[data-testid=report-more]").click();   // 494 — [이 보고 인쇄]는 [⋯] 메뉴 안
     await page.locator("[data-testid=report-print]").waitFor({ timeout: 8000 });
     // 367 — 인쇄 때 보고 이력 줄은 글로 남는다(예전: 단추를 모두 숨겨 빈 줄만)
     await page.emulateMedia({ media: "print" });

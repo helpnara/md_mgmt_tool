@@ -1,5 +1,6 @@
 import TitleIcon from "./TitleIcon";
-import { FileText } from "lucide-react";
+import Ico from "./Ico";
+import { FileText, Paperclip } from "lucide-react";
 import { api } from "../api";
 import { renderMarkdown } from "../markdown";
 import { notifyError } from "../notify";
@@ -74,7 +75,7 @@ export default function ProjectOverviewCard({ v }: { v: DetailView }) {
               onClick={() => overviewFileRef.current?.click()}
               title="효과 산출 근거 등 과제에 딸린 자료를 붙입니다 (엑셀·PPT·PDF·이미지)"
             >
-              {uploading ? `올리는 중… ${uploading}` : "📎 파일 첨부"}
+              {uploading ? `올리는 중… ${uploading}` : <><Ico i={Paperclip} />파일 첨부</>}
             </button>
             <button data-write data-owner-only
               className={showOverviewVersions ? "ghost on" : "ghost"}

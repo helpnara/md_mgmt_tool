@@ -1,5 +1,6 @@
 import TitleIcon from "./TitleIcon";
-import { ClipboardList, Paperclip } from "lucide-react";
+import Ico from "./Ico";
+import { ClipboardList, Paperclip, Pencil, Trash2, FileText, Image as ImageIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { getMe, isMember } from "../me";
@@ -179,7 +180,7 @@ export function AttachPanel({
           <div className="attach-actions">
             <span className="hint">이미지는 Ctrl+V, 파일은 끌어다 놓아도 됩니다.</span>
             <button className="attach-button" disabled={busy > 0} onClick={() => inputRef.current?.click()}>
-              {busy > 0 ? `올리는 중… (${busy})` : "📎 파일 첨부"}
+              {busy > 0 ? `올리는 중… (${busy})` : <><Ico i={Paperclip} />파일 첨부</>}
             </button>
             <input
               ref={inputRef}
@@ -353,7 +354,7 @@ export function MarkdownArea({
         }
         emptyText={
           linkKind === "markdown_log"
-            ? "이 기록에 붙인 첨부가 없습니다. 📎 로 올리거나 끌어다 놓으면 여기에 섭니다. 접수의 첨부 전체는 왼쪽 첨부 카드에 있습니다."
+            ? "이 기록에 붙인 첨부가 없습니다. [파일 첨부]로 올리거나 끌어다 놓으면 여기에 섭니다. 접수의 첨부 전체는 왼쪽 첨부 카드에 있습니다."
             : undefined
         }
       />
@@ -617,7 +618,7 @@ export function Logs({
                     )}
                     <PencilBadge people={editingNow.get(logDraftKey(intake.id, log.name))} />
                     <button data-write className="ghost" onClick={() => void editGate.tryEdit(logDraftKey(intake.id, log.name), () => setEditing(log.name))}>
-                      수정
+                      <Pencil size={15} aria-hidden="true" className="btn-ico" />수정
                     </button>
                     <button
                       className="ghost danger"
@@ -631,7 +632,7 @@ export function Logs({
                         }
                       }}
                     >
-                      삭제
+                      <Trash2 size={15} aria-hidden="true" className="btn-ico" />삭제
                     </button>
                   </div>
                 )}
@@ -646,7 +647,7 @@ export function Logs({
                     .filter((item) => referencedIn(log.body, item))
                     .map((item) => (
                       <a key={item.rel_path} href={item.url} target="_blank" rel="noreferrer" className="file-chip">
-                        {item.is_image ? "🖼" : "📄"} {item.orig_name}
+                        <Ico i={item.is_image ? ImageIcon : FileText} />{item.orig_name}
                       </a>
                     ))}
                 </div>

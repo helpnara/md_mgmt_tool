@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
+import Ico from "./Ico";
 import { api } from "../api";
 import type { Meta } from "../types";
 import { useEditedUnsaved } from "../util";
 import CardIntro from "./CardIntro";
-import { NotebookPen } from "lucide-react";
+import { NotebookPen, Check } from "lucide-react";
 import IconTitle from "./IconTitle";
 import { useNotifyError } from "../notify";
 
@@ -69,7 +70,7 @@ export default function EntryTemplateCard({ meta }: { meta: Meta }) {
           {meta.types.map((type) => (
             <option key={type.key} value={type.key}>
               {type.label}
-              {templates[type.key] ? " ✓" : ""}
+              {templates[type.key] ? <Ico i={Check} className="after" /> : null}
             </option>
           ))}
         </select>

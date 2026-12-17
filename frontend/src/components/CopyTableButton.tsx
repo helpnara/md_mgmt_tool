@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Check } from "lucide-react";
+import Ico from "./Ico";
 import { copyTsv } from "../tsv";
 import { COPY_FAILED } from "../clipboard";
 
@@ -30,7 +32,7 @@ export default function CopyTableButton({
         window.setTimeout(() => setState("idle"), ok ? 1800 : 6000);
       }}
     >
-      {state === "done" ? "복사됨 ✓" : state === "fail" ? COPY_FAILED : label}
+      {state === "done" ? <><Ico i={Check} />복사됨</> : state === "fail" ? COPY_FAILED : label}
     </button>
   );
 }

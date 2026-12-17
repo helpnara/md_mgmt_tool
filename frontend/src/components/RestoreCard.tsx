@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import Ico from "./Ico";
 import { api } from "../api";
 import type { RestoreJob, RestoreReport, RestoreResult, RestoreStage } from "../types";
 import { formatBytes, uploadRaw } from "../upload";
 import CardIntro from "./CardIntro";
-import { ArchiveRestore } from "lucide-react";
+import { ArchiveRestore, Check } from "lucide-react";
 import IconTitle from "./IconTitle";
 import { ProgressBar, progressText, seconds } from "./RunningLine";
 
@@ -172,7 +173,7 @@ export default function RestoreCard() {
               const now = stage === job.stage;
               return (
                 <li key={stage} className={now ? "now" : done ? "done" : ""}>
-                  <span className="mark" aria-hidden>{done ? "✓" : now ? "▶" : "·"}</span>
+                  <span className="mark" aria-hidden>{done ? <Ico i={Check} size={14} /> : now ? "▶" : "·"}</span>
                   {STAGE_LABEL[stage]}
                 </li>
               );

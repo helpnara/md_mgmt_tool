@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ClipboardPaste, ListChecks, Sparkles } from "lucide-react";
+import Ico from "./Ico";
+import { ClipboardPaste, ListChecks, Sparkles, Check, AlertTriangle } from "lucide-react";
 import { api } from "../api";
 import { copyText, COPY_FAILED } from "../clipboard";
 import { isManager } from "../me";
@@ -229,7 +230,7 @@ export default function ExperienceImport({ name }: { name: string }) {
             <p className="hint import-note">ⓘ {PROMPT_NOTE}</p>
             <div className="form-actions">
               <span className="muted">{(prompt?.chars ?? 0).toLocaleString()}자 · 과제 {prompt?.projects.length ?? 0}개 · 기존 경험 {prompt?.existing ?? 0}건</span>
-              <button disabled={!prompt?.text} onClick={() => void copyPrompt()}>{copied === "prompt" ? "복사됨 ✓" : "전문 복사"}</button>
+              <button disabled={!prompt?.text} onClick={() => void copyPrompt()}>{copied === "prompt" ? <><Ico i={Check} />복사됨</> : "전문 복사"}</button>
             </div>
           </div>
           <div className="card">
@@ -261,12 +262,12 @@ export default function ExperienceImport({ name }: { name: string }) {
                 <span className={preview.unknown_count ? "warn" : ""}>미분류 칸 {preview.unknown_count}</span>
                 <button className="ghost small" onClick={() => void copySummary()}
                   title="값 없이 모양만(블록 수 · 못 읽은 줄의 사유 · 미분류 칸 이름 · 글자 수) — 실험 기록용">
-                  {copied === "summary" ? "복사됨 ✓" : "실험 요약 복사"}
+                  {copied === "summary" ? <><Ico i={Check} />복사됨</> : "실험 요약 복사"}
                 </button>
               </div>
               {!done && sharedTargets.length > 0 && (
                 <p className="form-warn import-shared" data-testid="shared-warning">
-                  ⚠ 같은 경험에 이어서 저장할 블록이 있습니다({sharedTargets.map(([id, n]) => `${id} 에 ${n}블록`).join(" · ")}) — 나눈 경험이면 하나를 새 경험으로 고르세요.
+                  <Ico i={AlertTriangle} />같은 경험에 이어서 저장할 블록이 있습니다({sharedTargets.map(([id, n]) => `${id} 에 ${n}블록`).join(" · ")}) — 나눈 경험이면 하나를 새 경험으로 고르세요.
                 </p>
               )}
               {preview.blocks.length === 0 && (
@@ -303,7 +304,7 @@ export default function ExperienceImport({ name }: { name: string }) {
                           {block.fields.start || "?"} ~ {block.fields.end || "?"} · {block.fields.role || "역할 없음"}
                         </p>
                         {block.warnings.length > 0 && (
-                          <ul className="exp-warn-list">{block.warnings.map((w, i) => <li key={i}>⚠ {w.message}</li>)}</ul>
+                          <ul className="exp-warn-list">{block.warnings.map((w, i) => <li key={i}><Ico i={AlertTriangle} />{w.message}</li>)}</ul>
                         )}
                         {block.bad_lines.length > 0 && (
                           <ul className="exp-warn-list">{block.bad_lines.map((b) => <li key={b.line}>{b.line}번 줄 — {b.reason}: {b.text}</li>)}</ul>
@@ -315,7 +316,7 @@ export default function ExperienceImport({ name }: { name: string }) {
                           </p>
                         )}
                         {d.action === "이어서" && d.target && (sharedCount[d.target] ?? 0) > 1 && (
-                          <p className="form-warn">⚠ 다른 블록도 {d.target} 에 이어 붙입니다 — 한 경험으로 합쳐집니다.</p>
+                          <p className="form-warn"><Ico i={AlertTriangle} />다른 블록도 {d.target} 에 이어 붙입니다 — 한 경험으로 합쳐집니다.</p>
                         )}
                         <div className="import-block-controls">
                           <label>

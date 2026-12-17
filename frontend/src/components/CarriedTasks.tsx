@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { Square } from "lucide-react";
+import Ico from "./Ico";
 import { api } from "../api";
 import { canEditProject } from "../me";
 import { projectLink } from "../nav";
@@ -55,7 +57,7 @@ export default function CarriedTasks({ projectId, refreshKey }: { projectId: str
               <span className="tag" title={task.from_title}>{task.from_project}</span>{" "}
               <a href={projectLink(task.from_project!, task.entry_id ? { entry: String(task.entry_id) } : undefined)}
                 title={`${task.from_title} · ${task.entry_id ? task.entry_title : "과제 개요"} — 원본으로`}>
-                ☐ {task.text}
+                <Ico i={Square} />{task.text}
               </a>
               <span className="muted"> · {task.date ?? "개요"}</span>
               {editable && (

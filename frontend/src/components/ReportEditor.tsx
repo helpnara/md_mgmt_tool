@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Paperclip } from "lucide-react";
+import Ico from "./Ico";
+import MoreMenu from "./MoreMenu";
 import { api } from "../api";
 import { attempt, useNotifyError } from "../notify";
 import { clockNow, discardQuestion, dropDraft, loadDraft, useDraftKeeper, useEditLedger, useUnsaved } from "../unsaved";
@@ -351,15 +354,6 @@ export default function ReportEditor({ report, dirName, audiences, onChanged, on
           {readonly && !frozen && <span className="frozen-tag">읽기 전용 공유 — 서버 PC 에서 고칩니다</span>}
         </h2>
         <div className="form-actions" style={{ margin: 0 }}>
-          {editable && body.includes("## 진행 내용") && (
-            <button data-write className="ghost" onClick={clearProgressSection}>
-              진행 내용 지우기
-            </button>
-          )}
-          {/* 359 (C11) — 이 보고만 깨끗하게 인쇄(새 창에 본문만 그려 인쇄 창을 연다) */}
-          <button className="ghost" data-testid="report-print" onClick={() => printReport(`${report.report_date} 보고`, renderMarkdown(body, base))}>
-            이 보고 인쇄
-          </button>
           <button
             className={showDiff ? "ghost on" : "ghost"}
             onClick={() => setShowDiff((prev) => !prev)}
@@ -390,6 +384,17 @@ export default function ReportEditor({ report, dirName, audiences, onChanged, on
           >
             AI 요약 프롬프트
           </button>
+          {/* 494 — 가끔 쓰는 것(진행 내용 지우기 · 인쇄 · 복사 둘 · 이전 버전)은 [⋯] 메뉴로. 자주 쓰는 비교 · AI 요약은 밖에 */}
+          <MoreMenu testId="report-more">
+          {editable && body.includes("## 진행 내용") && (
+            <button data-write className="ghost" onClick={clearProgressSection}>
+              진행 내용 지우기
+            </button>
+          )}
+          {/* 359 (C11) — 이 보고만 깨끗하게 인쇄(새 창에 본문만 그려 인쇄 창을 연다) */}
+          <button className="ghost" data-testid="report-print" onClick={() => printReport(`${report.report_date} 보고`, renderMarkdown(body, base))}>
+            이 보고 인쇄
+          </button>
           <button className="ghost" onClick={() => copy("excel")}>
             엑셀 셀로 복사
           </button>
@@ -405,6 +410,7 @@ export default function ReportEditor({ report, dirName, audiences, onChanged, on
               이전 버전
             </button>
           )}
+          </MoreMenu>
           <button
             className="ghost"
             onClick={async () => {
@@ -736,7 +742,7 @@ export default function ReportEditor({ report, dirName, audiences, onChanged, on
             <div className="attach-actions">
               <span className="hint">엑셀·이미지를 끌어다 놓아도 됩니다.</span>
               <button className="attach-button" onClick={() => fileInputRef.current?.click()}>
-                📎 파일 첨부
+                <Ico i={Paperclip} />파일 첨부
               </button>
               <input
                 ref={fileInputRef}
