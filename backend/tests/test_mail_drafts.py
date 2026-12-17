@@ -393,3 +393,28 @@ def test_member_mail_box_is_separate_and_limited(env):
     assert all(i["subject"] != "가열로 연소 점검 회신" for i in owner.get("/api/mail-drafts", params={"status": "all"}).json()["items"])
     assert owner.get("/api/mail-drafts/stats").json()["hit"]["mapped"] == 0
     assert member.get("/api/mail-drafts/stats").json()["hit"]["mapped"] == 1
+
+
+def test_rule_check_and_apply(env):
+    """499 — 후보 규칙 점검: 까닭별 맞힘률 · 헷갈리는 짝 · 관련 없음 유형, 규칙 후보를 기록에 다시 매기고 [이 규칙 쓰기]."""
+    owner, box, p1, p2 = env["owner"], env["box"], env["p1"], env["p2"]
+    box.extend([_mail(f"[{p1}] 전극봉 결과 {n}", 1, message_id=f"<rc-{n}@example.com>") for n in range(3)])
+    box.append(_mail("가열로 점검 결과", 1, message_id="<rc-x@example.com>"))
+    box.append(_mail("뉴스레터", 1, message_id="<rc-n@example.com>"))
+    _fetch(owner, 7)
+    items = {i["subject"]: i["id"] for i in owner.get("/api/mail-drafts").json()["items"]}
+    for n in range(3):
+        owner.post(f"/api/mail-drafts/{items[f'[{p1}] 전극봉 결과 {n}']}/already", json={"project_id": p1})
+    owner.post(f"/api/mail-drafts/{items['가열로 점검 결과']}/already", json={"project_id": p2})
+    owner.post(f"/api/mail-drafts/{items['뉴스레터']}/decide", json={"status": "ignored"})
+    check = owner.get("/api/mail-drafts/rules").json()
+    assert check["mapped"] == 4 and check["ignored"] == 1
+    kinds = {r["kind"]: r for r in check["by_reason"]}
+    assert kinds["subject_id"]["seen"] == 3 and kinds["subject_id"]["hit"] == 3
+    assert {v["key"] for v in check["variants"]} >= {"current", "people_low", "threshold", "all"}
+    assert all(v["mapped"] == 4 for v in check["variants"])
+    applied = owner.put("/api/mail-drafts/rules", json={"key": "threshold"}).json()
+    assert applied["rule"]["variant"] == "threshold" and applied["rule"]["threshold"] == 30
+    assert owner.put("/api/mail-drafts/rules", json={"key": "nope"}).status_code == 400
+    assert env["member"].put("/api/mail-drafts/rules", json={"key": "all"}).status_code == 403
+    assert owner.put("/api/mail-drafts/rules", json={"key": "default"}).json()["rule"]["threshold"] == 0

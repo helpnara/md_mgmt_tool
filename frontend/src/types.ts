@@ -2319,6 +2319,17 @@ export interface MailDraft extends Omit<MailDraftSummary, "attachments" | "sugge
   candidates: MailCandidate[];
   fetched_at: string;
 }
+/** 499 — 후보 규칙 점검(반출 없이 앱 안에서) */
+export interface MailRuleCheck {
+  decisions: number; mapped: number; ignored: number;
+  by_reason: { kind: string; label: string; seen: number; hit: number; rate: number | null }[];
+  confusions: { suggested: string; chosen: string; count: number }[];
+  ignored_types: { key: string; label: string; count: number }[];
+  ignored_domains: { domain: string; count: number }[];
+  variants: { key: string; label: string; applied: boolean; mapped: number; top1: number; top1_rate: number | null; none: number; none_was_wrong: number }[];
+  rule: { weights: Record<string, number>; threshold: number; variant: string };
+}
+
 /** 484-1 — 과제 후보 맞힘률(분류 기록에서) */
 export interface MailHitStats {
   mapped: number; top1: number; top3: number; outside: number;

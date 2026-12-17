@@ -4649,3 +4649,11 @@ li.entry .entry-date { word-break: keep-all; }
 .my-mail-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-top: var(--title-desc-gap); }
 .my-mail-fields label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
 .my-settings > h1 .icon-title { font-size: inherit; }
+
+/* 499 — 후보 규칙 점검 */
+.rule-check { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+.rule-check h4 { margin: 0; font-size: var(--fs-sm); }
+.rule-check-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.rule-table { width: 100%; margin: 4px 0 8px; }
+.rule-table td.num { text-align: right; white-space: nowrap; }
+.rule-table tr.on td { background: var(--accent-soft); }

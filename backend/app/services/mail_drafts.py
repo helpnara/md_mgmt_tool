@@ -339,6 +339,38 @@ _WORD = re.compile(r"[0-9A-Za-z가-힣]{2,}")
 _STOP = {"관련", "건의", "요청", "회의", "공유", "결과", "자료", "검토", "보고", "일정", "확인", "문의", "안내", "the", "and", "for"}
 
 
+# ── 499 후보 규칙 — 가중치 · 문턱(고른 규칙은 .mail-drafts/rules.json, 팀 공통) ─────────────────────────
+DEFAULT_WEIGHTS: dict[str, float] = {"thread": 100, "subject_id": 90, "sender": 40, "subject_words": 25, "body_words": 6,
+                                     "tag": 10, "owner": 15, "partner": 12, "requester": 20}
+REASON_KINDS: list[tuple[str, str, str]] = [   # (종류, 까닭 글 앞머리, 화면 이름)
+    ("thread", "같은 스레드", "같은 스레드(회신)"), ("subject_id", "제목에 ", "제목의 과제 · 접수 번호"),
+    ("sender", "지난번 이 보낸 사람", "지난번 같은 보낸 사람"), ("subject_words", "제목에 과제 이름 낱말", "제목의 과제 이름 낱말"),
+    ("body_words", "본문에 과제 이름 낱말", "본문의 과제 이름 낱말"), ("tag", "태그 ", "태그"), ("owner", "담당 ", "담당자가 메일에"),
+    ("partner", "유관부서 ", "유관부서 사람이 메일에"), ("requester", "요청자 ", "접수 요청자가 메일에")]
+RULE_VARIANTS: list[dict[str, Any]] = [
+    {"key": "current", "label": "지금 규칙"},
+    {"key": "people_low", "label": "담당 · 유관부서 가중치 낮춤(15 · 12 → 5 · 4)", "weights": {"owner": 5, "partner": 4}},
+    {"key": "body_low", "label": "본문 낱말 덜 세게(6 → 3)", "weights": {"body_words": 3}},
+    {"key": "threshold", "label": "점수 문턱 30 — 약하면 후보 없음", "threshold": 30},
+    {"key": "all", "label": "셋 모두", "weights": {"owner": 5, "partner": 4, "body_words": 3}, "threshold": 30},
+]
+
+
+def _rules_path() -> Path:
+    return get_settings().vault_dir / ROOT_NAME / "rules.json"
+
+
+def rules() -> dict[str, Any]:
+    data = _read_json(_rules_path(), {})
+    data = data if isinstance(data, dict) else {}
+    weights = dict(DEFAULT_WEIGHTS)
+    for key, value in (data.get("weights") or {}).items():
+        if key in weights and isinstance(value, (int, float)) and value >= 0:
+            weights[key] = float(value)
+    threshold = data.get("threshold") if isinstance(data.get("threshold"), (int, float)) else 0
+    return {"weights": weights, "threshold": float(threshold), "variant": data.get("variant") or "default"}
+
+
 def candidates(conn: sqlite3.Connection, parsed: dict[str, Any], state: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """과제 후보 1 ~ 3 과 까닭 — 고르는 것은 사람(474). 강한 순: 같은 스레드 · 제목의 과제 번호 · 지난번 같은 보낸 사람 ·
     과제 이름 · 태그 낱말 · 담당 · 유관부서 사람."""
@@ -361,9 +393,17 @@ def candidates(conn: sqlite3.Connection, parsed: dict[str, Any], state: dict[str
         return []
     scores: dict[str, float] = {}
     reasons: dict[str, list[str]] = {}
+    parts: dict[str, dict[str, float]] = {}
+    rule = rules()   # 499 — 고른 규칙(가중치 · 문턱)
+    W = rule["weights"]
 
-    def add(pid: str | None, score: float, reason: str) -> None:
+    def add(pid: str | None, score: float, reason: str, kind: str = "", n: int = 1) -> None:
+        # 499 — parts 에는 까닭 종류별 **개수**(낱말 수 등)를 남긴다 — 규칙(가중치)을 바꿔 다시 매길 재료
         if not pid or pid not in projects:
+            return
+        if kind:
+            parts.setdefault(pid, {})[kind] = parts.get(pid, {}).get(kind, 0) + n
+        if score <= 0:
             return
         scores[pid] = scores.get(pid, 0) + score
         reasons.setdefault(pid, [])
@@ -372,15 +412,15 @@ def candidates(conn: sqlite3.Connection, parsed: dict[str, Any], state: dict[str
 
     for ref in [parsed.get("in_reply_to"), *parsed.get("references", [])]:
         if ref and ref in state["threads"]:
-            add(state["threads"][ref], 100, "같은 스레드(회신)")
+            add(state["threads"][ref], W["thread"], "같은 스레드(회신)", "thread")
     subject = parsed.get("subject", "")
     for pid in _PROJECT_ID.findall(subject):
-        add(pid, 90, f"제목에 과제 번호 {pid}")
+        add(pid, W["subject_id"], f"제목에 과제 번호 {pid}", "subject_id")
     for iid in _INTAKE_ID.findall(subject):
-        add(iid, 90, f"제목에 접수 번호 {iid}")
+        add(iid, W["subject_id"], f"제목에 접수 번호 {iid}", "subject_id")
     sender = parsed.get("from", {}).get("address", "")
     if sender and sender in state["senders"]:
-        add(state["senders"][sender], 40, "지난번 이 보낸 사람의 메일을 넣은 과제")
+        add(state["senders"][sender], W["sender"], "지난번 이 보낸 사람의 메일을 넣은 과제", "sender")
     words_subject = {w.lower() for w in _WORD.findall(clean_subject(subject))} - _STOP
     words_body = {w.lower() for w in _WORD.findall(parsed.get("text", "")[:4000])} - _STOP
     tags: dict[str, list[str]] = {}
@@ -391,12 +431,12 @@ def candidates(conn: sqlite3.Connection, parsed: dict[str, Any], state: dict[str
         hit_subject = title_words & words_subject
         hit_body = (title_words & words_body) - hit_subject
         if hit_subject:
-            add(pid, 25 * len(hit_subject), "제목에 과제 이름 낱말 " + " · ".join(sorted(hit_subject))[:60])
+            add(pid, W["subject_words"] * len(hit_subject), "제목에 과제 이름 낱말 " + " · ".join(sorted(hit_subject))[:60], "subject_words", len(hit_subject))
         if len(hit_body) >= 2:
-            add(pid, 6 * len(hit_body), "본문에 과제 이름 낱말 " + " · ".join(sorted(hit_body))[:60])
+            add(pid, W["body_words"] * len(hit_body), "본문에 과제 이름 낱말 " + " · ".join(sorted(hit_body))[:60], "body_words", len(hit_body))
         hit_tags = {t for t in tags.get(pid, []) if t and (t in words_subject or t in words_body)}
         if hit_tags:
-            add(pid, 10 * len(hit_tags), "태그 " + " · ".join(sorted(hit_tags))[:60])
+            add(pid, W["tag"] * len(hit_tags), "태그 " + " · ".join(sorted(hit_tags))[:60], "tag", len(hit_tags))
     people = [parsed.get("from", {})] + list(parsed.get("to", [])) + list(parsed.get("cc", []))
     names = {p.get("name", "").strip() for p in people if p.get("name")}
     from .settings import leader_name
@@ -405,15 +445,18 @@ def candidates(conn: sqlite3.Connection, parsed: dict[str, Any], state: dict[str
     if names:
         marks = ",".join("?" * len(names))
         for row in conn.execute(f"SELECT project_id, name FROM project_owner WHERE name IN ({marks})", list(names)):
-            add(row["project_id"], 15, f"담당 {row['name']}")
+            add(row["project_id"], W["owner"], f"담당 {row['name']}", "owner")
         for row in conn.execute(f"SELECT project_id, person FROM project_partner WHERE person IN ({marks})", list(names)):
-            add(row["project_id"], 12, f"유관부서 {row['person']}")
+            add(row["project_id"], W["partner"], f"유관부서 {row['person']}", "partner")
         for iid, leader in intake_leaders.items():
             if leader in names:
-                add(iid, 20, f"요청자 {leader}")
+                add(iid, W["requester"], f"요청자 {leader}", "requester")
     order = sorted(scores, key=lambda pid: (-scores[pid], projects[pid]["status"] in ("done",), pid))[:3]
+    if order and scores[order[0]] < rule["threshold"]:
+        return []   # 499 — 1순위 점수가 문턱 아래면 "후보 없음"(엉뚱한 후보를 내지 않는다)
     return [{"project_id": pid, "title": projects[pid]["title"], "score": round(scores[pid], 1),
-             "reasons": reasons.get(pid, []), "kind": projects[pid].get("kind", "project")} for pid in order]
+             "reasons": reasons.get(pid, []), "kind": projects[pid].get("kind", "project"),
+             "parts": {k: round(v, 1) for k, v in parts.get(pid, {}).items()}} for pid in order]
 
 
 # ── 초안 만들기 ────────────────────────────────────────────────────────
@@ -987,7 +1030,7 @@ def _log_decision(draft: dict[str, Any], decision: str, who: str) -> None:
     chosen = draft.get("project_id") if decision in MAPPED_DECISIONS else ""
     _log({"event": "decision", "decision": decision, "who": who, "draft": draft["id"], "mail_date": draft["date"],
           "subject": draft["subject"], **draft.get("features", {}),
-          "candidates": [{"project_id": c["project_id"], "score": c["score"], "reasons": c["reasons"]} for c in cands],
+          "candidates": [{"project_id": c["project_id"], "score": c["score"], "reasons": c["reasons"], "parts": c.get("parts") or {}} for c in cands],
           "chosen_project": chosen, "chosen_rank": draft.get("saved_rank", 0) if chosen else None,
           "attachments_saved": draft.get("saved_attachments")})
 
@@ -1061,6 +1104,112 @@ def log_stats() -> dict[str, Any]:
             "senders": senders,
             "hit": {"mapped": len(mapped), "top1": top1, "top3": top3, "outside": len(mapped) - top3,
                     "top1_rate": rate(top1), "top3_rate": rate(top3), "outside_rate": rate(len(mapped) - top3), "misses": misses}}
+
+
+# ── 499 후보 규칙 점검 — 반출 없이 앱 안에서 집계 · 규칙 후보를 쌓인 기록에 다시 매겨 비교 ─────────────────────
+
+def _units(candidate: dict[str, Any]) -> dict[str, float]:
+    """후보 하나의 까닭 종류별 개수 — 499 이후 기록은 parts 그대로, 그 전 기록은 까닭 글에서 되짚는다."""
+    if candidate.get("parts"):
+        return {k: float(v) for k, v in candidate["parts"].items()}
+    out: dict[str, float] = {}
+    for reason in candidate.get("reasons") or []:
+        for kind, prefix, _ in sorted(REASON_KINDS, key=lambda x: -len(x[1])):
+            if reason.startswith(prefix):
+                n = 1
+                if kind in ("subject_words", "body_words", "tag"):
+                    n = max(1, len(reason[len(prefix):].split(" · ")))
+                out[kind] = out.get(kind, 0) + n
+                break
+    return out
+
+
+def _last_decisions() -> list[dict[str, Any]]:
+    last: dict[str, dict[str, Any]] = {}
+    for row in log_rows():
+        last[row.get("draft") or str(len(last))] = row
+    return list(last.values())
+
+
+def _replay(rows: list[dict[str, Any]], weights: dict[str, float], threshold: float) -> dict[str, Any]:
+    """기록된 후보(최대 3)를 이 규칙으로 다시 매긴다 — 1순위가 고른 과제면 맞힘, 문턱 아래면 "후보 없음"."""
+    mapped = top1 = none = none_was_wrong = 0
+    for row in rows:
+        if row["decision"] not in MAPPED_DECISIONS or not row.get("chosen_project"):
+            continue
+        mapped += 1
+        scored = sorted(((sum(weights.get(k, 0) * n for k, n in _units(c).items()), c["project_id"]) for c in row.get("candidates") or []),
+                        key=lambda x: -x[0])
+        if not scored or scored[0][0] < threshold or scored[0][0] <= 0:
+            none += 1
+            if row.get("chosen_rank") != 1:
+                none_was_wrong += 1
+            continue
+        if scored[0][1] == row["chosen_project"]:
+            top1 += 1
+    return {"mapped": mapped, "top1": top1, "top1_rate": round(top1 / mapped, 2) if mapped else None,
+            "none": none, "none_was_wrong": none_was_wrong}
+
+
+def rule_check() -> dict[str, Any]:
+    rows = _last_decisions()
+    mapped = [r for r in rows if r["decision"] in MAPPED_DECISIONS and r.get("chosen_project")]
+    # A1 — 까닭별: 1순위 후보가 그 까닭을 가졌을 때 몇 번 · 몇 번 맞았나
+    kinds = {kind: {"kind": kind, "label": label, "seen": 0, "hit": 0} for kind, _, label in REASON_KINDS}
+    for r in mapped:
+        cands = r.get("candidates") or []
+        if not cands:
+            continue
+        for kind in _units(cands[0]):
+            if kind in kinds:
+                kinds[kind]["seen"] += 1
+                kinds[kind]["hit"] += 1 if r.get("chosen_rank") == 1 else 0
+    by_reason = [{**v, "rate": round(v["hit"] / v["seen"], 2) if v["seen"] else None} for v in kinds.values() if v["seen"]]
+    by_reason.sort(key=lambda x: (x["rate"] if x["rate"] is not None else 1, -x["seen"]))
+    # A2 — 자주 헷갈리는 짝(과제 번호만)
+    pairs: dict[tuple[str, str], int] = {}
+    for r in mapped:
+        cands = r.get("candidates") or []
+        top = cands[0]["project_id"] if cands else "(후보 없음)"
+        if top != r["chosen_project"]:
+            pairs[(top, r["chosen_project"])] = pairs.get((top, r["chosen_project"]), 0) + 1
+    confusions = [{"suggested": a, "chosen": b, "count": n} for (a, b), n in sorted(pairs.items(), key=lambda x: -x[1])[:10]]
+    # A3 — 관련 없음 유형
+    ignored = [r for r in rows if r["decision"] == "관련 없음"]
+    flags = {"is_list": "메일링(List-Id)", "is_auto": "자동 발송", "is_invite": "회의 초대", "is_reply": "회신", "is_forward": "전달"}
+    ignored_types = [{"key": k, "label": label, "count": sum(1 for r in ignored if r.get(k))} for k, label in flags.items()]
+    domains: dict[str, int] = {}
+    for r in ignored:
+        d = r.get("from_domain") or "(없음)"
+        domains[d] = domains.get(d, 0) + 1
+    # B — 규칙 후보 다시 매기기
+    current = rules()
+    variants = []
+    for v in RULE_VARIANTS:
+        weights = dict(DEFAULT_WEIGHTS) if v["key"] != "current" else dict(current["weights"])
+        weights.update(v.get("weights") or {})
+        threshold = v.get("threshold", current["threshold"] if v["key"] == "current" else 0)
+        variants.append({"key": v["key"], "label": v["label"], "applied": current["variant"] == v["key"] or (v["key"] == "current"),
+                         **_replay(rows, weights, threshold)})
+    return {"decisions": len(rows), "mapped": len(mapped), "by_reason": by_reason, "confusions": confusions,
+            "ignored": len(ignored), "ignored_types": ignored_types,
+            "ignored_domains": [{"domain": d, "count": n} for d, n in sorted(domains.items(), key=lambda x: -x[1])[:8]],
+            "variants": variants, "rule": current}
+
+
+def apply_rule(key: str) -> dict[str, Any]:
+    """[이 규칙 쓰기] — 고른 규칙 후보를 앞으로의 후보 계산에 쓴다("default" 면 처음 규칙으로)."""
+    if key == "default":
+        _write_json(_rules_path(), {"variant": "default"})
+        return rules()
+    found = next((v for v in RULE_VARIANTS if v["key"] == key and key != "current"), None)
+    if not found:
+        raise MailDraftError("규칙 후보가 올바르지 않습니다.")
+    weights = dict(DEFAULT_WEIGHTS)
+    weights.update(found.get("weights") or {})
+    _write_json(_rules_path(), {"variant": key, "weights": weights, "threshold": found.get("threshold", 0),
+                                "at": clock.now().isoformat(timespec="seconds")})
+    return rules()
 
 
 # ── 정리 ──────────────────────────────────────────────────────────────

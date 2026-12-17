@@ -8,7 +8,7 @@ import { getMe, isManager } from "../me";
 const canUseMail = () => isManager() || (getMe().role === "member" && !!getMe().name);
 import { notifyError, notifyInfo } from "../notify";
 import { projectLink } from "../nav";
-import type { MailDraft, MailDraftListing, MailFetchJob, MailHitStats, Project, StatusInfo } from "../types";
+import type { MailDraft, MailDraftListing, MailFetchJob, MailHitStats, MailRuleCheck, Project, StatusInfo } from "../types";
 import IconTitle from "./IconTitle";
 
 /**
@@ -283,7 +283,59 @@ function HitRate({ hit, titles }: { hit: MailHitStats; titles: Map<string, strin
         </div>
       )}
       <p className="hint">과제를 고른 메일(진행일지로 저장 · 이미 반영)만 셉니다. 틀린 예는 최근 10건 — 후보 규칙을 고칠 자료입니다(484).</p>
+      <RuleCheck />
     </details>
+  );
+}
+
+/** 499 — 후보 규칙 점검: 분류 기록을 반출하지 않고 앱 안에서 — 까닭별 맞힘률 · 헷갈리는 짝 · 관련 없음 유형 · 규칙 후보 다시 매기기 */
+function RuleCheck() {
+  const [data, setData] = useState<MailRuleCheck | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.mailRuleCheck().then(setData).catch(() => setData(null)); }, []);
+  const pct = (rate: number | null) => (rate === null ? "-" : `${Math.round(rate * 100)}%`);
+  if (!data) return null;
+  const apply = async (key: string) => {
+    setBusy(true);
+    try { setData(await api.applyMailRule(key)); notifyInfo(key === "default" ? "처음 규칙으로 되돌렸습니다." : "이 규칙으로 후보를 매깁니다 — 다음 가져오기부터."); }
+    catch (err) { notifyError((err as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="rule-check" data-testid="mail-rule-check">
+      <h4>후보 규칙 점검 <span className="muted">— 분류 기록 {data.decisions}건(과제를 고른 것 {data.mapped} · 관련 없음 {data.ignored}) · 기록은 이 PC 밖으로 나가지 않습니다</span></h4>
+      <div className="rule-check-grid">
+        <div>
+          <b>까닭별 맞힘률</b> <span className="muted">— 1순위 후보의 까닭이 그것일 때</span>
+          <table className="grid rule-table"><tbody>
+            {data.by_reason.map((r) => <tr key={r.kind}><td>{r.label}</td><td className="num">{r.hit}/{r.seen}</td><td className="num"><b>{pct(r.rate)}</b></td></tr>)}
+            {data.by_reason.length === 0 && <tr><td className="muted">아직 기록이 없습니다.</td></tr>}
+          </tbody></table>
+        </div>
+        <div>
+          <b>자주 헷갈리는 짝</b> <span className="muted">— 권한 과제 → 고른 과제</span>
+          <table className="grid rule-table"><tbody>
+            {data.confusions.map((c) => <tr key={`${c.suggested}-${c.chosen}`}><td>{c.suggested} → {c.chosen}</td><td className="num">{c.count}번</td></tr>)}
+            {data.confusions.length === 0 && <tr><td className="muted">없음</td></tr>}
+          </tbody></table>
+          <b>관련 없음 유형</b>
+          <p className="hint">{data.ignored_types.filter((t) => t.count).map((t) => `${t.label} ${t.count}`).join(" · ") || "-"}
+            {data.ignored_domains.length > 0 && <> · 보낸 곳 {data.ignored_domains.map((d) => `${d.domain} ${d.count}`).join(" · ")}</>}</p>
+        </div>
+      </div>
+      <b>규칙 후보 다시 매기기</b> <span className="muted">— 쌓인 기록에 규칙마다 다시 적용한 1순위 맞힘률. "후보 없음"은 점수가 약해 후보를 내지 않은 것(그중 원래 틀렸던 것)</span>
+      <table className="grid rule-table" data-testid="mail-rule-variants"><tbody>
+        {data.variants.map((v) => (
+          <tr key={v.key} className={v.applied && v.key !== "current" ? "on" : ""}>
+            <td>{v.label}{v.key === "current" && <span className="muted"> ({data.rule.variant === "default" ? "처음 규칙" : "고른 규칙"})</span>}</td>
+            <td className="num"><b>{pct(v.top1_rate)}</b> <span className="muted">{v.top1}/{v.mapped}</span></td>
+            <td className="num muted">후보 없음 {v.none}{v.none ? ` (틀렸던 것 ${v.none_was_wrong})` : ""}</td>
+            <td>{v.key !== "current" && <button type="button" className="ghost small" disabled={busy || data.rule.variant === v.key} data-testid={`mail-rule-apply-${v.key}`} onClick={() => void apply(v.key)}>
+              {data.rule.variant === v.key ? "쓰는 중" : "이 규칙 쓰기"}</button>}</td>
+          </tr>
+        ))}
+      </tbody></table>
+      {data.rule.variant !== "default" && <button type="button" className="link-button" disabled={busy} onClick={() => void apply("default")}>처음 규칙으로 되돌리기</button>}
+    </div>
   );
 }
 

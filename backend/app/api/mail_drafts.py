@@ -133,6 +133,26 @@ def stats(request: Request) -> dict:
     return svc.log_stats()
 
 
+@router.get("/rules")
+def rule_check(request: Request) -> dict:
+    """499 — 후보 규칙 점검(까닭별 맞힘률 · 헷갈리는 짝 · 관련 없음 유형 · 규칙 후보 다시 매기기)."""
+    _manager(request)
+    return svc.rule_check()
+
+
+class RuleIn(BaseModel):
+    key: str
+
+
+@router.put("/rules")
+def apply_rule(payload: RuleIn, request: Request) -> dict:
+    user = _manager(request)
+    if user.role == who.MEMBER:
+        raise HTTPException(status_code=403, detail="후보 규칙은 팀장이 고릅니다(팀 공통).")
+    _run(lambda: svc.apply_rule(payload.key))
+    return svc.rule_check()
+
+
 @router.put("/options")
 def put_options(payload: OptionsIn, request: Request) -> dict:
     _manager(request)
