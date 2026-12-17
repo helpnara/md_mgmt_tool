@@ -21,7 +21,7 @@ export default function MailFetchCard() {
       <IconTitle icon={Inbox}>메일 가져오기</IconTitle>
       <p className="hint">메일 초안함의 [새 메일 가져오기] 방식 · 기본 기간. 메일 서버 주소 · 계정은 서버 PC 의 [메일 서버 연결]에서.</p>
       {!options ? <p className="muted loading-line" role="status">불러오는 중…</p> : (
-        <div className="filters">
+        <div className="mail-fetch-options">
           <label className="check-label"><input type="radio" name="mail-mode-set" checked={options.fetch_mode === "manual"}
             onChange={() => save({ fetch_mode: "manual" })} /> 누를 때만(수동)</label>
           <label className="check-label" title="분류 기록이 쌓여 규칙이 자리 잡은 뒤 켭니다(474)">

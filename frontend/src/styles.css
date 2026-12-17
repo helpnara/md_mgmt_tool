@@ -4406,7 +4406,7 @@ button.chip:is(.on, [aria-pressed="true"], [aria-selected="true"]) :is(b, .muted
 .intake-table.fixed-cols col.col-intake-id { width: 112px; }
 .intake-table.fixed-cols col.col-title { width: auto; }
 .intake-table.fixed-cols col.col-leader { width: 124px; }
-.intake-table.fixed-cols col.col-reviewers { width: 116px; }
+.intake-table.fixed-cols col.col-reviewers { width: 140px; }   /* 496 — 네 명이면 두 명씩 두 줄 */
 .intake-table.fixed-cols col.col-class { width: 168px; }
 .intake-table.fixed-cols col.col-priority { width: 76px; }
 .intake-table.fixed-cols col.col-precheck { width: 90px; }
@@ -4594,3 +4594,18 @@ main h1, main h2, main h3 { letter-spacing: -0.015em; }
 .mail-bulk .project-picker { flex: 1 1 100%; }
 .mail-bulk .project-picker > input { flex: 1 1 auto; width: auto; min-width: 0; }
 .mail-bulk .project-picker-list { width: 100%; }
+
+/* 496 — 과제접수 목록: 소속은 이름 아래 한 줄로(끊지 않음) · 검토 담당 이름은 줄이 바뀌어도 왼쪽 끝이 맞게(앞 여백 대신 뒤 여백) ·
+   성격 · 분류는 두 줄(성격 / 분류) 말줄임 없이 */
+.intake-table.fixed-cols td.col-leader .leader-team { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.intake-table.fixed-cols td.wrap-cell .name-chunk + .name-chunk { margin-left: 0; }
+.intake-table.fixed-cols td.wrap-cell .name-chunk { margin-right: 4px; }
+.intake-table.fixed-cols > tbody > tr > td.class-cell { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
+.intake-table.fixed-cols td.class-cell .class-line { display: block; }
+
+/* 496 — 카드 안 설명(.hint)이 입력 칸 · 줄 바로 아래에 붙어 있던 곳(0 ~ 5px)을 제목 아래와 같은 간격으로 */
+.card :is(input, select, textarea, .form-row, .people-panel-head, .filters, .llm-options) + :is(p, div, span, small).hint { margin-top: var(--title-desc-gap); }
+/* 478 · 496 — [연동] 메일 가져오기: 좁은 카드에서 고르기 단추 글씨가 세로로 꺾이던 것 → 한 줄에 하나씩 */
+.mail-fetch-options { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-top: var(--title-desc-gap); }
+.mail-fetch-options .check-label { white-space: nowrap; }
+.mail-fetch-options .inline-label { white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; }

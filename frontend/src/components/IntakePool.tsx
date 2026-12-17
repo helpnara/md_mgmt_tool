@@ -487,11 +487,13 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
                     <td className="col-leader wrap-cell">
                       {item.leader ?? <span className="muted">{DASH}</span>}
                       {splitPeople(item.leader ?? "").map((name) => <LeftTag key={name} name={name} />)}
-                      {item.leader_team && <span className="muted"> · {item.leader_team}</span>}
+                      {/* 496 — 소속은 이름 아래 한 줄(팀명이 두 줄로 끊기지 않게) */}
+                      {item.leader_team && <span className="muted leader-team" title={item.leader_team}>{item.leader_team}</span>}
                     </td>
                     <ReviewersCell names={item.reviewers ?? []} />
-                    <td className="muted col-class c-class clip" title={[item.nature, item.category].filter(Boolean).join(" · ") || undefined}>
-                      {[item.nature, item.category].filter(Boolean).join(" · ") || DASH}
+                    {/* 496 — 성격 · 분류는 두 줄(성격 / 분류)로 말줄임 없이 */}
+                    <td className="muted col-class c-class class-cell" title={[item.nature, item.category].filter(Boolean).join(" · ") || undefined}>
+                      {item.nature || item.category ? <>{item.nature && <span className="class-line">{item.nature}</span>}{item.category && <span className="class-line">{item.category}</span>}</> : DASH}
                     </td>
                     <td className="one-line">{item.priority ? <span className={`priority priority-${item.priority}`}>{item.priority}</span> : <span className="muted">{DASH}</span>}</td>
                     {/* 사전점검 — 다 매겼으면 점수와 구간 점, 매기는 중이면 7/10 (TODO 155) */}
