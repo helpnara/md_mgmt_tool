@@ -4688,7 +4688,8 @@ li.entry .entry-date { word-break: keep-all; }
 .empty:has(> .empty-state) { padding: 0; }
 :is(.empty-card, .empty-roadmap) > .empty-state + .hint { text-align: center; }
 /* 503 U4 — 홈 [오늘 한 일 적기] */
-.home-head .quick-entry-open { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.home-head .quick-entry-open { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; height: var(--control-h); align-self: flex-end; }
+.home-head .quick-entry { align-self: flex-end; }
 .home-head .quick-entry { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
 .home-head .quick-entry .project-picker input { min-width: 260px; }
 .quick-entry-label { font-size: var(--fs-sm); color: var(--muted); }
