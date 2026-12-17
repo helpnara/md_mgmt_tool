@@ -299,10 +299,6 @@ export default function BackupCard() {
               : <>되살리기 점검 실패 — {status.check.message}</>)
             : "아직 되살리기 점검을 하지 않았습니다"}
           {` · ${status.check_every_days ?? 30}일마다 저절로 점검`}
-          {" "}<button type="button" className="ghost small" disabled={checking || busy} data-testid="backup-check-now" onClick={async () => {
-            setChecking(true);
-            try { await api.backupCheck(); load(); } catch (err) { setError((err as Error).message); } finally { setChecking(false); }
-          }}>{checking ? "점검 중…" : "지금 점검"}</button>
         </p>
       )}
       {/* 504 — 되살리기 점검은 백업 파일을 끝까지 읽는다(몇 GB 면 몇 분). 무엇을 하는 중인지 · 얼마나 읽었는지 */}
@@ -310,6 +306,13 @@ export default function BackupCard() {
       <RunningLine active={checking} runKey="backup-check" label="되살리기 점검" />
 
       <div className="form-actions">
+        {/* 505 — [지금 점검]은 늘 이 줄에(전에는 점검 결과 글 끝에 붙어 있어, 그 줄이 안 그려지면 단추도 없었다) */}
+        <button type="button" className="ghost" disabled={checking || busy || !status?.enabled} data-testid="backup-check-now"
+          title={status?.enabled ? "가장 새 백업 파일을 열어 끝까지 읽어 봅니다(되살릴 수 있는지)" : "백업 폴더를 정하고 저장하면 쓸 수 있습니다"}
+          onClick={async () => {
+            setChecking(true);
+            try { await api.backupCheck(); load(); } catch (err) { setError((err as Error).message); } finally { setChecking(false); }
+          }}>{checking ? "점검 중…" : "지금 점검"}</button>
         <button className="ghost" disabled={busy || !status?.enabled} onClick={async () => {
           setBusy(true);
           setBackingUp(true);
