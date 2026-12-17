@@ -4564,6 +4564,7 @@ async function main() {
     const made = await api.post("/api/projects", { title: "자체 스마트 과제", type: meta.classified_type, body: "## 과제 개요\n\n현장 요청으로 바로 세운 과제\n" });
     await api.post(`/api/projects/${made.id}/entries`, { date: "2026-09-20", title: "현장 확인", body: "## 내용\n\n라인 3 확인\n" });
     await go(`#/projects/${made.id}`);
+    await page.locator("[data-testid=project-more]").click();   // 494 — [⋯] 메뉴 안
     await page.getByRole("button", { name: "접수로 되돌리기" }).click();
     await page.waitForTimeout(500);
     const panel = page.locator(".demote-panel");
@@ -4586,6 +4587,7 @@ async function main() {
     const made = await api.post("/api/projects", { title: "보고한 스마트 과제", type: meta.classified_type });
     await api.post(`/api/projects/${made.id}/reports/draft`, { report_date: "2026-09-15", audience: "팀 주간회의" });
     await go(`#/projects/${made.id}`);
+    await page.locator("[data-testid=project-more]").click();   // 494 — [⋯] 메뉴 안
     await page.getByRole("button", { name: "접수로 되돌리기" }).click();
     await page.waitForTimeout(500);
     const panel = page.locator(".demote-panel");
@@ -4918,7 +4920,11 @@ async function main() {
     equal(await bgOf(freeze), "rgb(111, 67, 30)", "[보고 확정] 은 갈색");
     await readable(freeze, "[보고 확정]");
     const save = page.locator(".report-editor button.ghost", { hasText: "저장" }).first();
-    if (await save.count()) equal(await bgOf(save), "rgb(255, 255, 255)", "보고 편집기의 [저장] 은 흰 단추 그대로");
+    // 고친 것이 없으면 [저장]은 꺼져 있어 회색(neutral-200 — 486 쿨 그레이) — 채운 색(보라 · 갈색 · 남색)이 아니면 된다
+    if (await save.count()) {
+      const bg = await bgOf(save);
+      expect(bg === "rgb(255, 255, 255)" || (await save.isDisabled() && bg === "rgb(225, 229, 235)"), `보고 편집기의 [저장] 은 흰 단추 그대로 — ${bg}`);
+    }
   });
 
   await check("착수는 갈색, 삭제는 빨간 테두리, 고른 보기는 채우지 않는다 (189)", async () => {
@@ -4927,8 +4933,10 @@ async function main() {
     const promote = page.getByRole("button", { name: "착수 · 과제로 승격" }).first();
     equal(await bgOf(promote), "rgb(111, 67, 30)", "[착수 · 과제로 승격] 은 갈색");
     await readable(promote, "[착수 · 과제로 승격]");
-    const del = page.locator("button.ghost.danger").first();
-    equal(await del.evaluate((el) => getComputedStyle(el).borderTopColor), "rgb(200, 0, 3)", "삭제 단추에 빨간 테두리 (251 — Nimbus danger)");
+    // 494 — 머리의 [삭제]는 [⋯] 메뉴 맨 아래 빨간 글(테두리 없음)
+    await page.locator("[data-testid=intake-more]").click();
+    const del = page.locator(".more-menu-danger button.danger").first();
+    equal(await del.evaluate((el) => getComputedStyle(el).color), "rgb(200, 0, 3)", "메뉴의 [삭제]는 빨간 글 (251 — Nimbus danger)");
     await readable(del, "[삭제]");
     await go("#/projects");
     const active = page.locator(".view-switch button.active").first();
@@ -5081,6 +5089,7 @@ async function main() {
       equal(await page.locator(".toast, .form-error").count(), 0, "Ctrl+S 에 오류 표시가 떴다");
       equal(pageErrors.length, errorsBefore, `Ctrl+S 가 요청을 보냈다: ${JSON.stringify(pageErrors.slice(errorsBefore))}`);
       // 복사 — 비보안 컨텍스트(LAN 주소)라 clipboard API 가 없다. 영어 TypeError 가 아니라 복사되거나 한국어 안내여야 한다.
+      await page.locator("[data-testid=report-more]").click();   // 494 — 앞에서 본문을 눌러 메뉴가 닫혔다 → 다시 연다
       await page.locator(".report-editor").getByRole("button", { name: "엑셀 셀로 복사", exact: true }).click();
       await page.waitForTimeout(400);
       const copyNote = (await page.locator(".report-editor .notice, .report-editor .form-error").allInnerTexts()).join(" ");
@@ -8040,7 +8049,7 @@ async function main() {
         const info = await table.evaluate((t) => ({
           table: t.getBoundingClientRect().width, box: (t.closest(".table-scroll") ?? t.parentElement).getBoundingClientRect().width,
           tallHead: [...t.querySelectorAll("thead th")].filter((th) => th.offsetParent && th.getBoundingClientRect().height > 48).map((th) => th.innerText),
-          tallCells: [...t.querySelectorAll("tbody td:not(.fill-col):not(.wrap-cell):not(.id-wrap)")].filter((td) => td.offsetParent && td.scrollHeight > 0 && getComputedStyle(td).whiteSpace !== "nowrap").length,
+          tallCells: [...t.querySelectorAll("tbody td:not(.fill-col):not(.wrap-cell):not(.id-wrap):not(.class-cell)")].filter((td) => td.offsetParent && td.scrollHeight > 0 && getComputedStyle(td).whiteSpace !== "nowrap").length,
           // 469 — 번호 · 과제명 · 이름 칸끼리 글자가 겹치지 않는다
           overlaps: [...t.querySelectorAll("tbody tr")].filter((tr) => {
             const id = tr.querySelector("td.intake-id a"), title = tr.querySelector("td.fill-col a");
