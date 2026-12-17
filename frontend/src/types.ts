@@ -485,6 +485,8 @@ export interface AppSettings {
   anonymize_rules?: { rules: AnonymizeRule[]; patterns?: { kind: string; regex: string; to: string }[] } | null;
   /** 자동 백업에서 첨부를 빼고 문서만 (TODO 202 · 197 ③) — 서버가 아직 모르면 없다 */
   backup_skip_assets?: boolean;
+  /** 503 S3 — 둘째 백업 위치(서버 PC 만) */
+  backup_dir2?: string;
   /** 이전 버전을 남기지 못한 문서 (TODO 206 ㉕) — 읽을 때만 온다 */
   version_keep_failures?: VersionKeepFailure[];
 }
@@ -737,6 +739,12 @@ export interface BackupStatus {
   recent: { name: string; size_bytes: number; at: string }[];
   /** 336 — skipped: 백업하는 동안 옮겨져 다시 써도 빠진 파일 수 */
   last: { at: string; ok: boolean; file?: string; error?: string; skipped?: number } | null;
+  /** 503 S2 — 되살릴 수 있는지 점검(30일마다 · [지금 점검]) */
+  check?: { at: string; ok: boolean; file?: string; files?: number; docs?: number; message?: string; reason?: string } | null;
+  check_every_days?: number;
+  /** 503 S3 — 백업 폴더가 데이터와 같은 디스크 · 둘째 위치 */
+  same_disk?: boolean;
+  second?: { directory: string; reachable: boolean; count: number; same_disk: boolean; last: { at: string; ok: boolean; file?: string; error?: string } | null } | null;
 }
 
 /** 홈(첫 화면) 집계 (TODO 56). 연도 기준이 둘이라는 점은 home.py 주석 참고. */

@@ -38,6 +38,8 @@ export default function BackupCard() {
   const [hours, setHours] = useState("24");
   // 자동 백업에서 첨부를 빼고 문서만 (TODO 202 · 197 ③) — 첨부가 GB 면 한 벌이 너무 크다
   const [skipAssets, setSkipAssets] = useState(false);
+  const [dir2, setDir2] = useState("");   // 503 S3 — 둘째 백업 위치
+  const [checking, setChecking] = useState(false);
   // 마지막으로 불러온 값 — 이것과 다르면 "저장 안 함" (TODO 211 ②)
   const [saved, setSaved] = useState<Record<string, unknown> | null>(null);
   // 목록은 최근 세 줄만. 나머지는 눌러서 편다.
@@ -66,14 +68,16 @@ export default function BackupCard() {
         setMonthly(loaded.monthly);
         setHours(loaded.hours);
         setSkipAssets(skip);
-        setSaved({ dir: data.directory, ...loaded, skipAssets: skip });
+        const second = String(settings?.backup_dir2 ?? "");
+        setDir2(second);
+        setSaved({ dir: data.directory, dir2: second, ...loaded, skipAssets: skip });
       })
       .catch((err: Error) => setError(err.message));
   }, []);
 
   useEffect(load, [load]);
   // 고치다 메뉴를 누르면 묻는다 (TODO 211 ②)
-  useEditedUnsaved("settings:backup", { dir, keep, weekly, monthly, hours, skipAssets }, saved, busy);
+  useEditedUnsaved("settings:backup", { dir, dir2, keep, weekly, monthly, hours, skipAssets }, saved, busy);
 
   // 칸 옆에서 먼저 (TODO 214 U4 · U5)
   const problems = {
@@ -92,6 +96,7 @@ export default function BackupCard() {
     try {
       await api.saveSettings({
         backup_dir: dir.trim(),
+        backup_dir2: dir2.trim(),
         backup_keep: Number(keep),
         backup_keep_weekly: Number(weekly),
         backup_keep_monthly: Number(monthly),
@@ -270,6 +275,36 @@ export default function BackupCard() {
       <p className="hint">
         <b>백업 폴더를 데이터 폴더 안에 둘 수 없습니다</b> — 백업이 다음 백업에 담겨 계속 커집니다.
       </p>
+      {status?.same_disk && !(status.second && !status.second.same_disk) && (
+        <p className="warn-text" data-testid="backup-same-disk">백업 폴더가 데이터와 <b>같은 디스크</b>에 있습니다 — 그 디스크가 고장 나면 원본과 백업이 함께 사라집니다. 아래 둘째 위치를 다른 디스크로 잡아 주세요.</p>
+      )}
+      {/* 503 S3 — 둘째 백업 위치(외장 디스크 · 공유 폴더). 같은 파일을 한 벌 더, 보관 규칙 같음 */}
+      <label className="grow">
+        둘째 백업 위치 <span className="muted">(선택 — 외장 디스크 · 공유 폴더, 만든 백업을 한 벌 더 복사)</span>
+        <input value={dir2} data-testid="backup-dir2" onChange={(event) => setDir2(event.target.value)} placeholder={"예: E:\\백업2  또는  \\\\공유서버\\백업2"} />
+      </label>
+      {status?.second && (
+        <p className={status.second.last && !status.second.last.ok ? "warn-text" : "hint"} data-testid="backup-second">
+          둘째 위치 {status.second.reachable ? `${status.second.count}개` : "— 닿지 않음"}
+          {status.second.last && (status.second.last.ok ? ` · 마지막 복사 ${status.second.last.at.replace("T", " ")}` : ` · 마지막 복사 실패 — ${status.second.last.error}`)}
+          {status.second.same_disk && " · 데이터와 같은 디스크입니다"}
+        </p>
+      )}
+      {/* 503 S2 — 되살릴 수 있는지 점검: 가장 새 백업을 실제로 열어 파일마다 끝까지 읽는다(30일마다 저절로) */}
+      {status?.enabled && (
+        <p className={status.check && !status.check.ok ? "warn-text" : "hint"} data-testid="backup-check">
+          {status.check
+            ? (status.check.ok
+              ? <>되살릴 수 있음 — {status.check.at.replace("T", " ")} 에 {status.check.file} 을 열어 파일 {status.check.files}개 · 문서 {status.check.docs}개를 끝까지 읽었습니다</>
+              : <>되살리기 점검 실패 — {status.check.message}</>)
+            : "아직 되살리기 점검을 하지 않았습니다"}
+          {` · ${status.check_every_days ?? 30}일마다 저절로 점검`}
+          {" "}<button type="button" className="ghost small" disabled={checking || busy} data-testid="backup-check-now" onClick={async () => {
+            setChecking(true);
+            try { await api.backupCheck(); load(); } catch (err) { setError((err as Error).message); } finally { setChecking(false); }
+          }}>{checking ? "점검 중…" : "지금 점검"}</button>
+        </p>
+      )}
 
       <div className="form-actions">
         <button className="ghost" disabled={busy || !status?.enabled} onClick={async () => {

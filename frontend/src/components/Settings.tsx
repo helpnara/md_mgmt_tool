@@ -12,6 +12,7 @@ import { formatBytes } from "../upload";
 import { isAdmin, isManager } from "../me";
 import MailFetchCard from "./MailFetchCard";
 import MyMailAccountCard from "./MyMailAccountCard";
+import AutostartCard from "./AutostartCard";
 import { useEditedUnsaved } from "../util";
 import AiPromptCard from "./AiPromptCard";
 import ReportTemplateCard from "./ReportTemplateCard";
@@ -354,6 +355,7 @@ export default function Settings({ meta, onSaved, back, query = "" }: { meta: Me
           {isAdmin() && <ModeCard />}
           {/* 업데이트 (TODO 298) */}
           {isAdmin() && <UpdateCard />}
+          {isAdmin() && <AutostartCard />}
           {!isAdmin() && (
             // 팀장 PC (TODO 247) — 서버 운영 칸은 서버 PC 에만 선다
             <div className="card admin-only-note" data-admin-note>

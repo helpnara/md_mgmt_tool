@@ -758,6 +758,9 @@ export const api = {
     request<{ versions: number; documents: number; total_bytes: number; keep_days: number }>(
       "/api/versions/overview",
     ),
+  backupCheck: () => request<NonNullable<BackupStatus["check"]>>("/api/settings/backup/check", { method: "POST" }),
+  autostart: () => request<{ supported: boolean; enabled: boolean; path: string | null }>("/api/settings/autostart"),
+  setAutostart: (enabled: boolean) => request<{ supported: boolean; enabled: boolean; path: string | null }>("/api/settings/autostart", { method: "PUT", body: JSON.stringify({ enabled }) }),
   backupStatus: () => request<BackupStatus>("/api/settings/backup/status"),
   backupNow: () =>
     request<{ file: string; bytes: number; directory: string }>("/api/settings/backup/run", {
