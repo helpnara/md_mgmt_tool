@@ -1605,7 +1605,7 @@ async function main() {
       body: getComputedStyle(document.body).backgroundColor,
       card: getComputedStyle(document.querySelector(".card")).backgroundColor,
     }));
-    equal(look.body, "rgb(246, 246, 246)", "바탕은 연회색 (251 — 예시 영상)");
+    equal(look.body, "rgb(242, 244, 247)", "바탕은 연회색 (251 — 486 안 B 쿨 그레이)");
     equal(look.card, "rgb(255, 255, 255)", "카드는 흰색 + 테두리");
   });
 
@@ -4929,10 +4929,10 @@ async function main() {
     await readable(del, "[삭제]");
     await go("#/projects");
     const active = page.locator(".view-switch button.active").first();
-    expect((await bgOf(active)) !== "rgb(0, 89, 213)", "고른 [표] 가 파랑으로 채워져 있다");
+    expect((await bgOf(active)) !== "rgb(31, 63, 115)", "고른 [표] 가 남색으로 채워져 있다");
     await readable(active, "고른 보기");
     const add = page.getByRole("button", { name: "과제 추가" }).first();
-    equal(await bgOf(add), "rgb(0, 89, 213)", "[과제 추가] 는 파랑 그대로");
+    equal(await bgOf(add), "rgb(31, 63, 115)", "[과제 추가] 는 주색(486 남색) 그대로");
   });
 
   console.log("\n[38] 명부에서 떠난 사람은 팀원역량 맨 아래에 흐리게, 면담 대상에서 빠진다 (TODO 194)");
@@ -7896,6 +7896,8 @@ async function main() {
       equal(await box.getByRole("button", { name: "그만두기" }).count(), 1, "그만두기");
       equal(await page.locator("[data-restore-card] input[type=file]").isDisabled(), true, "도는 동안 파일 고르기 막힘");
     } finally {
+      // 486 뒤 — 가짜 작업을 거둔 다음에도 화면이 그 번호를 한 번 더 물어 404 가 남았다 → 화면을 먼저 떠난 뒤 거둔다
+      await go("#/");
       await page.unroute("**/api/backup/restore/jobs/**");
     }
   });
@@ -8341,9 +8343,24 @@ async function main() {
         return fill ? fill.getBoundingClientRect().width / t.getBoundingClientRect().width : 1;
       });
       expect(ratio < 0.5, `${route} 제목 칸 비율 ${ratio.toFixed(2)}`);
+      // 486 뒤 — 글자가 한 단계 커져 제목 칸(번호 + 이름 두 줄) 때문에 줄 높이가 64px 를 넘는다 → 높이 대신 칸 글의 실제 줄 수로 본다
       const wrapped = await table.evaluate((t) => [...t.querySelectorAll("tbody tr:first-child td:not(.fill-col)")]
-        .filter((td) => td.textContent.trim() && td.getBoundingClientRect().height > 64).length);
-      equal(wrapped, 0, `${route} 줄바꿈된 칸`);
+        .filter((td) => {
+          if (!td.textContent.trim()) return false;
+          // 글자(텍스트 노드)의 줄만 센다 — 딱지 · 단추의 테두리 상자는 빼고, 6px 안의 줄은 같은 줄로
+          const tops = [];
+          const walk = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
+          for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+            if (!node.textContent.trim()) continue;
+            const range = document.createRange(); range.selectNodeContents(node);
+            for (const r of range.getClientRects()) if (r.width > 0) tops.push(r.top);
+          }
+          tops.sort((x, y) => x - y);
+          let lines = 0, last = -999;
+          for (const top of tops) { if (top - last > 6) lines += 1; last = top; }
+          return lines > 1;
+        }).map((td) => `${td.className || "-"}:${td.textContent.trim().slice(0, 24)}(${Math.round(td.getBoundingClientRect().width)}px)`));
+      equal(wrapped.length, 0, `${route} 줄바꿈된 칸 ${wrapped.join(" | ")}`);
     }
   });
 
