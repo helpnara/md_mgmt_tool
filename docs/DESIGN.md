@@ -2515,3 +2515,4 @@ Nuvemshop *Nimbus* 디자인 시스템(MIT)의 **값만** 가져왔다 — 부�
 * **팀 역량 2차 (TODO 292)** — 기록 `team/snapshots/<해>.md`(머리 정보에 비교용 값) · 승계 계획 `team/succession.md` · 육성 목표 `people/<이름>/growth/<해>.md`. 색인하지 않는다(검색 · 내보내기 밖). "시작함" · "됨" 은 경험(구조화 · 확정)의 역량 · 보유 기술 태그로 그때그때 판정(계획의 "됨" 은 파일에도 적음).
 * **팀 역량 3차 (TODO 292)** — 과제 `need_skills`(색인) · 접수 `need_skills`(머리 정보) · 교육 기록 `skills`(색인, 판 24). 후보 · 교육 효과 · 역량 모양은 경험 파일에서 그때그때 계산(팀장만, 역량 모양은 본인도).
 * **503 느린 가족 벤치마킹 (v167)** — 백업 뒤 zip CRC 끝까지 확인 · 30일 되살리기 점검(`check_latest`) · 둘째 백업 위치(`backup_dir2`) · 시작 프로그램 켜기 파일(`services/autostart.py`) · 목록 [더 거르기 ▾](`md-mgmt:list-more` · `intake-more`) · [칸 고르기](`md-mgmt:list-cols`, 빈 칸 저절로 숨김) · `CardIntro` 한 줄 · `EmptyState` 목록 화면 · 홈 `QuickEntry`(`?write=1` → 새 기록 편집기).
+* **504 (v168)** — `_verify_zip` 이 읽은 크기를 0.5초마다 알림 · `/backup/check` 는 `running.track("backup-check")` · 연동 탭은 연결 둘 / 내 계정 · 가져오기 두 줄 · `QuickEntry` 목록은 오른쪽 끝 맞춤 690px.

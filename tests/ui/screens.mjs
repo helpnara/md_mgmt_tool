@@ -10524,11 +10524,16 @@ async function main() {
       await page.locator('.filters select').filter({ hasText: "속성 전체" }).selectOption({ index: 1 });
       await page.locator("[data-testid=list-filter-more]").click();
       equal((await page.locator("[data-testid=list-filter-more] .more-count").innerText()).trim(), "1", "접어도 걸린 조건 수");
+      // 504 — 수 딱지가 흰 바탕에 흰 글자로 안 보이던 것: 바탕이 주색
+      equal(await page.locator("[data-testid=list-filter-more] .more-count").evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(31, 63, 115)", "조건 수 딱지 바탕");
       await page.locator("[data-testid=list-clear]").click();
       // 칸 고르기 — 기록 칸을 숨겼다 되돌린다
       const th = () => page.locator(".project-table thead th.c-entries");
       expect(await th().isVisible(), "기록 칸이 처음에 보임");
       await page.locator("[data-testid=list-cols]").click();
+      // 504 — 체크와 칸 이름이 한 줄(전에는 체크 / 이름이 두 줄로 갈렸다)
+      const rowH = await page.locator("[data-testid=list-cols-panel] label").evaluateAll((els) => Math.max(...els.map((el) => el.getBoundingClientRect().height)));
+      expect(rowH < 30, `칸 고르기 한 줄 높이 ${rowH}`);
       await page.locator("[data-testid=list-cols-panel] label").filter({ hasText: "기록" }).locator("input").uncheck();
       expect(!(await th().isVisible()), "기록 칸을 끄면 숨음");
       expect(await page.locator(".project-table tfoot td.c-entries").evaluate((el) => getComputedStyle(el).display === "none"), "합계 줄도 같이 숨음");

@@ -305,6 +305,9 @@ export default function BackupCard() {
           }}>{checking ? "점검 중…" : "지금 점검"}</button>
         </p>
       )}
+      {/* 504 — 되살리기 점검은 백업 파일을 끝까지 읽는다(몇 GB 면 몇 분). 무엇을 하는 중인지 · 얼마나 읽었는지 */}
+      {checking && <p className="hint" data-testid="backup-check-doing">가장 새 백업 파일을 열어 안의 파일을 하나씩 끝까지 읽어 보는 중입니다 — 백업이 크면 몇 분 걸립니다. 다른 화면을 써도 됩니다.</p>}
+      <RunningLine active={checking} runKey="backup-check" label="되살리기 점검" />
 
       <div className="form-actions">
         <button className="ghost" disabled={busy || !status?.enabled} onClick={async () => {

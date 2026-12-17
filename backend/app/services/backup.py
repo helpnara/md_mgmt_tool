@@ -410,15 +410,27 @@ def _verify_zip(path: Path, expected: int, progress=None) -> int:
         infos = archive.infolist()
         if expected and len(infos) != expected:
             raise OSError(f"백업 zip 을 다시 열어 보니 담은 파일 수가 다릅니다({len(infos)} / {expected}).")
+        # 504 — 큰 백업(몇 GB)은 파일 수만으로는 멈춘 듯 보인다: 읽은 크기도 함께, 0.5초마다 알린다
+        import time
+
+        total_bytes = sum(info.file_size for info in infos)
+        read_bytes = 0
+        last = 0.0
         for index, info in enumerate(infos):
             try:
                 with archive.open(info) as handle:
-                    while handle.read(1 << 20):
-                        pass
+                    while True:
+                        chunk = handle.read(1 << 20)
+                        if not chunk:
+                            break
+                        read_bytes += len(chunk)
+                        if progress and time.monotonic() - last >= 0.5:
+                            last = time.monotonic()
+                            progress(index, len(infos), read_bytes, total_bytes)
             except (zipfile.BadZipFile, zlib.error, OSError, EOFError) as exc:
                 raise OSError(f"백업 zip 안의 파일을 읽을 수 없습니다({info.filename}): {exc}") from exc
-            if progress and (index % 50 == 0 or index + 1 == len(infos)):
-                progress(index + 1, len(infos))
+        if progress:
+            progress(len(infos), len(infos), read_bytes, total_bytes)
     return len(infos)
 
 
@@ -442,7 +454,9 @@ def check_latest(reason: str = "manual") -> dict[str, Any]:
         latest = files[-1]
         result["file"] = latest.name
         try:
-            count = _verify_zip(latest, 0)
+            from . import running
+
+            count = _verify_zip(latest, 0, progress=running.phase(f"{latest.name} 끝까지 읽기"))
             with zipfile.ZipFile(latest) as archive:
                 docs = sum(1 for name in archive.namelist() if name.endswith(".md"))
             result.update({"files": count, "docs": docs})

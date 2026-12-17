@@ -4463,7 +4463,8 @@ button.chip:is(.on, [aria-pressed="true"], [aria-selected="true"]) :is(b, .muted
 .ai-summary .ai-summary-box { background: var(--neutral-50); font: inherit; line-height: 1.6; }
 
 /* 475 — 설정 › 시험: 메일 서버 연결(IMAP) — 두 칸 아래 가로 전체 */
-.llm-test > .mail-card { grid-column: 1 / -1; }
+/* 504 — 연결 카드 둘(사내 LLM · 메일 서버)이 한 줄, 내 메일 계정 · 메일 가져오기가 한 줄. 안내 글은 줄 전체 */
+.llm-test > p.hint { grid-column: 1 / -1; margin: 0; }
 .mail-grid { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 0.7fr); gap: 0 12px; }
 .mail-grid .mail-user { grid-column: span 2; }
 .mail-grid .mail-user, .mail-grid .mail-pass { grid-column: span 1; }
@@ -4678,10 +4679,11 @@ li.entry .entry-date { word-break: keep-all; }
 
 /* 503 U1 · U2 — [더 거르기] 와 [칸 고르기] */
 .more-filters.on { background: var(--bg); }
-.more-count { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: var(--radius-pill); background: var(--primary); color: var(--neutral-0); font-size: var(--fs-2xs); line-height: 18px; text-align: center; font-weight: 600; }
+.more-count { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: var(--radius-pill); background: var(--accent); color: var(--neutral-0); font-size: var(--fs-2xs); line-height: 18px; text-align: center; font-weight: 600; }
 .col-pick-wrap { position: relative; }
 .col-pick-panel { position: absolute; right: 0; top: calc(100% + 4px); z-index: var(--z-dropdown); min-width: 180px; padding: 8px 10px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 6px 18px rgba(16, 24, 40, 0.12); display: flex; flex-direction: column; gap: 4px; }
-.col-pick-panel .check-row { display: flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; }
+.col-pick-panel .check-row { display: flex; flex-direction: row; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; margin: 0; font-weight: 400; }
+.col-pick-panel .check-row input { flex: none; width: auto; margin: 0; }
 .hide-nature .c-nature, .hide-group .c-group, .hide-owners .c-owners, .hide-tags .c-tags,
 .hide-due .c-due, .hide-effect .c-effect, .hide-entries .c-entries, .hide-updated .c-updated { display: none; }
 /* 503 D8 — 목록 화면의 빈 자리도 EmptyState 한 벌. 바깥 .empty 의 여백은 겹치지 않게 */
@@ -4691,5 +4693,7 @@ li.entry .entry-date { word-break: keep-all; }
 .home-head .quick-entry-open { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; height: var(--control-h); align-self: flex-end; }
 .home-head .quick-entry { align-self: flex-end; }
 .home-head .quick-entry { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
-.home-head .quick-entry .project-picker input { min-width: 260px; }
+.home-head .quick-entry .project-picker input { min-width: 320px; }
+/* 504 — 고르는 목록을 1.5배로(이름이 줄바꿈되지 않게). 머리 오른쪽에 있으므로 오른쪽 끝에 맞춰 왼쪽으로 펼친다 */
+.home-head .quick-entry .project-picker-list { left: auto; right: 0; width: min(690px, 92vw); max-height: 480px; }
 .quick-entry-label { font-size: var(--fs-sm); color: var(--muted); }

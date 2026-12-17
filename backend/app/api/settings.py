@@ -319,7 +319,10 @@ def backup_check() -> dict:
     """503 S2 — 가장 새 백업을 실제로 열어 되살릴 수 있는지 본다(파일마다 끝까지 읽는다)."""
     from ..services import backup as backup_svc
 
-    return backup_svc.check_latest(reason="manual")
+    from ..services import running
+
+    with running.track("되살리기 점검", "backup-check"):   # 504 — 무엇을 얼마나 읽었는지 화면에
+        return backup_svc.check_latest(reason="manual")
 
 
 @router.post("/backup/run")

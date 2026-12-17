@@ -49,3 +49,25 @@ def test_autostart_file_on_and_off(client, tmp_path, monkeypatch):
     assert on["enabled"] is True and "run.bat" in text and "/min" in text
     assert client.put("/api/settings/autostart", json={"enabled": False}).json()["enabled"] is False
     assert not (tmp_path / "Startup" / "느린나이테 켜기.cmd").exists()
+
+
+def test_verify_reports_bytes_read(tmp_path):
+    """504 — 큰 백업 점검이 멈춘 듯 보이지 않게: 읽은 크기 / 전체 크기를 알린다(마지막에는 전부)."""
+    path = tmp_path / "big.zip"
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as archive:
+        archive.writestr("a.bin", b"x" * 300_000)
+        archive.writestr("b.md", "가" * 1000)
+    seen = []
+    backup._verify_zip(path, 2, progress=lambda done, total, b=0, bt=0: seen.append((done, total, b, bt)))
+    assert seen[-1] == (2, 2, 303_000, 303_000)
+
+
+def test_check_endpoint_tracks_progress(client, tmp_path):
+    client.post("/api/projects", json={"title": "가"})
+    target = tmp_path / "백업"
+    target.mkdir()
+    client.put("/api/settings", json={"backup_dir": str(target)})
+    assert client.post("/api/settings/backup/run").status_code == 200
+    assert client.post("/api/settings/backup/check").json()["ok"] is True
+    task = client.get("/api/running", params={"key": "backup-check"}).json()["tasks"][-1]
+    assert task["state"] == "done" and "끝까지 읽기" in task["phase"] and task["bytes_total"] > 0

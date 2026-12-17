@@ -395,9 +395,9 @@ export default function Settings({ meta, onSaved, back, query = "" }: { meta: Me
       {tab === "access" && isAdmin() && !searching && <AccessDashboard />}
       {tab === "link" && (isAdmin() || isManager()) && !searching && (
         <div className="settings-grid llm-test">
-          {/* 497 — 사내 LLM 연결 · 메일 가져오기를 한 줄에 짝지어(전에는 둘 다 반쪽으로 혼자), 메일 서버 연결은 아래 한 줄 전체 */}
+          {/* 504 — 연결 둘(사내 LLM · 메일 서버)을 한 줄에, 내 메일 계정 · 메일 가져오기를 한 줄에. 홀로 선 카드 · 빈 칸 없이 */}
           {/* 501 — 공통 접속(서버 PC) 아래에 [내 메일 계정](서버 PC 에서는 팀장 계정) */}
-          {isAdmin() ? <><LlmTestCard part="settings" /><MailFetchCard /><MailTestCard /><MyMailAccountCard /></> : (
+          {isAdmin() ? <><LlmTestCard part="settings" /><MailTestCard /><MyMailAccountCard /><MailFetchCard /></> : (
             <p className="hint" data-admin-note>사내 LLM · 메일 서버 연결(주소 · 키 · 비밀번호)은 서버 PC 에서 설정합니다.</p>
           )}
           {!isAdmin() && <><MyMailAccountCard /><MailFetchCard /></>}
