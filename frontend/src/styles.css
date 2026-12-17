@@ -4585,3 +4585,12 @@ main h1, main h2, main h3 { letter-spacing: -0.015em; }
   .view-tabs > *, .settings-tabs > * { flex: none; }
   main table.grid { display: block; max-width: 100%; overflow-x: auto; }
 }
+
+/* 495 — 과제 고르기 목록: 한 줄로 쓰는 칸 안에 놓여도 긴 이름은 줄바꿈해 딱지와 겹치지 않게. 딱지는 오른쪽 위에 */
+.project-picker-list li { white-space: normal; align-items: flex-start; }
+.project-picker-list li .tag { margin-top: 1px; }
+.project-picker-id { padding-top: 2px; }
+/* 왼쪽 목록 칸(제 안에서 굴러감)의 [고른 n건 →] 고르기 — 목록이 칸 밖으로 나가 잘리지 않게 칸 폭 안에서 */
+.mail-bulk .project-picker { flex: 1 1 100%; }
+.mail-bulk .project-picker > input { flex: 1 1 auto; width: auto; min-width: 0; }
+.mail-bulk .project-picker-list { width: 100%; }

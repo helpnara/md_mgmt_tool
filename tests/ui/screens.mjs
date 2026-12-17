@@ -8237,6 +8237,12 @@ async function main() {
     const pickRow = page.locator("[data-testid=mail-project-input-list] li", { hasText: titleA }).first();
     await pickRow.waitFor({ timeout: 8000 });
     expect((await pickRow.locator(".project-picker-id").innerText()).trim() === seeded.projectA, "작은 번호 + 이름 줄");
+    // 495 — 긴 이름은 줄바꿈되어 딱지와 겹치지 않고, 딱지는 줄마다 하나
+    const overlaps = await page.locator("[data-testid=mail-project-input-list] li").evaluateAll((items) => items.filter((li) => {
+      const title = li.querySelector(".project-picker-title"), tags = li.querySelectorAll(".tag");
+      return tags.length !== 1 || (title && title.getBoundingClientRect().right > tags[0].getBoundingClientRect().left + 1);
+    }).length);
+    equal(overlaps, 0, "이름과 딱지가 겹치거나 딱지가 둘인 줄");
     await pickRow.click();
     expect((await page.locator("[data-testid=mail-project-input-chosen]").innerText()).includes(titleA), "고른 과제 이름이 보임");
     // 485 에서 쓸 두 번째 메일 — 저장 뒤 다음 초안으로 넘어가는지(491)도 이것으로 본다

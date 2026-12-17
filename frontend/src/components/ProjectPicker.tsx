@@ -62,7 +62,10 @@ export default function ProjectPicker({ projects, statuses = [], value, onPick, 
               onMouseDown={(e) => { e.preventDefault(); pick(p); }} onMouseEnter={() => setActive(index)}>
               <small className="project-picker-id">{p.id}</small>
               <span className="project-picker-title">{p.title}</span>
-              {p.kind === "intake" && <span className="tag intake-tag">접수</span>}<span className="tag">{label(p)}</span>
+              {/* 495 — 접수는 딱지 하나("접수" 또는 "접수 · 검토 중")로 — 종류와 상태가 둘 다 "접수"라 반복되었다 */}
+              {p.kind === "intake"
+                ? <span className="tag intake-tag">{label(p) === "접수" ? "접수" : `접수 · ${label(p)}`}</span>
+                : <span className="tag">{label(p)}</span>}
             </li>
           ))}
         </ul>
