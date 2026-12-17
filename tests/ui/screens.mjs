@@ -293,6 +293,8 @@ async function main() {
   page.on("pageerror", (err) => pageErrors.push(String(err)));
   page.on("dialog", (dialog) => dialog.accept());
   await page.addInitScript(CONTRAST_HELPERS);
+  // 503 U1 — 과제 목록의 덜 쓰는 거르기는 접혀 있다. 기존 시험은 펼친 채로 본다(접기는 아래 503 시험에서 따로)
+  await page.addInitScript(() => { try { if (!sessionStorage.getItem("u1-test")) localStorage.setItem("md-mgmt:list-more", "1"); localStorage.setItem("md-mgmt:intake-more", "1"); } catch { /* 없음 */ } });
 
   const seeded = await seed();
 
@@ -10508,6 +10510,32 @@ async function main() {
     } finally {
       await api.patch(`/api/projects/${proj.id}`, { status: "dropped" });
       await fetch(`${BASE}/api/meetings/${meeting.id}`, { method: "DELETE" });
+    }
+  });
+
+  await check("503 U1 · U2 — [더 거르기 ▾]로 덜 쓰는 거르기 접기 · [칸 고르기]로 칸 숨기기", async () => {
+    await page.evaluate(() => { sessionStorage.setItem("u1-test", "1"); localStorage.setItem("md-mgmt:list-more", "0"); localStorage.removeItem("md-mgmt:list-cols"); });
+    try {
+      await go("#/projects?year=all");
+      await page.locator("[data-testid=list-filter-more]").waitFor({ timeout: 8000 });
+      equal(await page.locator('.filters select').filter({ hasText: "속성 전체" }).count(), 0, "접힌 동안 속성 상자");
+      await page.locator("[data-testid=list-filter-more]").click();
+      equal(await page.locator('.filters select').filter({ hasText: "속성 전체" }).count(), 1, "펼친 뒤 속성 상자");
+      await page.locator('.filters select').filter({ hasText: "속성 전체" }).selectOption({ index: 1 });
+      await page.locator("[data-testid=list-filter-more]").click();
+      equal((await page.locator("[data-testid=list-filter-more] .more-count").innerText()).trim(), "1", "접어도 걸린 조건 수");
+      await page.locator("[data-testid=list-clear]").click();
+      // 칸 고르기 — 기록 칸을 숨겼다 되돌린다
+      const th = () => page.locator(".project-table thead th.c-entries");
+      expect(await th().isVisible(), "기록 칸이 처음에 보임");
+      await page.locator("[data-testid=list-cols]").click();
+      await page.locator("[data-testid=list-cols-panel] label").filter({ hasText: "기록" }).locator("input").uncheck();
+      expect(!(await th().isVisible()), "기록 칸을 끄면 숨음");
+      expect(await page.locator(".project-table tfoot td.c-entries").evaluate((el) => getComputedStyle(el).display === "none"), "합계 줄도 같이 숨음");
+      await page.locator("[data-testid=list-cols-panel] button").filter({ hasText: "처음대로" }).click();
+      expect(await th().isVisible(), "처음대로 누르면 다시 보임");
+    } finally {
+      await page.evaluate(() => { sessionStorage.removeItem("u1-test"); localStorage.setItem("md-mgmt:list-more", "1"); localStorage.removeItem("md-mgmt:list-cols"); });
     }
   });
 

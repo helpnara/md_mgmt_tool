@@ -1,4 +1,5 @@
 import TitleIcon from "./TitleIcon";
+import EmptyState from "./EmptyState";
 import { FilePen, Layers } from "lucide-react";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { api } from "../api";
@@ -486,7 +487,7 @@ export default function ReportCandidates({ meta, query }: Props) {
           {items.length === 0 && (
             <tr>
               <td colSpan={readonly ? 7 : 8} className="empty">
-                보고 후보가 없습니다.
+                <EmptyState>보고 후보가 없습니다.</EmptyState>
               </td>
             </tr>
           )}

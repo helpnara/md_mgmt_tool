@@ -1,4 +1,5 @@
 import ReportPeek from "./ReportPeek";
+import EmptyState from "./EmptyState";
 import TitleIcon from "./TitleIcon";
 import { Search } from "lucide-react";
 import { useCallback, useEffect, useState, useMemo } from "react";
@@ -250,13 +251,15 @@ export default function ReportHistory({ meta, query }: Props) {
       {error && <LoadError message={error} onRetry={load} />}
       {items === null && <p className="muted loading-line" role="status">불러오는 중…</p>}
       {items && items.length === 0 && (
-        <p className="empty">
-          {periodProblem
-            ? "기간이 거꾸로라 찾을 수 없습니다 — 위의 기간 끝을 고쳐 주세요."
-            : filtered
-              ? "조건에 맞는 보고가 없습니다."
-              : "아직 만든 보고가 없습니다."}
-        </p>
+        <div className="empty">
+          <EmptyState>
+            {periodProblem
+              ? "기간이 거꾸로라 찾을 수 없습니다 — 위의 기간 끝을 고쳐 주세요."
+              : filtered
+                ? "조건에 맞는 보고가 없습니다."
+                : "아직 만든 보고가 없습니다."}
+          </EmptyState>
+        </div>
       )}
 
       <ol className="history-list">

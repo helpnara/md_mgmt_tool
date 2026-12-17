@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import EmptyState from "./EmptyState";
 import { Star } from "lucide-react";
 import Ico from "./Ico";
 import IntakeStatsCard from "./IntakeStatsCard";
@@ -6,7 +7,7 @@ import { api } from "../api";
 import { isReadonly } from "../readonly";
 import LoadError from "./LoadError";
 import { attempt, notifyError } from "../notify";
-import { useScrollMemory } from "../storage";
+import { storageGet, storageSet, useScrollMemory } from "../storage";
 import { uploadAttachment } from "../upload";
 import { backTarget, screenLink, useAddressBar } from "../nav";
 import type { Intake, IntakeListing, Meta } from "../types";
@@ -98,6 +99,10 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
   const [showStats, setShowStats] = useState(false);
   const [creating, setCreating] = useState(() => new URLSearchParams(query).get("new") === "1");
   const [term, setTerm] = useState(filters.q);
+  // 503 U1 — 덜 쓰는 거르기는 [더 거르기 ▾] 안에(펼침 기억 · 접혀도 걸린 조건 수)
+  const [moreOpen, setMoreOpen] = useState(() => storageGet("md-mgmt:intake-more") === "1");
+  const moreActive = (["status", "nature", "category", "priority", "team", "year", "reviewer"] as const)
+    .filter((key) => (filters as unknown as Record<string, string>)[key]).length;
 
   // 조건 · 찾기를 빨리 바꾸면 앞 요청이 늦게 올 수 있다 — 마지막 것만 (TODO 210 ①)
   const latest = useLatest();
@@ -264,6 +269,7 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
             <option value="closed">판정이 난 것</option>
             <option value="all">전체</option>
           </select>
+          {moreOpen && (<>
           <select value={filters.status} onChange={(e) => set({ status: e.target.value })} aria-label="상태">
             <option value="">상태 전체</option>
             {meta.intake_statuses.map((s) => (
@@ -323,6 +329,7 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
               ))}
             </select>
           )}
+          </>)}
           <label className="check-label picked-filter">
             <input type="checkbox" checked={filters.picked === "1"} onChange={(e) => set({ picked: e.target.checked ? "1" : "" })} />
             <Ico i={Star} filled />착수 후보만
@@ -335,7 +342,7 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
             </button>
           )}
           {/* 468 — 검토 담당으로 거르기(팀장): 사람마다 · 아무도 안 맡은 것 */}
-          {isManager() && (
+          {isManager() && moreOpen && (
             <select value={filters.reviewer} onChange={(e) => set({ reviewer: e.target.value })} aria-label="검토 담당" data-testid="reviewer-filter">
               <option value="">검토 담당 전체</option>
               <option value="none">검토 담당 미지정</option>
@@ -367,6 +374,11 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
             <option value="id">접수 번호순</option>
             <option value="reviewer">검토 담당순</option>
           </select>
+          <button type="button" className={moreOpen ? "ghost small more-filters on" : "ghost small more-filters"} aria-expanded={moreOpen}
+            data-testid="intake-filter-more" title="상태 · 성격 · 분류 · 중요도 · 소속 · 접수 연도 · 검토 담당"
+            onClick={() => { const next = !moreOpen; setMoreOpen(next); storageSet("md-mgmt:intake-more", next ? "1" : "0"); }}>
+            {moreOpen ? "거르기 접기 ▴" : "더 거르기 ▾"}{moreActive > 0 && <b className="more-count">{moreActive}</b>}
+          </button>
           {narrowed && (
             <button
               className="ghost small"
@@ -389,12 +401,10 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
       {data && data.items.length === 0 && (
         <div className="card empty-card">
           {narrowed || filters.scope !== "pool" ? (
-            <p className="hint">조건에 맞는 접수가 없습니다.</p>
+            <EmptyState>조건에 맞는 접수가 없습니다.</EmptyState>
           ) : (
             <>
-              <p>
-                <b>풀이 비어 있습니다.</b>
-              </p>
+              <EmptyState>풀이 비어 있습니다.</EmptyState>
               <p className="hint">
                 현업에서 받은 과제정의서를 <b>[접수 등록]</b>으로 받아 두세요. 인터뷰 기록을 쌓다가 착수가 정해지면
                 상세 화면의 <b>[착수 · 과제로 승격]</b>으로 과제를 만듭니다. 반려·보류도 사유와 함께 남습니다.

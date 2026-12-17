@@ -1,4 +1,5 @@
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import EmptyState from "./EmptyState";
 import { api } from "../api";
 import type { Meta, Roadmap as RoadmapData, RoadmapLineage, RoadmapProject, RoadmapWarning } from "../types";
 import { backTarget, projectLink, useAddressBar } from "../nav";
@@ -350,7 +351,7 @@ export default function Roadmap({ meta, query }: Props) {
 
           {data.lineages.length === 0 ? (
             <div className="card empty-roadmap">
-              <p>아직 선행 과제로 이어진 과제가 없습니다.</p>
+              <EmptyState>아직 선행 과제로 이어진 과제가 없습니다.</EmptyState>
               <p className="hint">
                 다년도 과제라면 2단계 과제의 <b>과제 정보 수정 → 선행 과제</b>에 1단계 과제 번호를 넣거나, 1단계 과제에서{" "}
                 <b>[이 과제로 새 과제]</b>로 다음 단계를 만드세요. 이어진 과제가 여기에 줄기로 섭니다.

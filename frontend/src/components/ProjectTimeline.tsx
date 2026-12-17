@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
+import EmptyState from "./EmptyState";
 import Ico from "./Ico";
 import { CornerDownRight, MessageSquare, Reply, Pencil, ArrowRightLeft, Trash2, FileText, Image as ImageIcon } from "lucide-react";
 import { api } from "../api";
@@ -359,9 +360,11 @@ export default function ProjectTimeline({ v }: { v: DetailView }) {
         ))}
         {visibleEntries.length === 0 && !creatingEntry && (
           <li className="empty card">
-            {needle
-              ? `"${entryFind.trim()}" 이(가) 든 기록이 없습니다.`
-              : "아직 기록이 없습니다. [기록 추가]로 첫 진행 내용을 남겨 보세요."}
+            <EmptyState>
+              {needle
+                ? `"${entryFind.trim()}" 이(가) 든 기록이 없습니다.`
+                : "아직 기록이 없습니다. [기록 추가]로 첫 진행 내용을 남겨 보세요."}
+            </EmptyState>
           </li>
         )}
       </ol>
