@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import EmptyState from "./EmptyState";
 import { copyText } from "../clipboard";
 import Ico from "./Ico";
 import ProjectPicker, { type PickItem } from "./ProjectPicker";
@@ -223,7 +224,7 @@ export default function MailDrafts({ query }: { query: string }) {
               <button type="button" className="ghost small" onClick={() => setChecked(new Set())}>고르기 풀기</button>
             </div>
           )}
-          {(listing?.items.length ?? 0) === 0 && <p className="muted">초안이 없습니다{status === "" ? " — [새 메일 가져오기]를 누르세요" : ""}.</p>}
+          {(listing?.items.length ?? 0) === 0 && <EmptyState icon={Inbox} testId="mail-empty">초안이 없습니다{status === "" ? " — [새 메일 가져오기]를 누르세요" : ""}.</EmptyState>}
           {groups.map(([pid, items]) => (
             <div key={pid || "none"} className="mail-group">
               <h4 className="mail-group-head">{pid ? <>{pid} {titles.get(pid) ?? ""}</> : "과제 미정"} <span className="muted">{items.length}</span></h4>

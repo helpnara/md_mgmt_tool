@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import pretendardUrl from "../fonts/PretendardVariable.woff2?url";
 import { Paperclip } from "lucide-react";
 import Ico from "./Ico";
 import MoreMenu from "./MoreMenu";
@@ -900,14 +901,21 @@ export function printReport(title: string, html: string): void {
     return;
   }
   const esc = (text: string) => text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c] ?? c);
+  // 486 8번 — 인쇄 문서도 화면과 같은 글꼴(Pretendard)과 쪽 머리 · 쪽 번호 — 회사 문서처럼
+  const font = new URL(pretendardUrl, location.href).href;
+  const quoted = title.replace(/["\\]/g, "");
   win.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><base href="${location.origin}/">
 <title>${esc(title)}</title><style>
-body{font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:11pt;line-height:1.6;margin:15mm;color:#111}
-h1{font-size:16pt;margin:0 0 6mm} h2{font-size:13pt;margin:6mm 0 2mm} h3{font-size:11.5pt}
-table{border-collapse:collapse;width:100%} td,th{border:1px solid #999;padding:2px 6px} img{max-width:100%}
-@page{size:A4;margin:12mm}
+@font-face{font-family:"Pretendard";font-weight:100 900;src:url("${font}") format("woff2-variations"),url("${font}") format("woff2")}
+body{font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:10.5pt;line-height:1.6;margin:0;color:#141820;font-variant-numeric:tabular-nums}
+h1{font-size:16pt;margin:0 0 6mm;letter-spacing:-0.01em} h2{font-size:13pt;margin:6mm 0 2mm} h3{font-size:11.5pt}
+table{border-collapse:collapse;width:100%} td,th{border:1px solid #A6AEBA;padding:2px 6px} img{max-width:100%}
+@page{size:A4;margin:16mm 14mm 16mm;@top-left{content:"${quoted}";font-family:"Pretendard",sans-serif;font-size:8.5pt;color:#636C79}
+@bottom-right{content:counter(page) " / " counter(pages);font-family:"Pretendard",sans-serif;font-size:8.5pt;color:#636C79}}
 </style></head><body><h1>${esc(title)}</h1>${html}</body></html>`);
   win.document.close();
   win.focus();
-  win.setTimeout(() => win.print(), 300);
+  const go = () => win.print();
+  // 글꼴을 다 받은 뒤 인쇄(못 받아도 1.5초 뒤에는)
+  Promise.race([win.document.fonts?.ready ?? Promise.resolve(), new Promise((r) => win.setTimeout(r, 1500))]).then(() => win.setTimeout(go, 100));
 }

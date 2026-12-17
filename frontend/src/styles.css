@@ -1579,7 +1579,7 @@ a.partner-person:hover { background: var(--accent-soft); color: var(--accent); }
 .blank-tag { margin-left: 8px; background: var(--warning-100); color: var(--warn); font-weight: 600; }
 /* 요약 바 안의 눌리는 수 (TODO 106-D) */
 .summary-bar .linkish { font: inherit; font-weight: 600; padding: 0; border: none; background: none; color: var(--accent-strong); cursor: pointer; text-decoration: underline dotted; }
-.summary-bar .linkish.on { color: var(--danger); }
+.summary-bar .linkish.on { color: var(--accent); }   /* 486 3번 — 고른 것은 주색(빨강은 경고에만) */
 .timeline-head .linkish.small { font-size: var(--fs-xs); font-weight: 500; }
 a.home-stat-note.warn-text { text-decoration: none; }
 a.home-stat-note.warn-text:hover { text-decoration: underline; }
@@ -2017,7 +2017,7 @@ h1 .stage-band { font-size: var(--fs-xs); line-height: 22px; padding: 0 10px; }
 .roadmap-legend { display: inline-flex; flex-wrap: wrap; gap: 10px; margin-left: auto; font-size: var(--fs-xs); color: var(--muted-strong); }
 .legend-item { display: inline-flex; align-items: center; gap: 4px; }
 .rm-swatch { display: inline-block; width: 18px; height: 10px; border-radius: var(--radius-sm); }
-.rm-today-swatch { display: inline-block; width: 2px; height: 12px; background: var(--danger); }
+.rm-today-swatch { display: inline-block; width: 2px; height: 12px; background: var(--accent); }
 .roadmap-warnings { padding: 10px 16px; margin-bottom: 12px; }
 .roadmap-warnings summary { cursor: pointer; font-weight: 600; }
 .roadmap-warnings ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
@@ -2047,7 +2047,7 @@ h1 .stage-band { font-size: var(--fs-xs); line-height: 22px; padding: 0 10px; }
 .rm-quarters span:first-child { border-left: 0; }
 .rm-today-label {
   position: absolute; top: -1px; transform: translateX(-50%); font-size: var(--fs-xs); font-weight: 600;
-  color: var(--neutral-0); background: var(--danger); border-radius: var(--radius-sm); padding: 0 4px; line-height: 15px;
+  color: var(--neutral-0); background: var(--accent); border-radius: var(--radius-sm); padding: 0 4px; line-height: 15px;
 }
 
 .rm-lineage { grid-column: 1 / -1; display: grid; grid-template-columns: var(--rm-label) minmax(0, 1fr); border-bottom: 1px solid var(--border); }
@@ -2071,7 +2071,7 @@ h1 .stage-band { font-size: var(--fs-xs); line-height: 22px; padding: 0 10px; }
 
 .rm-track { position: relative; border-left: 1px solid var(--border); overflow: hidden; }
 .rm-gridline { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--neutral-150); }
-.rm-today { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--danger); opacity: 0.55; z-index: 1; }
+.rm-today { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--accent); opacity: 0.55; z-index: 1; }
 .rm-links { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; z-index: 1; }
 .rm-links path { fill: none; stroke: var(--neutral-500); stroke-width: 1.5; }
 .rm-links path.broken { stroke: var(--danger); stroke-dasharray: 4 3; }
@@ -2367,8 +2367,8 @@ a.bar-col.on .bar { box-shadow: 0 0 0 2px var(--text); }
 
 /* 숨긴 열 한 줄 · 0 인 숫자 칸 */
 .hidden-cols { margin: 6px 0 0; }
-.home-stat.zero-stat { background: transparent; border-style: dashed; }
-.home-stat.zero-stat strong { color: var(--muted-strong); font-weight: 600; }
+.home-stat.zero-stat { background: transparent; border-style: solid; border-color: var(--border); }   /* 487 B2 — 0건 칸은 조용하게(실선 · 작은 회색 숫자) */
+.home-stat.zero-stat strong { color: var(--neutral-500); font-weight: 500; font-size: var(--fs-lg); }
 
 /* [할 일] 탭은 한 칸 — 줄 목록이 너무 넓어지지 않게 */
 /* 작성자 안내 띠도 본문과 같은 폭 — 전에는 넓은 화면 규칙보다 뒤에 적힌 1180px 이 이겨 가운데에 좁게 떴다 */
@@ -4663,3 +4663,15 @@ li.entry .entry-date { word-break: keep-all; }
 .mail-ai .form-actions { margin: 0; justify-content: flex-start; flex-wrap: wrap; }
 .mail-ai-answer textarea { width: 100%; margin-top: 8px; min-height: 0; font: inherit; font-size: var(--fs-sm); background: var(--surface); }
 .mail-ai-answer .form-actions { justify-content: flex-end; }
+
+/* ── 486 6번 · 7번 — 칩 · 딱지 모양 한 벌(높이 · 모서리 · 굵기 · 테두리), 빈 화면 한 벌 ─────────────────── */
+:is(.tag, .pending-tag, .need-tag, .dict-nogroup-tag, .blank-tag, .role-chip, .entry-author, .draft-tag, .frozen-tag) {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 20px; padding: 0 8px; border-radius: var(--radius-pill);
+  font-size: var(--fs-xs); font-weight: 500; line-height: 1.4; border: 1px solid transparent; white-space: nowrap; vertical-align: middle; }
+.empty-state { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 16px; color: var(--muted); text-align: center; }
+.empty-state .empty-icon { width: 40px; height: 40px; border-radius: var(--radius); background: var(--neutral-150); color: var(--neutral-600);
+  display: inline-flex; align-items: center; justify-content: center; }
+.empty-state p { margin: 0; font-size: var(--fs-sm); }
+.empty-state .form-actions { margin: 4px 0 0; justify-content: center; }
+/* 486 7번 — 목록 · 표의 빈 줄(.empty)도 같은 결: 가운데 · 넉넉한 여백 · 흐린 글 */
+:is(td, p).empty { text-align: center; padding: 28px 16px; color: var(--muted); font-size: var(--fs-sm); }
