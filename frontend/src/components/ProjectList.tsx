@@ -207,6 +207,8 @@ export default function ProjectList({ meta, onMetaChange, query }: Props) {
     try { return JSON.parse(storageGet("md-mgmt:list-cols") || "{}") as Record<string, boolean>; } catch { return {}; }
   });
   const [colsOpen, setColsOpen] = useState(false);
+  // 506 — 단추가 화면 왼쪽에 있으면(좁은 창에서 도구 줄이 아래로 내려옴) 목록을 왼쪽 끝에 맞춰 오른쪽으로 편다
+  const [colsLeft, setColsLeft] = useState(false);
   const [moreOpen, setMoreOpen] = useState(() => storageGet("md-mgmt:list-more") === "1");
   const moreKeys = ["status", "type", "group", "tag", "owner", "partner", "from_intake", "due", ...meta.classifications.map((c) => c.key)];
   const moreActive = moreKeys.filter((key) => (filters as Record<string, string>)[key]).length;
@@ -455,11 +457,11 @@ export default function ProjectList({ meta, onMetaChange, query }: Props) {
         <div className="toolbar-actions">
           <div className="col-pick-wrap">
             <button type="button" className="ghost small" aria-expanded={colsOpen} data-testid="list-cols"
-              onClick={() => setColsOpen(!colsOpen)} title="표에 보일 칸 — 값이 하나도 없는 칸은 저절로 숨습니다">
+              onClick={(event) => { setColsLeft(event.currentTarget.getBoundingClientRect().right < 240); setColsOpen(!colsOpen); }} title="표에 보일 칸 — 값이 하나도 없는 칸은 저절로 숨습니다">
               칸 고르기 ▾{hiddenCols.length > 0 && <b className="more-count">{hiddenCols.length}</b>}
             </button>
             {colsOpen && (
-              <div className="col-pick-panel" data-testid="list-cols-panel">
+              <div className={colsLeft ? "col-pick-panel from-left" : "col-pick-panel"} data-testid="list-cols-panel">
                 {LIST_COLS.map(([key, label]) => (
                   <label key={key} className="check-row">
                     <input type="checkbox" checked={!hiddenCols.includes(key)} onChange={() => toggleCol(key)} />

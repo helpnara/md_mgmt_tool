@@ -10539,6 +10539,15 @@ async function main() {
       expect(await page.locator(".project-table tfoot td.c-entries").evaluate((el) => getComputedStyle(el).display === "none"), "합계 줄도 같이 숨음");
       await page.locator("[data-testid=list-cols-panel] button").filter({ hasText: "처음대로" }).click();
       expect(await th().isVisible(), "처음대로 누르면 다시 보임");
+      // 506 — 좁은 창(도구 줄이 아래 줄 왼쪽으로 내려옴)에서도 칸 고르기 목록이 화면 밖으로 나가지 않는다
+      for (const width of [1440, 1093, 600]) {
+        await page.setViewportSize({ width, height: 900 });
+        await go("#/projects?year=all");
+        await page.locator("[data-testid=list-cols]").click();
+        const box = await page.locator("[data-testid=list-cols-panel]").evaluate((el) => { const r = el.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), innerWidth]; });
+        expect(box[0] >= 0 && box[1] <= box[2], `${width}px 에서 칸 고르기 목록 위치 ${box}`);
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
     } finally {
       await page.evaluate(() => { sessionStorage.removeItem("u1-test"); localStorage.setItem("md-mgmt:list-more", "1"); localStorage.removeItem("md-mgmt:list-cols"); });
     }
