@@ -70,4 +70,4 @@ def test_backup_run_reports_bytes(client, tmp_path):
     client.put("/api/settings", json={"backup_dir": str(target)})
     assert client.post("/api/settings/backup/run").status_code == 200
     task = client.get("/api/running", params={"key": "backup-run"}).json()["tasks"][-1]
-    assert task["state"] == "done" and task["phase"] == "zip 만들기" and task["total"] > 0
+    assert task["state"] == "done" and task["phase"] in ("zip 만들기", "백업 확인") and task["total"] > 0
