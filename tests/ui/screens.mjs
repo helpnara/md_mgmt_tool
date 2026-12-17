@@ -1682,7 +1682,10 @@ async function main() {
       for (const hash of ["#/", "#/intakes", "#/projects", ...(first ? [`#/projects/${first.id}`] : []), "#/roadmap", "#/reports", "#/history", "#/skills", "#/settings", "#/help"]) {
         await go(hash);
         const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-        equal(over, 0, `${hash} 에서 가로로 ${over}px 넘침(390px)`);
+        const wide = over ? await page.evaluate(() => [...document.querySelectorAll("main *")].filter((el) => el.getBoundingClientRect().right > innerWidth + 1)
+          .sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right).slice(0, 3)
+          .map((el) => `${el.tagName.toLowerCase()}.${String(el.className).split(" ").slice(0, 2).join(".")}`).join(" | ")) : "";
+        equal(over, 0, `${hash} 에서 가로로 ${over}px 넘침(390px) ${wide}`);
       }
     } finally {
       await page.setViewportSize({ width: 1440, height: 900 });
@@ -8387,7 +8390,7 @@ async function main() {
     await page.locator("[data-testid=my-settings-link]").click();
     await page.locator("[data-testid=my-settings]").waitFor({ timeout: 8000 });
     for (const id of ["my-mail-card", "mail-fetch-card", "my-mail-box-card", "my-screen-card"]) {
-      equal(await page.locator(`[data-testid=${id}]`).count(), 1, `내 설정의 ${id}`);
+      await page.locator(`[data-testid=${id}]`).waitFor({ timeout: 8000 });   // 카드마다 제 값을 불러온 뒤 선다
     }
     // 500 — 자동을 고르면 다음 가져오기 시각이 보이고, 다시 수동으로
     const fetchCard = page.locator("[data-testid=mail-fetch-card]");

@@ -4575,7 +4575,7 @@ main h1, main h2, main h3 { letter-spacing: -0.015em; }
    단추 줄은 다음 줄로, 탭 줄 · 넓은 표는 그 안에서만 옆으로 굴림 */
 @media (max-width: 600px) {
   .detail-head { flex-wrap: wrap; }
-  .detail-actions, .entry-actions, .timeline-actions { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+  .detail-actions, .entry-actions, .timeline-actions, .overview-actions { flex-wrap: wrap; min-width: 0; max-width: 100%; }
   .detail-head > .detail-actions { flex: 1 1 100%; }
   .detail-head > :first-child { flex: 1 1 100%; min-width: 0; }
   .detail-head h1, .detail-head .meta-line { overflow-wrap: anywhere; }
