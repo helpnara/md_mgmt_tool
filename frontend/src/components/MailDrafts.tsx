@@ -3,7 +3,9 @@ import Ico from "./Ico";
 import ProjectPicker, { type PickItem } from "./ProjectPicker";
 import { Inbox, Mail, Paperclip, Check } from "lucide-react";
 import { api } from "../api";
-import { isManager } from "../me";
+import { getMe, isManager } from "../me";
+/** 502 — 팀원도 자기 메일 초안함(자기 담당 과제 · 검토 담당 접수에만 넣음) */
+const canUseMail = () => isManager() || (getMe().role === "member" && !!getMe().name);
 import { notifyError, notifyInfo } from "../notify";
 import { projectLink } from "../nav";
 import type { MailDraft, MailDraftListing, MailFetchJob, MailHitStats, Project, StatusInfo } from "../types";
@@ -64,7 +66,7 @@ export default function MailDrafts({ query }: { query: string }) {
     // 490 — 아직 판정 전인 접수(풀)도 넣을 곳으로
     api.intakes({ scope: "pool" }).then((l) => setIntakes(l.items.map((i) => ({ id: i.id, title: i.title, status: i.status, kind: "intake" as const, statusLabel: i.status_label }))))
       .catch(() => setIntakes([]));
-    if (isManager()) api.mailFetchStatus().then((now) => { if (now.running) setJob(now); }).catch(() => undefined);
+    if (canUseMail()) api.mailFetchStatus().then((now) => { if (now.running) setJob(now); }).catch(() => undefined);
   }, []);
   useEffect(() => {
     if (!job?.running) return;
@@ -105,7 +107,12 @@ export default function MailDrafts({ query }: { query: string }) {
     return () => { window.removeEventListener("resize", fit); watch.disconnect(); };
   }, []);
 
-  const targets = useMemo<PickItem[]>(() => [...intakes, ...projects], [projects, intakes]);
+  const targets = useMemo<PickItem[]>(() => {
+    const all: PickItem[] = [...intakes, ...projects];
+    if (isManager()) return all;
+    const me = getMe();   // 502 — 팀원은 자기 담당 과제 · 검토 담당 접수만 고를 수 있다(서버도 같음)
+    return all.filter((t) => (t.kind === "intake" ? (me.intakes ?? []).includes(t.id) : me.projects.includes(t.id)));
+  }, [projects, intakes]);
   const titles = useMemo(() => new Map(targets.map((p) => [p.id, p.title])), [targets]);
   const groups = useMemo(() => {
     const out = new Map<string, MailDraftListing["items"]>();
@@ -126,7 +133,7 @@ export default function MailDrafts({ query }: { query: string }) {
     load();
   };
 
-  if (!isManager()) return <section className="card"><p className="muted">메일 초안함은 서버 · 팀장 PC 에서만 씁니다.</p></section>;
+  if (!canUseMail()) return <section className="card"><p className="muted">메일 초안함은 서버 · 팀장 PC 와 명부에 등록된 팀원 PC 에서 씁니다.</p></section>;
 
   const fetchMail = async () => {
     try {
@@ -202,7 +209,7 @@ export default function MailDrafts({ query }: { query: string }) {
           </span>
         )}
         </div>
-        {!listing?.options.configured && <p className="warn-text">메일 서버 설정이 없습니다 — 서버 PC 의 설정 › 시험 › 메일 서버 연결에서 먼저 설정하고 [연결 시험] 해 주세요.</p>}
+        {!listing?.options.configured && <p className="warn-text">메일 계정이 없습니다 — <a href="#/me">내 설정 › 내 메일 계정</a>에서 사용자 이름 · 비밀번호를 적고 [연결 시험] 해 주세요(서버 주소 · 방식은 서버 PC 관리자가 한 번).</p>}
       </div>
       {error && <p className="error">{error}</p>}
       <div className="mail-layout" ref={layoutRef} data-testid="mail-layout">

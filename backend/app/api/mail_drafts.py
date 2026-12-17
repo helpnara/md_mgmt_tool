@@ -21,10 +21,21 @@ def _owner() -> str:
 
 
 def _manager(request: Request) -> who.User:
+    """502 — 팀장(서버 · 팀장 PC)은 팀장 초안함, 팀원은 **자기** 초안함. 이 요청의 초안함 주인을 정한다."""
     user = who.of(request)
-    if user.role not in (who.OWNER, who.LEADER):
-        raise HTTPException(status_code=403, detail="메일 초안함은 서버 · 팀장 PC 에서만 씁니다.")
+    if user.role not in (who.OWNER, who.LEADER, who.MEMBER) or (user.role == who.MEMBER and not user.name):
+        raise HTTPException(status_code=403, detail="메일 초안함은 서버 · 팀장 PC 와 명부에 등록된 팀원 PC 에서만 씁니다.")
+    svc.use_owner(user.name if user.role == who.MEMBER else _owner())
     return user
+
+
+def _member_target(conn: sqlite3.Connection, user: who.User, target: str) -> None:
+    """502 — 팀원은 자기 담당 과제 · 검토 담당 접수에만 넣는다(서버가 본다)."""
+    if user.role != who.MEMBER:
+        return
+    allowed = svc.allowed_targets(conn) or set()
+    if target not in allowed:
+        raise HTTPException(status_code=403, detail="팀원은 자기가 담당인 과제(또는 검토 담당인 접수)에만 넣을 수 있습니다.")
 
 
 def _run(call):
@@ -75,14 +86,14 @@ class OptionsIn(BaseModel):
 @router.get("")
 def list_drafts(request: Request, status: str = "", q: str = "", project: str = "") -> dict:
     _manager(request)
-    return {**svc.list_drafts(status, q, project), "options": svc.options(_owner())}
+    return {**svc.list_drafts(status, q, project), "options": svc.options(svc.current_owner())}
 
 
 @router.post("/fetch")
 def fetch(payload: FetchIn, request: Request) -> dict:
     """받은편지함에서 새 메일을 초안으로 — 뒤에서 돌고(481) 진행은 GET /fetch 로. **쓰기 줄(get_db)을 잡지 않는다**."""
     _manager(request)
-    return _run(lambda: svc.start_fetch(_owner(), payload.days, connect))
+    return _run(lambda: svc.start_fetch(svc.current_owner(), payload.days, connect))
 
 
 @router.get("/fetch")
@@ -125,14 +136,15 @@ def stats(request: Request) -> dict:
 @router.put("/options")
 def put_options(payload: OptionsIn, request: Request) -> dict:
     _manager(request)
-    return _run(lambda: svc.save_options(_owner(), payload.model_dump()))
+    return _run(lambda: svc.save_options(svc.current_owner(), payload.model_dump()))
 
 
 @router.post("/assign")
 def assign(payload: AssignIn, request: Request, conn: sqlite3.Connection = Depends(get_db)) -> dict:
-    _manager(request)
+    user = _manager(request)
     if svc.target_kind(conn, payload.project_id) is None:   # 490 — 과제 또는 아직 판정 전인 접수
         raise HTTPException(status_code=404, detail="과제(또는 검토 중인 접수)를 찾을 수 없습니다.")
+    _member_target(conn, user, payload.project_id)
     return {"assigned": _run(lambda: svc.assign(payload.ids, payload.project_id))}
 
 
@@ -157,8 +169,16 @@ def decide(draft_id: str, payload: DecideIn, request: Request) -> dict:
 @router.post("/{draft_id}/save")
 def save(draft_id: str, payload: SaveIn, request: Request, conn: sqlite3.Connection = Depends(get_db)) -> dict:
     user = _manager(request)
-    author = user.name if user.role == who.LEADER and user.name else settings_service.current_author()
-    return _run(lambda: svc.save_to_entry(conn, draft_id, payload.model_dump(), author))
+    author = user.name if user.role in (who.LEADER, who.MEMBER) and user.name else settings_service.current_author()
+    if user.role == who.MEMBER:
+        target = str(payload.project_id or _run(lambda: svc.get(draft_id)).get("project_id") or "")
+        _member_target(conn, user, target)
+    result = _run(lambda: svc.save_to_entry(conn, draft_id, payload.model_dump(), author))
+    if user.role == who.MEMBER and result.get("kind") != "intake":
+        from ..services import edits
+
+        edits.record(user.name, "member", "진행일지 추가", result["project_id"], result["entry_id"])   # 팀장 홈 "팀원이 고친 것"
+    return result
 
 
 @router.get("/{draft_id}/files/{name}")
@@ -176,6 +196,7 @@ def mark_already(draft_id: str, payload: AlreadyIn, request: Request, conn: sqli
     user = _manager(request)
     if svc.target_kind(conn, payload.project_id) is None:   # 490 — 과제 또는 아직 판정 전인 접수
         raise HTTPException(status_code=404, detail="과제(또는 검토 중인 접수)를 찾을 수 없습니다.")
+    _member_target(conn, user, payload.project_id)
     return _run(lambda: svc.mark_already(draft_id, payload.project_id, user.name or settings_service.current_author()))
 
 

@@ -1,4 +1,4 @@
-import { Monitor, UserCog } from "lucide-react";
+import { Inbox, Monitor, UserCog } from "lucide-react";
 import { getMe, isManager } from "../me";
 import FontSizeToggle from "./FontSizeToggle";
 import IconTitle from "./IconTitle";
@@ -21,6 +21,12 @@ export default function MySettings() {
         <div className="settings-grid llm-test">
           <MyMailAccountCard />
           {(isManager() || me.role === "member") && <MailFetchCard />}
+          {/* 502 — 내 메일 초안함(팀원은 자기 계정 · 자기 담당 과제) */}
+          <section className="card" data-testid="my-mail-box-card">
+            <IconTitle icon={Inbox}>내 메일 초안함</IconTitle>
+            <p className="hint">내 받은편지함의 메일을 진행일지 초안으로 모읍니다 — 과제를 골라 저장(팀원은 내가 담당인 과제 · 검토 담당인 접수에만).</p>
+            <div className="form-actions"><a className="button-like primary" href="#/mail" data-testid="my-mail-box-link">메일 초안함 열기</a></div>
+          </section>
           <section className="card" data-testid="my-screen-card">
             <IconTitle icon={Monitor}>화면</IconTitle>
             <p className="hint">글자를 한 단계 크게(머리 띠의 [가+] 와 같음). 이 PC 의 브라우저에 기억합니다 — 다른 PC 에서는 따로 정합니다.</p>

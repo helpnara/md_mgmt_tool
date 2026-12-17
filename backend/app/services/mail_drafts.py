@@ -13,6 +13,7 @@
 """
 from __future__ import annotations
 
+import contextvars
 import csv
 import email
 import email.policy
@@ -64,8 +65,42 @@ class MailDraftError(Exception):
 
 # ── 자리 ────────────────────────────────────────────────────────────────
 
+# 502 — 팀원별 메일 초안함: 초안 · 상태(본 메일 · 학습) · 진행 · 자동 가져오기 · 분류 기록을 **사람마다**.
+# 지금 누구의 초안함인가는 요청(또는 자동 가져오기 회차)마다 정한다 — 팀장은 예전 자리(.mail-drafts/) 그대로,
+# 팀원은 .mail-drafts/~people/<이름>/ (팀장 초안함 목록 · 정리는 초안 폴더(16자리)만 보므로 섞이지 않는다).
+_owner_var: contextvars.ContextVar[str | None] = contextvars.ContextVar("mail_owner", default=None)
+
+
+def current_owner() -> str:
+    return _owner_var.get() or default_owner()
+
+
+def use_owner(name: str):
+    """이 요청 · 회차의 초안함 주인을 정한다. 돌려받은 표로 `_owner_var.reset` 한다."""
+    return _owner_var.set(name)
+
+
+def _is_leader_box(name: str) -> bool:
+    return name == default_owner()
+
+
 def root() -> Path:
-    return get_settings().vault_dir / ROOT_NAME
+    base = get_settings().vault_dir / ROOT_NAME
+    owner = _owner_var.get()
+    if not owner or _is_leader_box(owner):
+        return base
+    return base / "~people" / re.sub(r"[^0-9A-Za-z가-힣._-]", "_", owner)[:60]
+
+
+def allowed_targets(conn: sqlite3.Connection) -> set[str] | None:
+    """502 — 팀원의 초안함은 자기가 담당인 과제와 검토 담당인 접수에만 넣는다. 팀장 · 관리자는 제한 없음(None)."""
+    owner = current_owner()
+    if _is_leader_box(owner):
+        return None
+    from ..permissions import member_intakes
+
+    rows = conn.execute("SELECT project_id FROM project_owner WHERE name = ?", (owner,)).fetchall()
+    return {row["project_id"] for row in rows} | set(member_intakes(conn, owner))
 
 
 def _draft_dir(draft_id: str) -> Path:
@@ -319,6 +354,9 @@ def candidates(conn: sqlite3.Connection, parsed: dict[str, Any], state: dict[str
         projects[row["id"]] = {"id": row["id"], "title": row["title"], "status": row["status"], "kind": "intake"}
         if row["leader"]:
             intake_leaders[row["id"]] = row["leader"]
+    allowed = allowed_targets(conn)   # 502 — 팀원 초안함은 자기 담당 과제 · 검토 담당 접수만
+    if allowed is not None:
+        projects = {pid: info for pid, info in projects.items() if pid in allowed}
     if not projects:
         return []
     scores: dict[str, float] = {}
@@ -459,20 +497,24 @@ def _known(state: dict[str, Any], key: str) -> bool:
 
 # ── 가져오기 작업(481 — 뒤에서 돌고 화면이 진행을 1초마다 받는다) ─────────────────
 
-_job: dict[str, Any] = {"running": False}
+_jobs: dict[str, dict[str, Any]] = {}
+
+
+def _cur_job() -> dict[str, Any]:
+    return _jobs.setdefault(current_owner(), {"running": False})
 _job_lock = threading.Lock()
 
 
 def _progress(**fields: Any) -> bool:
     """진행을 적고, [멈추기]를 눌렀으면 True."""
     with _job_lock:
-        _job.update(fields)
-        return bool(_job.get("cancel"))
+        _cur_job().update(fields)
+        return bool(_cur_job().get("cancel"))
 
 
 def job_status() -> dict[str, Any]:
     with _job_lock:
-        out = dict(_job)
+        out = dict(_cur_job())
     if out.get("started"):
         out["elapsed_s"] = round((out.get("finished") or time.time()) - out["started"], 1)
     return out
@@ -482,10 +524,10 @@ def start_fetch(owner: str, days: int, connect_db) -> dict[str, Any]:
     """[새 메일 가져오기] — 설정을 확인한 뒤 뒤에서 돈다. 이미 돌고 있으면 그 진행을 돌려준다."""
     _check(owner, days)
     with _job_lock:
-        if _job.get("running"):
-            return dict(_job)
-        _job.clear()
-        _job.update(running=True, stage="연결 중", days=days, total=None, scanned=0, found=0, fetched=0, made=0, already=0,
+        if _cur_job().get("running"):
+            return dict(_cur_job())
+        _cur_job().clear()
+        _cur_job().update(running=True, stage="연결 중", days=days, total=None, scanned=0, found=0, fetched=0, made=0, already=0,
                     cancel=False, started=time.time(), finished=None, result=None, error=None, cancelled=False)
 
     def run() -> None:
@@ -497,7 +539,8 @@ def start_fetch(owner: str, days: int, connect_db) -> dict[str, Any]:
         except Exception as exc:  # noqa: BLE001
             _progress(running=False, stage="실패", error=f"{type(exc).__name__}: {exc}", finished=time.time())
 
-    threading.Thread(target=run, name="mail-fetch", daemon=True).start()
+    context = contextvars.copy_context()   # 502 — 뒤에서 도는 동안에도 같은 사람의 초안함
+    threading.Thread(target=context.run, args=(run,), name="mail-fetch", daemon=True).start()
     return job_status()
 
 
@@ -934,7 +977,7 @@ def _log(line: dict[str, Any]) -> None:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         with _lock, path.open("a", encoding="utf-8") as out:
-            out.write(json.dumps({"at": clock.now().isoformat(timespec="seconds"), **line}, ensure_ascii=False) + "\n")
+            out.write(json.dumps({"at": clock.now().isoformat(timespec="seconds"), "owner": current_owner(), **line}, ensure_ascii=False) + "\n")
     except OSError:
         pass
 
@@ -960,7 +1003,7 @@ def log_rows() -> list[dict[str, Any]]:
             item = json.loads(line)
         except ValueError:
             continue
-        if item.get("event") == "decision":
+        if item.get("event") == "decision" and (item.get("owner") or default_owner()) == current_owner():   # 502 — 내 기록만
             rows.append(item)
     return rows
 
@@ -1069,7 +1112,11 @@ def options(owner: str) -> dict[str, Any]:
 # 지난 자동 가져오기에서 주기가 지났을 때 [새 메일 가져오기]와 같은 일을 뒤에서 한다(새 메일만 · 읽기만).
 # 손으로 가져오는 중이면 그 회차는 건너뛴다. 결과 · 실패는 메모리에(껐다 켜면 처음부터 — 마지막 가져오기는 state.json 에 남음).
 WORK_HOURS = (8, 19)          # 08:00 ~ 18:59
-_auto: dict[str, Any] = {"last_at": None, "last_job": None, "fails": 0, "last_error": None, "last_new": None}
+_autos: dict[str, dict[str, Any]] = {}
+
+
+def _cur_auto() -> dict[str, Any]:
+    return _autos.setdefault(current_owner(), {"last_at": None, "last_job": None, "fails": 0, "last_error": None, "last_new": None})
 
 
 def default_owner() -> str:
@@ -1084,7 +1131,7 @@ def _in_work_hours(now: datetime) -> bool:
 
 def _next_auto(now: datetime, interval_min: int) -> datetime:
     """다음 자동 가져오기 시각 — 지난 회차 + 주기, 근무 시간 밖이면 다음 근무일 시작."""
-    last = _auto["last_at"]
+    last = _cur_auto()["last_at"]
     nxt = max(now, last + timedelta(minutes=interval_min)) if last else now
     for _ in range(8):
         if _in_work_hours(nxt):
@@ -1096,18 +1143,18 @@ def _next_auto(now: datetime, interval_min: int) -> datetime:
 
 def _collect_auto_result() -> None:
     """지난 자동 회차가 끝났으면 결과를 거둔다(실패 수 · 새 메일 수)."""
-    job_id = _auto.get("last_job")
+    job_id = _cur_auto().get("last_job")
     if not job_id:
         return
     with _job_lock:
-        job = dict(_job)
+        job = dict(_cur_job())
     if job.get("started") != job_id or job.get("running"):
         return
     if job.get("error"):
-        _auto.update(fails=_auto["fails"] + 1, last_error=job["error"])
+        _cur_auto().update(fails=_cur_auto()["fails"] + 1, last_error=job["error"])
     else:
-        _auto.update(fails=0, last_error=None, last_new=(job.get("result") or {}).get("new"))
-    _auto["last_job"] = None
+        _cur_auto().update(fails=0, last_error=None, last_new=(job.get("result") or {}).get("new"))
+    _cur_auto()["last_job"] = None
 
 
 def auto_status(owner: str) -> dict[str, Any]:
@@ -1116,15 +1163,38 @@ def auto_status(owner: str) -> dict[str, Any]:
     interval = data.get("interval_min") if data.get("interval_min") in INTERVALS else 30
     now = clock.now().replace(tzinfo=None)   # 자동 가져오기는 이 PC 의 벽시계로 셈(시간대 없이)
     return {"next_at": _next_auto(now, interval).isoformat(timespec="minutes"),
-            "last_at": _auto["last_at"].isoformat(timespec="minutes") if _auto["last_at"] else None,
-            "last_new": _auto["last_new"], "fails": _auto["fails"], "last_error": _auto["last_error"],
+            "last_at": _cur_auto()["last_at"].isoformat(timespec="minutes") if _cur_auto()["last_at"] else None,
+            "last_new": _cur_auto()["last_new"], "fails": _cur_auto()["fails"], "last_error": _cur_auto()["last_error"],
             "in_work_hours": _in_work_hours(now)}
 
 
+def auto_owners() -> list[str]:
+    """502 — 자동 가져오기를 살필 사람: 팀장 + 방식을 "자동"으로 둔 사람."""
+    names = [default_owner()]
+    for name, row in mailbox._load_all()["accounts"].items():
+        if isinstance(row, dict) and row.get("fetch_mode") == "auto" and name not in names:
+            names.append(name)
+    return names
+
+
 def auto_tick(connect_db, now: datetime | None = None) -> str:
-    """1분마다 — 할 때가 되었으면 자동 가져오기를 시작한다. 무엇을 했는지 짧게 돌려준다(시험 · 기록용)."""
+    """1분마다 — 사람마다(502) 할 때가 되었으면 자동 가져오기를 시작한다. 팀장 초안함의 결과를 짧게 돌려준다(시험 · 기록용)."""
+    first = ""
+    for name in auto_owners():
+        token = use_owner(name)
+        try:
+            result = _auto_tick_one(connect_db, now)
+        except Exception as exc:  # noqa: BLE001 — 한 사람의 실패가 다른 사람을 막지 않게
+            result = f"error:{exc}"
+        finally:
+            _owner_var.reset(token)
+        first = first or result
+    return first
+
+
+def _auto_tick_one(connect_db, now: datetime | None = None) -> str:
     _collect_auto_result()
-    owner = default_owner()
+    owner = current_owner()
     opts = options(owner)
     if opts["fetch_mode"] != "auto":
         return "manual"
@@ -1133,21 +1203,21 @@ def auto_tick(connect_db, now: datetime | None = None) -> str:
     now = (now or clock.now()).replace(tzinfo=None)
     if not _in_work_hours(now):
         return "off-hours"
-    last = _auto["last_at"]
+    last = _cur_auto()["last_at"]
     if last and now - last < timedelta(minutes=opts["interval_min"]):
         return "wait"
     with _job_lock:
-        busy = bool(_job.get("running"))
+        busy = bool(_cur_job().get("running"))
     if busy:
         return "busy"
-    _auto["last_at"] = now
+    _cur_auto()["last_at"] = now
     try:
         job = start_fetch(owner, opts["days_default"], connect_db)
     except MailDraftError as exc:
-        _auto.update(fails=_auto["fails"] + 1, last_error=str(exc))
+        _cur_auto().update(fails=_cur_auto()["fails"] + 1, last_error=str(exc))
         return "error"
     with _job_lock:
-        _auto["last_job"] = _job.get("started")
+        _cur_auto()["last_job"] = _cur_job().get("started")
     return "started" if job.get("running") or job.get("finished") else "started"
 
 

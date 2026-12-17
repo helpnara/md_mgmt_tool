@@ -221,8 +221,10 @@ def test_drafts_stay_out_of_backup(env):
 def test_only_manager_pcs(env):
     assert env["leader"].get("/api/mail-drafts").status_code == 200
     assert _fetch(env["leader"], 7)["stage"] == "끝"
-    assert env["member"].get("/api/mail-drafts").status_code == 403
-    assert env["member"].post("/api/mail-drafts/fetch", json={"days": 7}).status_code == 403
+    # 502 — 팀원은 **자기** 초안함(팀장 것은 안 보임) · 자기 계정이 없으면 가져오지 않는다
+    mine = env["member"].get("/api/mail-drafts")
+    assert mine.status_code == 200 and mine.json()["items"] == []
+    assert env["member"].post("/api/mail-drafts/fetch", json={"days": 7}).status_code == 400
     assert env["owner"].post("/api/mail-drafts/fetch", json={"days": 0}).status_code == 400
 
 
@@ -240,7 +242,7 @@ def test_fetch_progress_and_cancel(env, monkeypatch):
         if "fetched" in fields:
             calls["n"] += 1
             if calls["n"] >= 2:
-                mail_drafts._job["cancel"] = True
+                mail_drafts._cur_job()["cancel"] = True
         return real(**fields)
 
     monkeypatch.setattr(mail_drafts, "_progress", cancel_after_two)
@@ -323,7 +325,7 @@ def test_auto_fetch_runs_on_schedule_in_work_hours(env, monkeypatch):
     from app.services import mail_drafts as svc
 
     owner, box = env["owner"], env["box"]
-    monkeypatch.setattr(svc, "_auto", {"last_at": None, "last_job": None, "fails": 0, "last_error": None, "last_new": None})
+    monkeypatch.setattr(svc, "_autos", {})
     assert svc.auto_tick(connect, dt(2026, 12, 15, 9, 0)) == "manual"
     assert owner.put("/api/mail-drafts/options", json={"fetch_mode": "auto", "interval_min": 15}).json()["auto_ready"] is True
     box.append(_mail("자동 가져오기 메일", 0))
@@ -369,3 +371,25 @@ def test_personal_mail_account_on_each_pc(env):
     owner.put("/api/mailbox", json={"host": "mail2.example.com"})
     assert member.get("/api/mailbox/me").json()["common"]["host"] == "mail2.example.com"
     assert member.get("/api/mailbox/me").json()["user"] == "member1"
+
+
+def test_member_mail_box_is_separate_and_limited(env):
+    """502 — 팀원별 메일 초안함: 자기 계정으로 가져오고, 자기 담당 과제에만 넣으며, 팀장 홈의 "팀원이 고친 것"에 남는다."""
+    owner, member, box, p1, p2 = env["owner"], env["member"], env["box"], env["p1"], env["p2"]
+    member.put("/api/mailbox/me", json={"user": "member1", "password": "mpw"})
+    box.append(_mail("가열로 연소 점검 회신", 1, message_id="<member-1@example.com>"))
+    done = _fetch(member, 7)
+    assert done["stage"] == "끝" and done["result"]["new"] == 1
+    item = member.get("/api/mail-drafts").json()["items"][0]
+    draft = member.get(f"/api/mail-drafts/{item['id']}").json()
+    assert all(c["project_id"] == p2 for c in draft["candidates"])          # 후보도 자기 담당 과제만(p2 = 가팀원 담당)
+    assert member.post(f"/api/mail-drafts/{item['id']}/save", json={"project_id": p1}).status_code == 403   # 남의 과제
+    saved = member.post(f"/api/mail-drafts/{item['id']}/save", json={"project_id": p2}).json()
+    entries = owner.get(f"/api/projects/{p2}/entries").json()
+    entries = entries["items"] if isinstance(entries, dict) else entries
+    mine = next(e for e in entries if e["title"] == "가열로 연소 점검 회신")
+    assert mine["author"] == "가팀원" and saved["project_id"] == p2
+    # 팀장 초안함에는 섞이지 않고, 팀장 분류 기록에도 없다
+    assert all(i["subject"] != "가열로 연소 점검 회신" for i in owner.get("/api/mail-drafts", params={"status": "all"}).json()["items"])
+    assert owner.get("/api/mail-drafts/stats").json()["hit"]["mapped"] == 0
+    assert member.get("/api/mail-drafts/stats").json()["hit"]["mapped"] == 1

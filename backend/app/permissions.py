@@ -153,7 +153,8 @@ def check(conn: sqlite3.Connection, user: User, method: str, path: str) -> Decis
     """팀원의 쓰기 하나를 판정한다. 팀장 · 읽기는 여기 오지 않는다(미들웨어가 가른다)."""
     if user.role != MEMBER:
         return Decision(False, DENIED)
-    if _DRAFTS.match(path) or _PRESENCE.match(path) or path in SELF_OPEN_PATHS:   # 501 — 자기 메일 계정
+    if _DRAFTS.match(path) or _PRESENCE.match(path) or path in SELF_OPEN_PATHS or path.startswith("/api/mail-drafts"):
+        # 501 — 자기 메일 계정 · 502 — 자기 메일 초안함(넣을 곳은 끝점이 담당 · 검토 담당인지 다시 본다)
         return Decision(True, record=False)
     for rule_method, pattern, action in _RULES:
         if method != rule_method:
