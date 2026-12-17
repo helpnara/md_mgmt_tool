@@ -8333,6 +8333,39 @@ async function main() {
     expect(hitText.includes("1순위") && hitText.includes("3개 안") && hitText.includes("후보 밖"), `맞힘률: ${hitText}`);
   });
 
+  await check("편집기 [미리보기 접기]가 듣고(493), 머리는 주 단추 + [⋯] 메뉴 · 일지 카드는 올리면 아이콘 단추(494)", async () => {
+    await go(`#/projects/${seeded.projectA}`);
+    // 494 — 과제 머리: [⋯]를 열어야 [이 과제로 새 과제] · [삭제](맨 아래 빨간 글)
+    equal(await page.locator(".detail-actions").getByRole("button", { name: "삭제", exact: true }).count(), 0, "삭제는 메뉴 밖에 없다");
+    await page.locator("[data-testid=project-more]").click();
+    const panel = page.locator(".more-menu-panel");
+    expect((await panel.innerText()).includes("이 과제로 새 과제"), "메뉴에 [이 과제로 새 과제]");
+    equal(await panel.locator(".more-menu-danger button.danger").count(), 1, "삭제는 맨 아래 구분선 뒤");
+    await page.keyboard.press("Escape");
+    equal(await page.locator(".more-menu-panel").count(), 0, "Esc 로 닫힘");
+    // 494 — 일지 카드 단추는 올렸을 때만(아이콘 + 말)
+    const card = page.locator("li.entry").first();
+    if (await card.count()) {
+      await page.mouse.move(5, 5);
+      const hidden = await card.locator(".entry-actions > button").first().evaluate((el) => getComputedStyle(el).opacity);
+      await card.hover(); await page.waitForTimeout(300);
+      const shown = await card.locator(".entry-actions > button").first().evaluate((el) => getComputedStyle(el).opacity);
+      expect(hidden === "0" && shown === "1", `올리기 전 ${hidden} → 올린 뒤 ${shown}`);
+      expect(await card.locator(".entry-actions > button svg").count() > 0, "단추에 아이콘");
+    }
+    // 493 — 과제 개요 [수정] → [미리보기 접기]를 누르면 미리보기가 접힌다(서식 띠가 덮던 것)
+    await page.locator(".card", { hasText: "과제 개요" }).getByRole("button", { name: "수정", exact: true }).first().click();
+    const toggle = page.getByRole("button", { name: /미리보기 접기|미리보기 펼치기/ }).first();
+    await toggle.waitFor({ timeout: 8000 });
+    if ((await toggle.innerText()).includes("펼치기")) await toggle.click();
+    const before = await page.locator(".split .preview").count();
+    await toggle.click();
+    await page.waitForTimeout(300);
+    equal(before - (await page.locator(".split .preview").count()), 1, "접으면 미리보기가 사라진다");
+    await toggle.click();
+    await page.getByRole("button", { name: "취소" }).first().click().catch(() => {});
+  });
+
   await check("글꼴 — Pretendard 를 프로그램에 싣고 화면 글자가 그 글꼴 (487 A1)", async () => {
     await go("#/");
     await page.evaluate(() => document.fonts.ready);
