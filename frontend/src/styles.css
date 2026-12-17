@@ -4642,3 +4642,10 @@ li.entry .entry-date { word-break: keep-all; }
 :is(span, a, li, p, td, th, b) > .btn-ico { display: inline-block; }
 .star .btn-ico, th.pick-col .btn-ico { margin-right: 0; }
 .md-btn .btn-ico { margin: 0; }
+
+/* 480 · 501 — 내 설정 링크(머리 띠) · 내 메일 계정 칸 */
+.app-header .my-settings-link { color: var(--header-nav); font-size: var(--fs-sm); text-decoration: none; padding: 6px 10px; border-radius: var(--radius); white-space: nowrap; }
+.app-header .my-settings-link:hover { background: var(--header-nav-hover); color: var(--header-text); }
+.my-mail-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-top: var(--title-desc-gap); }
+.my-mail-fields label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
+.my-settings > h1 .icon-title { font-size: inherit; }

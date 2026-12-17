@@ -1054,7 +1054,7 @@ INTERVALS = (15, 30, 60, 120, 240)
 
 
 def options(owner: str) -> dict[str, Any]:
-    data = mailbox._load_all()["accounts"].get(owner) or {}
+    data = {**(mailbox._load_all()["accounts"].get(owner) or {}), **mailbox.load(owner)}   # 501 — 공통 칸 + 그 사람 칸
     mode = data.get("fetch_mode") if data.get("fetch_mode") in ("manual", "auto") else "manual"
     interval = data.get("interval_min") if data.get("interval_min") in INTERVALS else 30
     days = data.get("days_default") if isinstance(data.get("days_default"), int) and 1 <= data["days_default"] <= MAX_DAYS else DEFAULT_DAYS

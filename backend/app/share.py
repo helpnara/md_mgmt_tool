@@ -114,7 +114,7 @@ def is_remote(request: Request) -> bool:
 
 
 # 팀원(등록한 IP, TODO 233)에게는 열리는 것 — 자기 쓰다 만 글(사람마다 따로 둔다)
-MEMBER_OPEN_PREFIXES = ("/api/drafts", "/api/experiences", "/api/growth", "/api/notices")
+MEMBER_OPEN_PREFIXES = ("/api/drafts", "/api/experiences", "/api/growth", "/api/notices", "/api/mailbox/me")   # 501 — 자기 메일 계정
 
 
 def blocked_path(path: str, member: bool = False) -> bool:

@@ -153,7 +153,7 @@ def check(conn: sqlite3.Connection, user: User, method: str, path: str) -> Decis
     """팀원의 쓰기 하나를 판정한다. 팀장 · 읽기는 여기 오지 않는다(미들웨어가 가른다)."""
     if user.role != MEMBER:
         return Decision(False, DENIED)
-    if _DRAFTS.match(path) or _PRESENCE.match(path):
+    if _DRAFTS.match(path) or _PRESENCE.match(path) or path in SELF_OPEN_PATHS:   # 501 — 자기 메일 계정
         return Decision(True, record=False)
     for rule_method, pattern, action in _RULES:
         if method != rule_method:
@@ -254,7 +254,13 @@ ADMIN_SETTINGS_KEYS = frozenset({"backup_dir", "backup_keep", "backup_keep_weekl
                                  "backup_every_hours", "backup_skip_assets", "update_dir"})
 
 
+# 501 — [내 메일 계정]은 각자 자기 PC 에서(팀장 · 팀원) — 관리자 전용에서 뺀다
+SELF_OPEN_PATHS = ("/api/mailbox/me", "/api/mailbox/me/test")
+
+
 def admin_only(path: str) -> bool:
+    if path in SELF_OPEN_PATHS:
+        return False
     return any(path == prefix or path.startswith(prefix + "/") for prefix in ADMIN_ONLY_PREFIXES)
 
 

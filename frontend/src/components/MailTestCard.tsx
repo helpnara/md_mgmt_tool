@@ -35,14 +35,14 @@ export default function MailTestCard() {
   }, []);
 
   const dirty = stored !== null && (form.protocol !== stored.protocol || form.host.trim() !== stored.host || form.port !== String(stored.port) || form.security !== stored.security
-    || form.verify_tls !== stored.verify_tls || form.user.trim() !== stored.user || form.folder.trim() !== stored.folder || form.password !== "");
+    || form.verify_tls !== stored.verify_tls || form.folder.trim() !== stored.folder);
 
   const save = async (extra: { clear_password?: boolean } = {}) => {
     setBusy("save");
     try {
       fill(await api.saveMailSettings({
         protocol: form.protocol, host: form.host.trim(), port: Number(form.port) || PORTS[form.protocol][form.security], security: form.security, verify_tls: form.verify_tls,
-        user: form.user.trim(), folder: form.folder.trim() || "INBOX", ...(form.password ? { password: form.password } : {}), ...extra,
+        folder: form.folder.trim() || "INBOX", ...extra,
       }));
       notifyInfo(extra.clear_password ? "메일 비밀번호를 지웠습니다." : "메일 서버 설정을 저장했습니다.");
     } catch (err) {
@@ -98,15 +98,6 @@ export default function MailTestCard() {
         <label>포트
           <input type="number" min={1} max={65535} value={form.port} data-testid="mail-port" onChange={(e) => setForm({ ...form, port: e.target.value })} />
         </label>
-        <label className="mail-user">사용자 이름
-          <input value={form.user} placeholder="썬더버드의 사용자 이름(보통 메일 주소 전체)" data-testid="mail-user" autoComplete="off"
-            onChange={(e) => setForm({ ...form, user: e.target.value })} />
-        </label>
-        <label className="mail-pass">비밀번호
-          <input type="password" autoComplete="new-password" value={form.password} data-testid="mail-password"
-            placeholder={stored.has_password ? "저장됨 — 바꿀 때만 적기" : "메일 비밀번호"}
-            onChange={(e) => setForm({ ...form, password: e.target.value })} />
-        </label>
         <label className="mail-folder">폴더
           {form.protocol === "pop3" ? (
             // POP3 에는 폴더가 없다 — 받은편지함만
@@ -156,10 +147,10 @@ export default function MailTestCard() {
         </div>
       )}
       <div className="form-actions">
-        {stored.has_password && (
-          <button type="button" className="ghost danger" disabled={busy !== ""}
-            onClick={() => { if (window.confirm("저장된 메일 비밀번호를 지울까요?")) void save({ clear_password: true }); }}>비밀번호 지우기</button>
-        )}
+        <span className="hint mail-account-note" data-testid="mail-account-note">
+          501 — 사용자 이름 · 비밀번호는 각자 자기 PC 의 <b>[내 설정 › 내 메일 계정]</b>에서(여기는 공통 접속 정보만).
+          [연결 시험]은 팀장 계정({stored.user || "아직 없음"}{stored.has_password ? " · 비밀번호 저장됨" : ""})으로 해 봅니다.
+        </span>
         <button type="button" className="ghost" disabled={busy !== "" || dirty || !stored.host} title={dirty ? "먼저 저장해 주세요" : undefined}
           data-testid="mail-test" onClick={() => void test()}>{busy === "test" ? "확인 중…" : "연결 시험"}</button>
         <button type="button" className="primary" disabled={busy !== "" || !dirty} data-testid="mail-save" onClick={() => void save()}>

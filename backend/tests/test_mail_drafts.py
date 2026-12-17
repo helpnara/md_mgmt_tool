@@ -61,6 +61,12 @@ class FakePop:
     def pass_(self, password):
         pass
 
+    def getwelcome(self):
+        return b"+OK fake POP3"
+
+    def capa(self):
+        return {"UIDL": [], "TOP": []}
+
     def stat(self):
         return len(self.box), 0
 
@@ -333,3 +339,33 @@ def test_auto_fetch_runs_on_schedule_in_work_hours(env, monkeypatch):
     status = owner.get("/api/mail-drafts").json()["options"]["auto"]
     assert status["last_new"] == 1 and status["fails"] == 0 and status["next_at"]
     assert svc.auto_tick(connect, dt(2026, 12, 15, 9, 16)) == "started"
+
+
+def test_personal_mail_account_on_each_pc(env):
+    """501 — 공통 접속 정보는 서버 PC(관리자), 사용자 이름 · 비밀번호는 각자 자기 PC 에서. 남의 것은 못 보고, 비밀번호는 돌려주지 않는다."""
+    import json
+
+    from app.services import mailbox
+
+    owner, leader, member = env["owner"], env["leader"], env["member"]
+    # 옛 파일(공통 칸이 팀장 줄 안에) → 공통으로 옮겨 읽힌다(fixture 가 그렇게 저장)
+    assert owner.get("/api/mailbox").json()["host"] == "mail.example.com"
+    # 팀장 PC — 자기 계정만
+    me = leader.get("/api/mailbox/me").json()
+    assert me["owner"] == "팀장님" and me["common"]["host"] == "mail.example.com" and me["common_ready"]
+    assert leader.put("/api/mailbox/me", json={"user": "leader-new", "password": "pw2"}).json()["has_password"] is True
+    assert leader.get("/api/mailbox").status_code == 403          # 공통 칸은 관리자만
+    # 팀원 PC — 자기 계정만 적고 시험할 수 있다(남의 줄은 없음)
+    put = member.put("/api/mailbox/me", json={"user": "member1", "password": "mpw"}).json()
+    assert put["owner"] == "가팀원" and put["user"] == "member1" and "password" not in json.dumps(put).replace("has_password", "")
+    assert member.get("/api/mailbox").status_code in (403, 404)
+    tested = member.post("/api/mailbox/me/test"); assert tested.status_code == 200, tested.text        # FakePop — 공통 + 자기 계정으로 붙는다
+    # 저장 모양 — 공통은 한 벌, 사람 줄에는 사용자 이름 · 비밀번호(+ 가져오기 방식)만
+    stored = json.loads(mailbox.config_path().read_text(encoding="utf-8"))
+    assert stored["common"]["host"] == "mail.example.com"
+    assert set(stored["accounts"]["가팀원"]) <= {"user", "password"}
+    assert "host" not in stored["accounts"]["팀장님"] and stored["accounts"]["팀장님"]["user"] == "leader-new"
+    # 관리자가 공통을 바꿔도 사람 계정은 그대로
+    owner.put("/api/mailbox", json={"host": "mail2.example.com"})
+    assert member.get("/api/mailbox/me").json()["common"]["host"] == "mail2.example.com"
+    assert member.get("/api/mailbox/me").json()["user"] == "member1"

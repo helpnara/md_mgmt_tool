@@ -50,17 +50,39 @@ def config_path() -> Path:
     return program_home() / CONFIG_FILE
 
 
+# 501 — 공통 접속 정보(서버 PC 관리자 한 번) · 사람마다 다른 계정(사용자 이름 · 비밀번호 — 각자 자기 PC 에서)
+COMMON_KEYS = ("protocol", "host", "port", "security", "verify_tls", "folder")
+PERSONAL_KEYS = ("user", "password")
+
+
 def _load_all() -> dict[str, Any]:
     try:
         data = json.loads(config_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return {"accounts": {}}
+        data = {}
     accounts = data.get("accounts") if isinstance(data, dict) else None
-    return {"accounts": accounts if isinstance(accounts, dict) else {}}
+    accounts = accounts if isinstance(accounts, dict) else {}
+    common = data.get("common") if isinstance(data, dict) else None
+    if not isinstance(common, dict):
+        # 501 이전 파일 — 공통 칸이 사람(팀장) 줄 안에 있었다 → 서버 주소가 있는 첫 줄(팀장 먼저)에서 꺼낸다(쓸 때 저장)
+        common = {}
+        from .settings import leader_name
+
+        rows = [accounts.get(leader_name() or "")] + list(accounts.values())
+        for row in rows:
+            if isinstance(row, dict) and row.get("host"):
+                common = {key: row[key] for key in COMMON_KEYS if key in row}
+                break
+    return {"common": common, "accounts": accounts}
 
 
 def load(owner: str) -> dict[str, Any]:
-    raw = _load_all()["accounts"].get(owner) or {}
+    """그 사람이 쓸 메일 설정 — 공통 칸은 공통에서, 사용자 이름 · 비밀번호는 그 사람 줄에서(501)."""
+    everything = _load_all()
+    person = everything["accounts"].get(owner) or {}
+    person = person if isinstance(person, dict) else {}
+    raw = {**{key: everything["common"][key] for key in COMMON_KEYS if key in everything["common"]},
+           **{key: person[key] for key in PERSONAL_KEYS if key in person}}
     out = dict(ACCOUNT_DEFAULTS)
     for key, default in ACCOUNT_DEFAULTS.items():
         value = raw.get(key) if isinstance(raw, dict) else None
@@ -120,11 +142,42 @@ def save(owner: str, changes: dict[str, Any]) -> dict[str, Any]:
     elif changes.get("password"):
         data["password"] = str(changes["password"])
     everything = _load_all()
-    # 477 — 같은 줄의 다른 칸(가져오기 방식 · 주기 · 기본 기간)은 그대로 둔다
+    # 501 — 공통 칸은 공통에, 사용자 이름 · 비밀번호만 그 사람 줄에. 477 — 같은 줄의 다른 칸(가져오기 방식 · 주기 · 기본 기간)은 그대로
+    everything["common"] = {key: data[key] for key in COMMON_KEYS}
     previous = everything["accounts"].get(owner) if isinstance(everything["accounts"].get(owner), dict) else {}
-    everything["accounts"][owner] = {**previous, **data}
+    rest = {key: value for key, value in previous.items() if key not in COMMON_KEYS}
+    everything["accounts"][owner] = {**rest, **{key: data[key] for key in PERSONAL_KEYS}}
     _write(everything)
     return public(owner)
+
+
+def common_ready() -> bool:
+    return bool(_load_all()["common"].get("host"))
+
+
+def public_personal(name: str) -> dict[str, Any]:
+    """501 [내 메일 계정] — 그 사람의 사용자 이름 · 비밀번호 저장 여부 + 공통 접속 정보(읽기만)."""
+    data = load(name)
+    return {"owner": name, "user": data["user"], "has_password": bool(data["password"]),
+            "common": {"protocol": data["protocol"], "host": data["host"], "port": data["port"], "security": data["security"],
+                       "folder": data["folder"]},
+            "common_ready": bool(data["host"])}
+
+
+def save_personal(name: str, changes: dict[str, Any]) -> dict[str, Any]:
+    """501 — 각자 자기 PC 에서 자기 사용자 이름 · 비밀번호만. 공통 칸은 건드리지 않는다."""
+    everything = _load_all()
+    row = everything["accounts"].get(name) if isinstance(everything["accounts"].get(name), dict) else {}
+    row = {key: value for key, value in row.items() if key not in COMMON_KEYS}
+    if changes.get("user") is not None:
+        row["user"] = str(changes["user"]).strip()
+    if changes.get("clear_password"):
+        row["password"] = ""
+    elif changes.get("password"):
+        row["password"] = str(changes["password"])
+    everything["accounts"][name] = row
+    _write(everything)
+    return public_personal(name)
 
 
 # ── IMAP 의 폴더 이름 — 수정 UTF-7 (RFC 3501 5.1.3). 한글 폴더 "받은편지함/느린나이테" 를 주고받으려면 이 변환이 필요하다 ──

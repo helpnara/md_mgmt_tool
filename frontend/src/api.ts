@@ -573,6 +573,11 @@ export const api = {
   saveMailOptions: (body: Partial<Pick<MailFetchOptions, "fetch_mode" | "interval_min" | "days_default">>) =>
     request<MailFetchOptions>("/api/mail-drafts/options", { method: "PUT", body: JSON.stringify(body) }),
   /** 475 — 메일 서버(IMAP) 연결 시험(관리자만) — 비밀번호는 돌려받지 않는다 */
+  /** 501 — 내 메일 계정(사용자 이름 · 비밀번호만) */
+  myMailAccount: () => request<{ owner: string; user: string; has_password: boolean; common: { protocol: string; host: string; port: number; security: string; folder: string }; common_ready: boolean }>("/api/mailbox/me"),
+  saveMyMailAccount: (body: { user?: string; password?: string; clear_password?: boolean }) =>
+    request<{ owner: string; user: string; has_password: boolean; common: { protocol: string; host: string; port: number; security: string; folder: string }; common_ready: boolean }>("/api/mailbox/me", { method: "PUT", body: JSON.stringify(body) }),
+  testMyMailAccount: () => request<MailTestResult>("/api/mailbox/me/test", { method: "POST" }),
   mailSettings: () => request<MailSettings>("/api/mailbox"),
   saveMailSettings: (body: Partial<Omit<MailSettings, "owner" | "has_password" | "config_file">> & { password?: string; clear_password?: boolean }) =>
     request<MailSettings>("/api/mailbox", { method: "PUT", body: JSON.stringify(body) }),
