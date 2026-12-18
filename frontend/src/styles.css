@@ -4496,6 +4496,13 @@ button.chip:is(.on, [aria-pressed="true"], [aria-selected="true"]) :is(b, .muted
 .mail-detail textarea { width: 100%; resize: vertical; font: inherit; min-height: 220px; }
 .mail-projects, .mail-attachments { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
 .mail-label { font-size: var(--fs-sm); font-weight: 600; }
+/* 509 — 메일 모양대로(표 · 그림) 보이는 초안 · 원문 */
+.mail-body-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.mail-rendered { max-height: 520px; overflow: auto; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.mail-original .mail-rendered { max-height: 300px; background: var(--neutral-50); }
+.mail-rendered > :first-child { margin-top: 0; }
+.mail-rendered > :last-child { margin-bottom: 0; }
+.mail-old-format { margin-top: 6px; }
 .mail-original pre { white-space: pre-wrap; word-break: break-word; max-height: 300px; overflow: auto; font: inherit; font-size: var(--fs-sm); background: var(--neutral-50); padding: 8px; border-radius: var(--radius); }
 .mail-options { margin-top: 6px; font-size: var(--fs-sm); }
 .mail-items > li > input[type="checkbox"] { width: auto; flex: none; margin-top: 3px; }

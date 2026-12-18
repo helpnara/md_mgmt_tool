@@ -10,6 +10,7 @@ import { getMe, isManager } from "../me";
 const canUseMail = () => isManager() || (getMe().role === "member" && !!getMe().name);
 import { notifyError, notifyInfo } from "../notify";
 import { projectLink } from "../nav";
+import { renderMarkdown } from "../markdown";
 import type { MailDraft, MailDraftListing, MailFetchJob, MailHitStats, MailRuleCheck, Project, StatusInfo } from "../types";
 import IconTitle from "./IconTitle";
 
@@ -295,7 +296,7 @@ function HitRate({ hit, titles }: { hit: MailHitStats; titles: Map<string, strin
 }
 
 /** 498 — 사내 LLM 요약(5줄 내외 · [더 자세히] 최대 20줄) + 확인 필요사항(최대 5개). 받은 답은 저장 전에 사람이 고친다 */
-function AiSummary({ id, onInsert }: { id: string; onInsert: (text: string) => void }) {
+function AiSummary({ id, body, onInsert }: { id: string; body: string; onInsert: (text: string) => void }) {
   const [busy, setBusy] = useState<"" | "summary" | "detail">("");
   const [secs, setSecs] = useState(0);
   const [answer, setAnswer] = useState<{ text: string; meta: string } | null>(null);
@@ -308,7 +309,7 @@ function AiSummary({ id, onInsert }: { id: string; onInsert: (text: string) => v
   const ask = async (detail: boolean) => {
     setBusy(detail ? "detail" : "summary");
     try {
-      const res = await api.mailAiSummary(id, detail);
+      const res = await api.mailAiSummary(id, detail, body);   // 509 — 화면에서 고친 초안 그대로(저장 전이라도)
       setAnswer({ text: res.text, meta: `${res.model ?? ""} · ${((res.elapsed_ms ?? 0) / 1000).toFixed(1)}초${res.usage?.total_tokens ? ` · 토큰 ${res.usage.total_tokens}` : ""}` });
     } catch (err) {
       notifyError((err as Error).message);
@@ -326,7 +327,7 @@ function AiSummary({ id, onInsert }: { id: string; onInsert: (text: string) => v
         <button type="button" className="ghost" disabled={!!busy} data-testid="mail-ai-detail" onClick={() => void ask(true)}>
           {busy === "detail" ? `정리 중… ${secs}초` : "더 자세히(최대 20줄)"}
         </button>
-        <span className="hint">요약 + 확인 필요사항(팀장 · 경영진 질문, 최대 5개). 첨부는 이름만 보냅니다 · 답은 저장하지 않습니다.</span>
+        <span className="hint">요약 + 확인 필요사항(팀장 · 경영진 질문, 최대 5개). <b>아래 초안에 지금 적힌 글</b>을 보냅니다(고친 것 포함) · 첨부 · 그림은 이름만 · 답은 저장하지 않습니다.</span>
       </div>
       {answer && (
         <div className="mail-ai-answer">
@@ -398,14 +399,17 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged, o
   const [form, setForm] = useState({ title: "", body: "", project_id: "", include: new Set<string>() });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);   // 509 — 초안은 먼저 메일 모양대로(표 · 그림) 보이고, [고치기]로 글을 고친다
 
+  const fill = useCallback((data: MailDraft) => {
+    setDraft(data);
+    setForm({ title: data.title, body: data.body, project_id: data.project_id || focusProject,
+      include: new Set(data.attachments.filter((a) => a.include).map((a) => a.name)) });
+  }, [focusProject]);
   useEffect(() => {
-    api.mailDraft(id).then((data) => {
-      setDraft(data);
-      setForm({ title: data.title, body: data.body, project_id: data.project_id || focusProject,
-        include: new Set(data.attachments.filter((a) => a.include).map((a) => a.name)) });
-    }).catch((err: Error) => setError(err.message));
-  }, [id, focusProject]);
+    setEditing(false);
+    api.mailDraft(id).then(fill).catch((err: Error) => setError(err.message));
+  }, [id, fill]);
 
   if (error) return <div className="card mail-detail"><p className="error">{error}</p></div>;
   if (!draft) return <div className="card mail-detail"><p className="muted loading-line" role="status">불러오는 중…</p></div>;
@@ -464,6 +468,20 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged, o
     }
   };
   const people = (list: MailDraft["to"]) => list.map((p) => p.name || p.address).join(", ");
+  const fileUrl = (name: string) => `/api/mail-drafts/${id}/files/${encodeURIComponent(name)}`;
+  const reread = async () => {
+    if (!window.confirm("메일 서버에서 이 메일을 다시 읽어 표 · 그림 · 전달 내용을 살립니다.\n지금 초안에 고쳐 둔 제목 · 본문은 새로 만든 것으로 바뀝니다(고른 과제는 그대로). 계속할까요?")) return;
+    setBusy(true);
+    try {
+      fill(await api.rereadMailDraft(id));
+      notifyInfo("다시 읽었습니다 — 표 · 그림 · 전달 내용을 살린 초안입니다.");
+    } catch (err) {
+      notifyError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const open = draft.status === "new" || draft.status === "later";
 
   return (
     <div className="card mail-detail" data-testid="mail-detail">
@@ -474,9 +492,17 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged, o
         {" "}· <span className="tag">{draft.status_label}</span>
       </p>
       <details className="mail-original">
-        <summary>원문 보기{draft.cut.quote || draft.cut.signature ? " (회신 인용 · 서명을 걷어 낸 초안입니다)" : ""}</summary>
-        <pre>{draft.original}</pre>
+        <summary>원문 보기{draft.cut.quote || draft.cut.signature ? " (회신 인용 · 서명을 걷어 낸 초안입니다)" : draft.cut.forward ? " (전달 메일 — 전달된 내용까지 초안에 넣었습니다)" : ""}</summary>
+        {draft.format === 2
+          ? <div className="markdown mail-rendered" data-testid="mail-original-view" dangerouslySetInnerHTML={{ __html: renderMarkdown(draft.original) }} />
+          : <pre>{draft.original}</pre>}
       </details>
+      {open && draft.format !== 2 && (
+        <p className="hint mail-old-format" data-testid="mail-old-format">
+          예전 방식(글자만)으로 가져온 초안입니다 — 표가 늘어지고 그림 · 전달 내용이 빠져 있을 수 있습니다.{" "}
+          <button type="button" className="link-button" disabled={busy} data-testid="mail-reread" onClick={() => void reread()}>메일 서버에서 다시 읽기</button>
+        </p>
+      )}
       {done ? (
         <p className="hint llm-ok" data-testid="mail-saved">
           <Ico i={Check} />{draft.project_id} {titles.get(draft.project_id) ?? ""} 의 {isIntake(draft.project_id) ? "검토기록" : "진행일지"}으로 저장했습니다 —{" "}
@@ -509,21 +535,35 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged, o
           <label className="mail-field">제목
             <input value={form.title} maxLength={100} data-testid="mail-title" onChange={(e) => setForm({ ...form, title: e.target.value })} />
           </label>
-          {llm && <AiSummary id={id} onInsert={(text) => setForm((now) => ({ ...now, body: `${text.trim()}\n\n${now.body}` }))} />}
-          <label className="mail-field">진행일지 초안 <span className="muted">(날짜 = 메일 날짜 {draft.date.slice(0, 10)} · 작성자 = 저장한 사람)</span>
-            <textarea rows={12} value={form.body} data-testid="mail-body" onChange={(e) => setForm({ ...form, body: e.target.value })} />
-          </label>
+          {llm && <AiSummary id={id} body={form.body} onInsert={(text) => setForm((now) => ({ ...now, body: `${text.trim()}\n\n${now.body}` }))} />}
+          <div className="mail-field">
+            <div className="mail-body-head">
+              <span>진행일지 초안 <span className="muted">(날짜 = 메일 날짜 {draft.date.slice(0, 10)} · 작성자 = 저장한 사람)</span></span>
+              <span className="grow" />
+              <button type="button" className={editing ? "chip" : "chip on"} aria-pressed={!editing} data-testid="mail-body-view" onClick={() => setEditing(false)}>보기</button>
+              <button type="button" className={editing ? "chip on" : "chip"} aria-pressed={editing} data-testid="mail-body-edit" onClick={() => setEditing(true)}>고치기</button>
+            </div>
+            {editing
+              ? <textarea rows={16} value={form.body} aria-label="진행일지 초안" data-testid="mail-body" onChange={(e) => setForm({ ...form, body: e.target.value })} />
+              : <div className="markdown mail-rendered" data-testid="mail-body-preview" title="두 번 누르면 고칩니다" onDoubleClick={() => setEditing(true)}
+                  dangerouslySetInnerHTML={{ __html: renderMarkdown(form.body) }} />}
+          </div>
           {draft.attachments.length > 0 && (
             <div className="mail-attachments" data-testid="mail-attachments">
               <span className="mail-label">첨부 — 빼고 싶은 것만 체크를 푸세요</span>
-              {draft.attachments.map((a) => (
-                <label key={a.name} className="check-label">
-                  <input type="checkbox" checked={form.include.has(a.name)}
-                    onChange={(e) => setForm((now) => { const next = new Set(now.include); if (e.target.checked) next.add(a.name); else next.delete(a.name); return { ...now, include: next }; })} />
-                  <a href={`/api/mail-drafts/${id}/files/${encodeURIComponent(a.name)}`}>{a.name}</a>
-                  <span className="muted">{Math.max(1, Math.round(a.size / 1024)).toLocaleString()}KB{a.inline ? " · 본문 속 그림" : ""}</span>
-                </label>
-              ))}
+              {draft.attachments.map((a) => {
+                // 509 — 본문에 자리가 있는 그림은 본문과 함께 저장된다(빼려면 [고치기]에서 그 그림 줄을 지운다)
+                const placed = form.body.includes(`/api/mail-drafts/${id}/files/${encodeURIComponent(a.name).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`)
+                  || form.body.includes(fileUrl(a.name));
+                return (
+                  <label key={a.name} className="check-label">
+                    <input type="checkbox" checked={placed || form.include.has(a.name)} disabled={placed}
+                      onChange={(e) => setForm((now) => { const next = new Set(now.include); if (e.target.checked) next.add(a.name); else next.delete(a.name); return { ...now, include: next }; })} />
+                    <a href={fileUrl(a.name)}>{a.name}</a>
+                    <span className="muted">{Math.max(1, Math.round(a.size / 1024)).toLocaleString()}KB{placed ? " · 본문에 들어 있음(함께 저장)" : a.inline ? " · 본문 속 그림" : ""}</span>
+                  </label>
+                );
+              })}
             </div>
           )}
           <div className="form-actions">

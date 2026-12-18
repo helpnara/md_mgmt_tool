@@ -562,8 +562,9 @@ export const api = {
   /** 485 — 이미 진행일지에 넣은 메일: 일지는 만들지 않고 넘김(맞힌 경우로 기록) */
   alreadyMailDraft: (id: string, projectId: string) =>
     request<MailDraft>(`/api/mail-drafts/${id}/already`, { method: "POST", body: JSON.stringify({ project_id: projectId }) }),
-  mailAiSummary: (id: string, detail: boolean) =>
-    request<{ text: string; model?: string; elapsed_ms?: number; usage?: { total_tokens?: number }; detail: boolean }>(`/api/mail-drafts/${id}/ai-summary`, { method: "POST", body: JSON.stringify({ detail }) }),
+  rereadMailDraft: (id: string) => request<MailDraft>(`/api/mail-drafts/${id}/reread`, { method: "POST" }),
+  mailAiSummary: (id: string, detail: boolean, body?: string) =>
+    request<{ text: string; model?: string; elapsed_ms?: number; usage?: { total_tokens?: number }; detail: boolean }>(`/api/mail-drafts/${id}/ai-summary`, { method: "POST", body: JSON.stringify({ detail, body }) }),
   mailRuleCheck: () => request<MailRuleCheck>("/api/mail-drafts/rules"),
   applyMailRule: (key: string) => request<MailRuleCheck>("/api/mail-drafts/rules", { method: "PUT", body: JSON.stringify({ key }) }),
   mailDraftStats: () => request<{ decisions: number; saved: number; ignored: number; hit: MailHitStats }>("/api/mail-drafts/stats"),

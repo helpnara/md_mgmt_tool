@@ -442,3 +442,134 @@ def test_ai_summary_only_when_llm_on(env, monkeypatch):
     owner.post(f"/api/mail-drafts/{item['id']}/decide", json={"status": "ignored"})
     csv_text = owner.get("/api/mail-drafts/log.csv").text
     assert "1.82" not in csv_text and "원단위 1.75" not in csv_text
+
+
+# ── 509 — 원문 모양 그대로(표 · 그림 · 전달 내용) · 고친 본문으로 요약 ─────────────────────────
+
+_HTML_509 = """<html><head><style>p{margin:0}</style></head><body><div class=WordSection1>
+<p class=MsoNormal>안녕하세요, <b>김서연</b>입니다.</p><p class=MsoNormal>&nbsp;</p>
+<p class=MsoNormal>측정 결과입니다.</p>
+<table border=1><tr><td><p class=MsoNormal><b>항목</b></p></td><td>1차</td><td>2차</td></tr>
+<tr><td>수율</td><td>91%</td><td><p>93%</p><p>재측정</p></td></tr></table>
+<p class=MsoNormal><img src="cid:shot001@x"><img src="http://track.example.com/open.gif"><img src="cid:tiny@x"></p>
+<script>alert(1)</script></div></body></html>"""
+
+
+def _html_mail(subject, days_ago, html=_HTML_509, plain="글자 본문"):
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = "김서연 <seoyeon@example.com>"
+    msg["To"] = "팀장님 <leader@example.com>"
+    msg["Date"] = format_datetime(clock.now() - timedelta(days=days_ago))
+    msg["Message-ID"] = f"<{subject.encode('utf-8').hex()[:20]}@example.com>"
+    msg.set_content(plain)
+    msg.add_alternative(html, subtype="html")
+    body = msg.get_payload()[1]
+    body.add_related(b"\x89PNG" + b"1" * 9000, maintype="image", subtype="png", cid="<shot001@x>", filename="측정 화면.png")
+    body.add_related(b"\x89PNG" + b"2" * 300, maintype="image", subtype="png", cid="<tiny@x>", filename="line.png")
+    msg.add_attachment(b"%PDF-1.4 test", maintype="application", subtype="pdf", filename="점검결과.pdf")
+    return msg.as_bytes()
+
+
+def test_509_html_to_markdown_units():
+    from app.services.mail_html import html_to_markdown
+
+    text, used = html_to_markdown(_HTML_509, {"shot001@x": "측정 화면.png"})
+    assert "| **항목** | 1차 | 2차 |" in text and "| 수율 | 91% | 93%<br>재측정 |" in text       # 표는 마크다운 표로, 칸 안 줄바꿈은 <br>
+    assert "안녕하세요, **김서연**입니다.\n\n측정 결과입니다." in text                           # Outlook 빈 줄 = 문단
+    assert "![측정 화면.png](cid:shot001@x)" in text and used == ["shot001@x"]
+    assert "track.example.com" not in text and "alert" not in text and "margin" not in text  # 바깥 그림 · 스크립트 · 스타일은 버림
+    # 배치용 표(표 속에 표 · 칸 하나)는 풀어서
+    text, _ = html_to_markdown("<table><tr><td><p>머리</p><table><tr><td>a</td><td>b</td></tr><tr><td>1</td><td>2</td></tr></table></td></tr></table>")
+    assert text == "머리\n\n| a | b |\n| --- | --- |\n| 1 | 2 |"
+    # 합친 칸 · 목록 · 링크
+    text, _ = html_to_markdown('<table><tr><td colspan=2>가</td></tr><tr><td rowspan=2>나</td><td>1</td></tr><tr><td>2</td></tr></table>'
+                               '<ul><li>하나<ul><li>속</li></ul></li></ul><a href="https://ex.com/a">문서</a> <a href="javascript:x()">나쁨</a>')
+    assert "| 가 |   |\n| --- | --- |\n| 나 | 1 |\n|   | 2 |" in text and "- 하나\n  - 속" in text
+    assert "[문서](https://ex.com/a)" in text and "javascript" not in text
+
+
+def test_509_table_and_inline_image_survive_to_entry(env):
+    owner, box, p1 = env["owner"], env["box"], env["p1"]
+    box.append(_html_mail(f"[{p1}] 측정 결과 공유", 1))
+    assert _fetch(owner)["result"]["new"] == 1
+    item = owner.get("/api/mail-drafts").json()["items"][0]
+    draft = owner.get(f"/api/mail-drafts/{item['id']}").json()
+    assert draft["format"] == 2 and "| 수율 | 91% |" in draft["body"] and "글자 본문" not in draft["body"]
+    by_name = {a["name"]: a for a in draft["attachments"]}
+    assert by_name["측정 화면.png"]["in_body"] and not by_name["line.png"]["in_body"] and by_name["점검결과.pdf"]["include"]
+    url = f"/api/mail-drafts/{item['id']}/files/%EC%B8%A1%EC%A0%95%20%ED%99%94%EB%A9%B4.png"
+    assert f"![측정 화면.png]({url})" in draft["body"] and "line.png" not in draft["body"]      # 작은 그림은 넣지 않음
+    assert owner.get(url).status_code == 200                                                    # 초안함에서 바로 보인다
+    saved = owner.post(f"/api/mail-drafts/{item['id']}/save", json={"project_id": p1}).json()
+    assert saved["attachments"] == 2
+    rows = owner.get(f"/api/projects/{p1}/entries").json()
+    entry = next(e for e in (rows["items"] if isinstance(rows, dict) else rows) if e["id"] == saved["entry_id"])
+    assert "/api/mail-drafts/" not in entry["body"] and "| 수율 | 91% |" in entry["body"]
+    assert "![측정 화면.png](<../assets/" in entry["body"]                                       # 본문 그 자리에 그림
+    assert entry["body"].count("측정 화면.png") == 2 and "- [점검결과.pdf]" in entry["body"]     # 그림은 첨부 목록에 또 적지 않는다
+
+
+def test_509_forward_keeps_quoted_mail_reply_cuts_it():
+    quoted = "참고하세요.\n\n-----Original Message-----\nFrom: 박도윤\nSubject: 일정\n\n알맹이 내용입니다.\n감사합니다.\n박도윤"
+    body, cut = mail_drafts.clean_body(quoted, forward=True, reply=False)
+    assert "알맹이 내용입니다." in body and "From: 박도윤" in body and cut["forward"] and not cut["quote"]
+    body, cut = mail_drafts.clean_body(quoted, forward=False, reply=True)                        # 회신은 지금처럼 끊는다
+    assert body == "참고하세요." and cut["quote"]
+    body, cut = mail_drafts.clean_body(quoted, forward=False, reply=False)                       # 제목에 FW 가 없어도 머리가 짧으면 전달
+    assert "알맹이 내용입니다." in body and cut["forward"]
+    long_head = "가" * 300 + "\n\n**From:** 박도윤\n지난 내용"
+    body, cut = mail_drafts.clean_body(long_head, forward=False, reply=False)                    # 굵게 적힌 머리줄도 인용 시작
+    assert "지난 내용" not in body and cut["quote"]
+
+
+def test_509_forward_mail_draft_keeps_content(env):
+    owner, box, p1 = env["owner"], env["box"], env["p1"]
+    html = ("<p>검토 부탁드립니다.</p><hr><p><b>From:</b> 박도윤<br><b>Sent:</b> Monday</p>"
+            "<table><tr><td>구분</td><td>값</td></tr><tr><td>원단위</td><td>2.1</td></tr></table>")
+    box.append(_html_mail(f"FW: [{p1}] 원단위 자료", 1, html=html))
+    _fetch(owner)
+    item = owner.get("/api/mail-drafts").json()["items"][0]
+    draft = owner.get(f"/api/mail-drafts/{item['id']}").json()
+    assert "| 원단위 | 2.1 |" in draft["body"] and "From: 박도윤" in draft["body"] and draft["cut"]["forward"]
+
+
+def test_509_ai_summary_uses_edited_body(env, monkeypatch):
+    from app.services import llm
+
+    owner, box, p1 = env["owner"], env["box"], env["p1"]
+    box.append(_html_mail(f"[{p1}] 측정 결과 공유", 1))
+    _fetch(owner)
+    draft_id = owner.get("/api/mail-drafts").json()["items"][0]["id"]
+    prompt = mail_drafts.ai_prompt(draft_id)
+    assert "| 수율 | 91% |" in prompt and "[그림: 측정 화면.png]" in prompt and "/api/mail-drafts/" not in prompt
+    edited = mail_drafts.ai_prompt(draft_id, False, "고친 본문 — 수율 95%\n![새 그림](/api/mail-drafts/x/files/a.png)")
+    assert "고친 본문 — 수율 95%" in edited and "91%" not in edited and "[그림: 새 그림]" in edited
+    sent: dict = {}
+    monkeypatch.setattr(llm, "load", lambda: {"enabled": True, "url": "http://llm", "model": "m", "key": ""})
+    monkeypatch.setattr(llm, "chat", lambda prompt, system="": sent.update(prompt=prompt) or {"text": "요약", "model": "m"})
+    assert owner.post(f"/api/mail-drafts/{draft_id}/ai-summary", json={"detail": False, "body": "화면에서 고친 글"}).status_code == 200
+    assert "화면에서 고친 글" in sent["prompt"] and "91%" not in sent["prompt"]
+    stored = owner.get(f"/api/mail-drafts/{draft_id}").json()
+    assert "화면에서 고친 글" not in stored["body"]                                              # 요약하려고 보낸 글은 저장하지 않는다
+
+
+def test_509_reread_old_draft_from_server(env):
+    owner, box, state, p1, p2 = env["owner"], env["box"], env["state"], env["p1"], env["p2"]
+    box.append(_html_mail(f"[{p1}] 측정 결과 공유", 1))
+    _fetch(owner)
+    draft_id = owner.get("/api/mail-drafts").json()["items"][0]["id"]
+    path = mail_drafts.root() / draft_id / "draft.json"
+    old = json.loads(path.read_text(encoding="utf-8"))
+    old.pop("format")
+    old.update(body="예전 글자 본문", project_id=p2, status="later")
+    path.write_text(json.dumps(old, ensure_ascii=False), encoding="utf-8")
+    state["retr"] = []
+    fresh = owner.post(f"/api/mail-drafts/{draft_id}/reread")
+    assert fresh.status_code == 200, fresh.text
+    fresh = fresh.json()
+    assert fresh["format"] == 2 and "| 수율 | 91% |" in fresh["body"] and state["retr"] == [1] and "dele" not in state
+    assert fresh["project_id"] == p2 and fresh["status"] == "later"                              # 고른 과제 · 상태는 그대로
+    box.clear()                                                                                  # 메일 서버에서 사라졌으면 알린다
+    assert owner.post(f"/api/mail-drafts/{draft_id}/reread").status_code == 404
+    assert "| 수율 | 91% |" in owner.get(f"/api/mail-drafts/{draft_id}").json()["body"]          # 초안은 그대로

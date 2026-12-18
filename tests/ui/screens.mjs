@@ -8254,7 +8254,7 @@ async function main() {
     await item.locator(".mail-item-open").click();
     const detail = page.locator("[data-testid=mail-detail]");
     await detail.waitFor({ timeout: 8000 });
-    expect(!(await page.locator("[data-testid=mail-body]").inputValue()).includes("Original Message"), "회신 인용을 걷음");
+    expect(!(await page.locator("[data-testid=mail-body-preview]").innerText()).includes("Original Message"), "회신 인용을 걷음");
     expect(await page.locator("[data-testid=mail-attachments] input[type=checkbox]").first().isChecked(), "첨부 기본 넣기");
     // 483 — [다른 과제]는 이름으로 찾고, 줄에 작은 번호 + 이름
     const titleA = (await api.get(`/api/projects/${seeded.projectA}`)).title;
@@ -8351,6 +8351,85 @@ async function main() {
     await go("#/mail");
     const hitText = await page.locator("[data-testid=mail-hit] summary").innerText();
     expect(hitText.includes("1순위") && hitText.includes("3개 안") && hitText.includes("후보 밖"), `맞힘률: ${hitText}`);
+  });
+
+  await check("509 — 메일 초안이 원문 모양대로: 표 · 본문 속 그림 · 전달 내용, [보기 | 고치기], 저장한 일지에도 그림", async () => {
+    const b64 = (text) => Buffer.from(text, "utf-8").toString("base64");
+    const png = Buffer.concat([Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"), Buffer.alloc(6000)]);
+    const html = `<html><body><p class=MsoNormal>509 참고하세요.</p><hr><p class=MsoNormal><b>From:</b> 박도윤<br><b>Sent:</b> Monday</p>`
+      + `<table border=1><tr><td><b>항목</b></td><td>1차</td><td>2차</td></tr><tr><td>수율</td><td>91%</td><td>93%</td></tr></table>`
+      + `<p class=MsoNormal><img src="cid:shot509@x"><img src="http://track.invalid/open.gif"></p><script>window.__mail509 = 1</script></body></html>`;
+    const eml = [
+      `From: =?UTF-8?B?${b64("김서연")}?= <seoyeon@example.com>`,
+      "To: leader@example.com",
+      `Subject: =?UTF-8?B?${b64("FW: 509 측정 결과 전달")}?=`,
+      `Date: ${new Date(Date.now() - 86400000).toUTCString()}`,
+      "Message-ID: <screens-509@example.com>",
+      "MIME-Version: 1.0",
+      'Content-Type: multipart/related; boundary="b509"',
+      "",
+      "--b509",
+      "Content-Type: text/html; charset=utf-8",
+      "Content-Transfer-Encoding: base64",
+      "",
+      b64(html),
+      "--b509",
+      'Content-Type: image/png; name="shot509.png"',
+      "Content-ID: <shot509@x>",
+      'Content-Disposition: inline; filename="shot509.png"',
+      "Content-Transfer-Encoding: base64",
+      "",
+      png.toString("base64"),
+      "--b509--",
+      "",
+    ].join("\r\n");
+    const form = new FormData();
+    form.append("file", new Blob([eml]), "509.eml");
+    const made = await (await fetch(`${BASE}/api/mail-drafts/import`, { method: "POST", body: form })).json();
+    equal(made.format, 2, "새 모양 초안");
+    const requests = [];
+    page.on("request", (req) => requests.push(req.url()));
+    await go("#/mail");
+    await page.locator("[data-testid=mail-item]", { hasText: "509 측정 결과 전달" }).locator(".mail-item-open").click();
+    const view = page.locator("[data-testid=mail-body-preview]");
+    await view.waitFor({ timeout: 8000 });
+    equal(await view.locator("table tr").count(), 2, "표가 표로(머리 + 한 줄)");
+    equal((await view.locator("table tr").nth(1).locator("td").allInnerTexts()).join("|"), "수율|91%|93%", "칸이 그대로");
+    const text = await view.innerText();
+    expect(text.includes("From: 박도윤") && text.includes("509 참고하세요."), `전달된 내용까지: ${text.slice(0, 120)}`);
+    await page.waitForFunction(() => { const img = document.querySelector("[data-testid=mail-body-preview] img"); return img && img.complete && img.naturalWidth > 0; }, null, { timeout: 8000 });
+    equal(await view.locator("img").count(), 1, "본문 속 그림 하나(바깥 그림은 넣지 않음)");
+    expect(!requests.some((u) => u.includes("track.invalid")), "바깥 그림 주소를 부르지 않는다");
+    expect(await page.evaluate(() => window.__mail509 === undefined), "메일 속 스크립트는 돌지 않는다");
+    equal(await page.locator("[data-testid=mail-old-format]").count(), 0, "새 모양 초안에는 [다시 읽기] 안내가 없다");
+    // 본문에 자리가 있는 그림은 함께 저장(체크 잠김)
+    const shot = page.locator("[data-testid=mail-attachments] label", { hasText: "shot509.png" });
+    expect((await shot.innerText()).includes("본문에 들어 있음") && await shot.locator("input").isDisabled(), "본문 속 그림 표시");
+    // [고치기] → 글을 고치면 [보기]에 바로
+    await page.locator("[data-testid=mail-body-edit]").click();
+    const area = page.locator("[data-testid=mail-body]");
+    expect((await area.inputValue()).includes("| 수율 | 91% | 93% |"), "고치기에는 마크다운 표");
+    await area.fill(`509 고친 첫 줄\n\n${await area.inputValue()}`);
+    await page.locator("[data-testid=mail-body-view]").click();
+    expect((await view.innerText()).startsWith("509 고친 첫 줄"), "고친 글이 보기에");
+    // 저장 → 일지에 표 · 그림이 그대로
+    const titleA = (await api.get(`/api/projects/${seeded.projectA}`)).title;
+    await page.locator("[data-testid=mail-project-input]").fill(titleA.slice(0, 4));
+    await page.locator("[data-testid=mail-project-input-list] li", { hasText: titleA }).first().click();
+    await page.locator("[data-testid=mail-save]").click();
+    await page.locator("[data-testid=mail-saved], [data-testid=mail-body-preview]").first().waitFor({ timeout: 8000 });
+    let saved509 = null;
+    for (let i = 0; i < 40 && !saved509?.entry_id; i += 1) {
+      saved509 = await api.get(`/api/mail-drafts/${made.id}`);
+      if (!saved509.entry_id) await page.waitForTimeout(200);
+    }
+    equal(saved509.status, "saved", "저장됨");
+    const rows = await api.get(`/api/projects/${saved509.project_id}/entries`);
+    const entry = (rows.items ?? rows).find((e) => e.id === saved509.entry_id);
+    expect(entry.body.includes("![shot509.png](../assets/") && !entry.body.includes("/api/mail-drafts/"), `일지의 그림 링크: ${entry.body.slice(-160)}`);
+    expect(entry.body.includes("| 수율 | 91% | 93% |") && !entry.body.includes("**첨부**"), "표는 그대로, 그림은 첨부 목록에 또 적지 않음");
+    await go(`#/projects/${saved509.project_id}?entry=${entry.id}`);
+    await page.waitForFunction(() => [...document.querySelectorAll(".markdown img")].some((img) => img.alt === "shot509.png" && img.complete && img.naturalWidth > 0), null, { timeout: 8000 });
   });
 
   await check("편집기 [미리보기 접기]가 듣고(493), 머리는 주 단추 + [⋯] 메뉴 · 일지 카드는 올리면 아이콘 단추(494)", async () => {

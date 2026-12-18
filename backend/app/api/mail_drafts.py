@@ -234,6 +234,14 @@ def undo_already(draft_id: str, request: Request) -> dict:
 
 class AiIn(BaseModel):
     detail: bool = False
+    body: str | None = None      # 509 — 화면에서 고친 본문(저장 전). 없으면 초안에 저장된 본문
+
+
+@router.post("/{draft_id}/reread")
+def reread(draft_id: str, request: Request) -> dict:
+    """509 — 예전 모양 초안을 메일 서버에서 다시 읽어 표 · 그림 · 전달 내용을 살린다. **쓰기 줄(get_db)을 잡지 않는다**."""
+    _manager(request)
+    return _run(lambda: svc.reread(svc.current_owner(), draft_id, connect))
 
 
 @router.post("/{draft_id}/ai-summary")
@@ -247,7 +255,7 @@ def ai_summary(draft_id: str, payload: AiIn, request: Request) -> dict:
     data = llm.load()
     if not (data["enabled"] and data["url"]):
         raise HTTPException(status_code=409, detail="사내 LLM 연동이 꺼져 있습니다 — 서버 PC 의 설정 › 연동에서 켜 주세요.")
-    prompt = _run(lambda: svc.ai_prompt(draft_id, payload.detail))
+    prompt = _run(lambda: svc.ai_prompt(draft_id, payload.detail, payload.body))
     try:
         result = llm.chat(prompt, system=svc.AI_SYSTEM)
     except llm.LlmError as exc:

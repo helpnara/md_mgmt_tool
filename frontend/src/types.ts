@@ -2327,9 +2327,11 @@ export interface MailDraft extends Omit<MailDraftSummary, "attachments" | "sugge
   to: MailPerson[];
   cc: MailPerson[];
   original: string;
-  cut: { quote: boolean; signature: boolean; disclaimer: boolean };
+  cut: { quote: boolean; signature: boolean; disclaimer: boolean; forward?: boolean };
   body: string;
-  attachments: { name: string; size: number; content_type: string; inline: boolean; include: boolean }[];
+  /** 509 — 2 = HTML 본문을 마크다운으로 옮긴 초안(표 · 그림 · 전달 내용). 없으면 예전(글자만) */
+  format?: number;
+  attachments: { name: string; size: number; content_type: string; inline: boolean; include: boolean; in_body?: boolean }[];
   candidates: MailCandidate[];
   fetched_at: string;
 }

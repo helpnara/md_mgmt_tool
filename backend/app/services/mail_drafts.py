@@ -32,11 +32,12 @@ from datetime import datetime, timedelta, timezone
 from email.utils import getaddresses, parseaddr, parsedate_to_datetime
 from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import quote
 from typing import Any
 
 from .. import clock
 from ..config import get_settings
-from . import mailbox
+from . import mail_html, mailbox
 
 ROOT_NAME = ".mail-drafts"
 STATE_FILE = "state.json"
@@ -52,7 +53,10 @@ MAX_SCAN = 3000             # 받은편지함에서 거슬러 읽는 머리 수�
 OLDER_STREAK_STOP = 5       # 기간보다 오래된 머리가 이만큼 이어지면 그만 거슬러 읽는다(POP3 는 날짜로 거를 수 없다)
 KEEP_DONE_DAYS = 30
 LOG_KEEP_DAYS = 92
-BODY_MAX = 20_000
+BODY_MAX = 60_000            # 509 — 표 · 전달 내용까지 담도록 늘림(전에는 20,000)
+FORMAT = 2                   # 509 — 초안 모양: 2 = HTML 본문을 마크다운으로(표 · 그림 · 전달 내용). 없으면 예전(글자만)
+BODY_IMAGE_MIN = 5_000       # 본문 속 그림이 이보다 작으면 넣지 않는다(구분선 · 아이콘 · 작은 로고)
+FORWARD_HEAD_MAX = 200       # 인용 위에 적은 글이 이보다 짧고 회신이 아니면 전달로 본다 — 아래를 끊지 않는다
 
 _lock = threading.RLock()
 
@@ -215,16 +219,29 @@ _SIGNATURE = re.compile(r"^(?:--\s*|━{5,}|={5,}|감사합니다\.?|수고하�
 _DISCLAIMER = re.compile(r"(본 메일은|이 메일은|this e-?mail|confidential|보안\s*등급|무단\s*(?:전재|배포))", re.IGNORECASE)
 
 
-def clean_body(text: str) -> tuple[str, dict[str, bool]]:
-    """앞 회신 인용 · 서명 · 고지 문구를 걷어 낸다. 걷어 낸 것이 있었는지도 돌려준다(화면이 "원문 보기" 를 권한다)."""
+def clean_body(text: str, forward: bool = False, reply: bool = True) -> tuple[str, dict[str, bool]]:
+    """앞 회신 인용 · 서명 · 고지 문구를 걷어 낸다. 걷어 낸 것이 있었는지도 돌려준다(화면이 "원문 보기" 를 권한다).
+    509 — **전달 메일은 인용 아래가 알맹이**라 끊지 않는다: 제목이 FW/전달이거나(forward), 회신이 아닌데 인용 위 글이 짧을 때."""
     lines = (text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
     out: list[str] = []
-    cut = {"quote": False, "signature": False, "disclaimer": False}
+    cut = {"quote": False, "signature": False, "disclaimer": False, "forward": False}
+    keep_all = forward
     for index, line in enumerate(lines):
         stripped = line.strip()
-        if _QUOTE_START.match(stripped) and index > 0:
-            cut["quote"] = True
-            break
+        plain = stripped.replace("*", "").lstrip("> ").strip() if keep_all else stripped.replace("*", "")
+        if not keep_all and _QUOTE_START.match(plain) and index > 0:
+            if not reply and len("".join(out).strip()) < FORWARD_HEAD_MAX:
+                keep_all = True
+            else:
+                cut["quote"] = True
+                break
+        if keep_all:
+            cut["forward"] = True
+            if _DISCLAIMER.search(stripped) and len(stripped) > 30 and not stripped.startswith("|"):
+                cut["disclaimer"] = True
+                continue
+            out.append(line)
+            continue
         if stripped.startswith(">"):
             cut["quote"] = True
             continue
@@ -234,10 +251,12 @@ def clean_body(text: str) -> tuple[str, dict[str, bool]]:
                 out.append(line)
             cut["signature"] = True
             break
-        if _DISCLAIMER.search(stripped) and len(stripped) > 30:
+        if _DISCLAIMER.search(stripped) and len(stripped) > 30 and not stripped.startswith("|"):
             cut["disclaimer"] = True
             continue
         out.append(line)
+    if not out and keep_all:
+        cut["forward"] = False
     body = "\n".join(out).strip()
     body = re.sub(r"\n{3,}", "\n\n", body)
     return body[:BODY_MAX], cut
@@ -267,17 +286,22 @@ def parse_message(raw: bytes) -> dict[str, Any]:
         date_iso = when.astimezone().strftime("%Y-%m-%dT%H:%M")
     except (TypeError, ValueError, IndexError):
         date_iso = clock.now().strftime("%Y-%m-%dT%H:%M")
-    body_part = msg.get_body(preferencelist=("plain", "html"))
-    text = ""
-    if body_part is not None:
+    def content_of(part: Any) -> str:
         try:
-            content = body_part.get_content()
+            return str(part.get_content())
         except (LookupError, ValueError):
-            content = (body_part.get_payload(decode=True) or b"").decode("utf-8", errors="replace")
-        text = html_to_text(content) if body_part.get_content_type() == "text/html" else content
+            return (part.get_payload(decode=True) or b"").decode("utf-8", errors="replace")
+
     attachments: list[dict[str, Any]] = []
     invite = False
-    for index, part in enumerate(msg.iter_attachments(), start=1):
+    listed = list(msg.iter_attachments())
+    seen = {id(part) for part in listed}
+    # 509 — 본문 속 그림(multipart/related 안)은 iter_attachments 가 건너뛴다(본문의 일부로 봄). 따로 줍는다.
+    for part in msg.walk():
+        if id(part) not in seen and part.get_content_maintype() == "image" and part.get("Content-ID"):
+            listed.append(part)
+            seen.add(id(part))
+    for index, part in enumerate(listed, start=1):
         content_type = part.get_content_type()
         if content_type == "text/calendar":
             invite = True
@@ -295,8 +319,26 @@ def parse_message(raw: bytes) -> dict[str, Any]:
             ext = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "text/calendar": ".ics"}.get(content_type, ".bin")
             name = f"{'그림' if content_type.startswith('image/') else '첨부'}-{index}{ext}"
         attachments.append({"name": name, "data": data, "size": len(data), "content_type": content_type,
+                            "cid": _decoded(part.get("Content-ID")).strip("<>"),
                             # 서명 로고 같은 본문 속 작은 그림 — 기본은 빼 둔다(첨부는 기본 모두 넣기, 474)
                             "inline": inline, "small_image": content_type.startswith("image/") and len(data) < 15_000})
+    # 509 — 본문: HTML 이 있으면 마크다운으로(표 · 그림 · 굵게 · 목록 · 링크). 없거나 못 옮기면 글자 본문.
+    html_part = msg.get_body(preferencelist=("html",))
+    plain_part = msg.get_body(preferencelist=("plain",))
+    text = ""
+    body_images: list[str] = []
+    if html_part is not None:
+        content = content_of(html_part)
+        images = {a["cid"]: a["name"] for a in attachments
+                  if a["cid"] and a["content_type"].startswith("image/") and a["size"] >= BODY_IMAGE_MIN}
+        try:
+            text, body_images = mail_html.html_to_markdown(content, images)
+        except Exception:  # noqa: BLE001 — 깨진 HTML 이면 글자만
+            text, body_images = html_to_text(content), []
+    if not text.strip() and plain_part is not None:
+        text, body_images = content_of(plain_part), []
+    for item in attachments:
+        item["in_body"] = bool(item["cid"]) and item["cid"] in body_images
     precedence = _decoded(msg.get("Precedence")).lower()
     auto = _decoded(msg.get("Auto-Submitted")).lower()
     return {
@@ -484,6 +526,10 @@ def draft_body(parsed: dict[str, Any], body: str) -> str:
     return f"{head}\n\n{body}".strip() + "\n"
 
 
+def file_url(draft_id: str, name: str) -> str:
+    return f"/api/mail-drafts/{draft_id}/files/{quote(name)}"
+
+
 def make_draft(conn: sqlite3.Connection | None, raw: bytes, key: str, state: dict[str, Any]) -> dict[str, Any]:
     parsed = parse_message(raw)
     draft_id = hashlib.sha1((key or parsed["message_id"] or hashlib.sha1(raw).hexdigest()).encode("utf-8")).hexdigest()[:16]
@@ -492,6 +538,7 @@ def make_draft(conn: sqlite3.Connection | None, raw: bytes, key: str, state: dic
     files.mkdir(parents=True, exist_ok=True)
     attachments = []
     used: set[str] = set()
+    text = parsed["text"]
     for item in parsed["attachments"]:
         name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", item["name"]).strip(" .") or "첨부"
         name = name[:120]
@@ -503,15 +550,21 @@ def make_draft(conn: sqlite3.Connection | None, raw: bytes, key: str, state: dic
         used.add(candidate)
         (files / candidate).write_bytes(item["data"])
         attachments.append({"name": candidate, "size": item["size"], "content_type": item["content_type"],
-                            "inline": item["inline"], "include": not (item["inline"] or item["small_image"])})
-    body, cut = clean_body(parsed["text"])
+                            "inline": item["inline"], "in_body": item["in_body"],
+                            "include": not (item["inline"] or item["small_image"]) and not item["in_body"]})
+        if item["in_body"]:          # 509 — 본문 속 그림 자리를 초안함의 그 파일 주소로(저장할 때 일지의 첨부 링크로 바뀐다)
+            alt = candidate.replace("[", "(").replace("]", ")")
+            text = text.replace(f"![{item['name']}](cid:{item['cid']})", f"![{alt}]({file_url(draft_id, candidate)})")
+    body, cut = clean_body(text, forward=parsed["flags"]["forward"], reply=parsed["flags"]["reply"])
+    for item in attachments:         # 걷어 낸 부분(인용 · 서명)에만 있던 그림은 본문 속 그림이 아니다
+        item["in_body"] = item["in_body"] and file_url(draft_id, item["name"]) in body
     found = candidates(conn, parsed, state) if conn is not None else []
     draft = {
         "id": draft_id, "key": key, "message_id": parsed["message_id"], "in_reply_to": parsed["in_reply_to"],
         "references": parsed["references"][-20:], "fetched_at": clock.now().isoformat(timespec="seconds"),
         "date": parsed["date"], "from": parsed["from"], "to": parsed["to"][:50], "cc": parsed["cc"][:50],
         "subject": parsed["subject"], "title": clean_subject(parsed["subject"])[:100],
-        "original": parsed["text"][:BODY_MAX], "cut": cut, "body": draft_body(parsed, body),
+        "original": text[:BODY_MAX], "cut": cut, "body": draft_body(parsed, body), "format": FORMAT,
         "attachments": attachments, "candidates": found, "project_id": found[0]["project_id"] if found else "",
         "status": "new", "decided_at": None, "entry_id": None, "features": _features(parsed),
     }
@@ -765,6 +818,82 @@ def import_eml(raw: bytes, connect_db) -> dict[str, Any]:
             conn.close()
 
 
+def _retr(account: dict[str, Any], key: str) -> bytes:
+    """초안 한 통의 원문을 메일 서버에서 다시 읽는다(읽기만 — 지우지 않음 · 읽음 표시 안 바꿈)."""
+    kind, _, rest = key.partition(":")
+    try:
+        if kind == "pop3":
+            client = mailbox._connect_pop(account)
+            try:
+                client.user(account["user"])
+                client.pass_(account["password"])
+                number = 0
+                for line in client.uidl()[1]:
+                    parts = line.split()
+                    if len(parts) >= 2 and parts[1].decode("ascii", errors="replace") == rest:
+                        number = int(parts[0])
+                        break
+                if not number:
+                    raise MailDraftError("메일 서버에 이 메일이 더는 없습니다(지워졌거나 옮겨짐) — 지금 초안을 그대로 쓰세요.", 404)
+                _resp, lines, _ = client.retr(number)
+                return b"\r\n".join(lines) + b"\r\n"
+            finally:
+                try:
+                    client.quit()
+                except Exception:  # noqa: BLE001
+                    pass
+        if kind == "imap":
+            _validity, _, uid = rest.partition(":")
+            client = mailbox._connect(account)
+            try:
+                client.login(account["user"], account["password"])
+                status, _info = client.select(mailbox._quote(mailbox.encode_folder("INBOX")), readonly=True)
+                if status != "OK":
+                    raise MailDraftError("받은편지함을 열 수 없습니다.", 502)
+                status, rows = client.uid("fetch", uid.encode(), "(BODY.PEEK[])")
+                for row in rows or []:
+                    if isinstance(row, tuple) and len(row) >= 2:
+                        return row[1]
+                raise MailDraftError("메일 서버에 이 메일이 더는 없습니다(지워졌거나 옮겨짐) — 지금 초안을 그대로 쓰세요.", 404)
+            finally:
+                try:
+                    client.logout()
+                except Exception:  # noqa: BLE001
+                    pass
+    except MailDraftError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise MailDraftError(str(mailbox._explain(exc, account)), 502) from exc
+    raise MailDraftError("파일(.eml)로 넣은 초안은 다시 읽을 수 없습니다 — 그 파일을 다시 넣어 주세요.", 409)
+
+
+def reread(owner: str, draft_id: str, connect_db) -> dict[str, Any]:
+    """509 — 예전 모양(글자만)으로 만든 초안을 메일 서버에서 다시 읽어 새 모양(표 · 그림 · 전달 내용)으로.
+    고른 과제 · 상태는 그대로, **제목 · 본문 · 첨부 고름은 새로 만든 것으로 바뀐다**(화면이 먼저 묻는다)."""
+    old = _load(draft_id)
+    if old["status"] in ("saved", "already"):
+        raise MailDraftError("이미 진행일지로 넘긴 초안입니다.", 409)
+    account = mailbox.load(owner)
+    if not account["host"] or not account["user"] or not account["password"]:
+        raise MailDraftError("메일 서버 설정이 없습니다.")
+    raw = _retr(account, old["key"])
+    if parse_message(raw)["message_id"] != old.get("message_id", ""):
+        raise MailDraftError("메일 서버의 메일이 초안과 다릅니다(번호가 바뀜) — 지금 초안을 그대로 쓰세요.", 409)
+    conn = connect_db()
+    try:
+        with _lock:
+            shutil.rmtree(_draft_dir(draft_id) / "files", ignore_errors=True)
+            fresh = make_draft(conn, raw, old["key"], _state())
+            for key in ("status", "decided_at", "fetched_at"):
+                fresh[key] = old.get(key)
+            if old.get("project_id"):
+                fresh["project_id"] = old["project_id"]
+            _save(fresh)
+            return public(fresh)
+    finally:
+        conn.close()
+
+
 # ── 보기 · 고치기 · 저장 ───────────────────────────────────────────────
 
 def summary(draft: dict[str, Any]) -> dict[str, Any]:
@@ -876,6 +1005,13 @@ def _finish_saved(draft: dict[str, Any], target_id: str, entry_id: Any, links: i
     return rank
 
 
+def _place_link(body: str, url: str, link: str) -> str:
+    """509 — 초안함 주소로 적힌 본문 속 그림(`![이름](/api/mail-drafts/…)`)을 저장한 첨부의 링크로 바꾼다."""
+    swapped = re.sub(r"!?\[[^\]\n]*\]\(<?" + re.escape(url) + r">?\)", lambda _: link, body)
+    target = link[link.index("](") + 2:-1] if "](" in link else url
+    return swapped.replace(url, target.strip("<>"))
+
+
 def _save_to_intake(conn: sqlite3.Connection, draft: dict[str, Any], intake_id: str, title: str, body: str, date: str,
                     include: set[str], author: str) -> dict[str, Any]:
     """490 — 검토 중인 접수의 **검토기록**으로: 메일 1통 = 기록 1개(날짜 = 메일 날짜, 작성자 = 저장한 사람), 고른 첨부는 그 접수의 첨부로."""
@@ -884,22 +1020,30 @@ def _save_to_intake(conn: sqlite3.Connection, draft: dict[str, Any], intake_id: 
     try:
         name = intake_svc.create_log(conn, intake_id, {"date": date, "title": title, "body": body, "author": author})
         links = []
+        placed = 0
         for item in draft["attachments"]:
-            if item["name"] not in include:
+            url = file_url(draft["id"], item["name"])
+            in_body = url in body
+            if item["name"] not in include and not in_body:
                 continue
             path = _draft_dir(draft["id"]) / "files" / item["name"]
             if not path.is_file():
                 continue
             with path.open("rb") as source:
                 saved = intake_svc.save_attachment(conn, intake_id, item["name"], source)
-            links.append(saved["markdown_log"])
-        if links:
-            intake_svc.update_log(conn, intake_id, name, {"body": body.rstrip() + "\n\n**첨부**\n\n" + "\n".join(f"- {link}" for link in links) + "\n"})
+            if in_body:
+                body = _place_link(body, url, saved["markdown_log"])
+                placed += 1
+            else:
+                links.append(saved["markdown_log"])
+        if links or placed:
+            tail = "\n\n**첨부**\n\n" + "\n".join(f"- {link}" for link in links) + "\n" if links else "\n"
+            intake_svc.update_log(conn, intake_id, name, {"body": body.rstrip() + tail})
     except (ValueError, KeyError, intake_svc.IntakeClosedError) as exc:
         raise MailDraftError(f"검토기록을 만들지 못했습니다: {exc}") from exc
-    rank = _finish_saved(draft, intake_id, name, len(links))
+    rank = _finish_saved(draft, intake_id, name, len(links) + placed)
     _log_decision(draft, "진행일지로 저장", author)
-    return {"entry_id": name, "project_id": intake_id, "attachments": len(links), "rank": rank, "kind": "intake"}
+    return {"entry_id": name, "project_id": intake_id, "attachments": len(links) + placed, "rank": rank, "kind": "intake"}
 
 
 def mark_already(draft_id: str, project_id: str, who: str) -> dict[str, Any]:
@@ -980,8 +1124,11 @@ def save_to_entry(conn: sqlite3.Connection, draft_id: str, payload: dict[str, An
             raise MailDraftError(f"진행일지를 만들지 못했습니다: {exc}") from exc
         entry = conn.execute("SELECT date FROM entry WHERE id = ?", (entry_id,)).fetchone()
         links = []
+        placed = 0
         for item in draft["attachments"]:
-            if item["name"] not in include:
+            url = file_url(draft_id, item["name"])
+            in_body = url in body            # 509 — 본문에 자리가 있는 그림은 체크와 상관없이 함께 넣는다
+            if item["name"] not in include and not in_body:
                 continue
             path = _draft_dir(draft_id) / "files" / item["name"]
             if not path.is_file():
@@ -990,13 +1137,19 @@ def save_to_entry(conn: sqlite3.Connection, draft_id: str, payload: dict[str, An
                 saved = attach_svc.save_attachment(conn, project_id=project_id, filename=item["name"], source=source,
                                                    bucket_rel=f"assets/{entry['date']}", doc_dir=attach_svc.ENTRY_DOC_DIR,
                                                    entry_id=entry_id, content_type=item["content_type"])
-            links.append(attach_svc.markdown_link(saved["rel_path"], saved["orig_name"], attach_svc.ENTRY_DOC_DIR,
-                                                  attach_svc.is_image(saved["mime"])))
-        if links:
-            entry_svc.update_entry(conn, entry_id, {"body": body.rstrip() + "\n\n**첨부**\n\n" + "\n".join(f"- {link}" for link in links) + "\n"})
+            link = attach_svc.markdown_link(saved["rel_path"], saved["orig_name"], attach_svc.ENTRY_DOC_DIR,
+                                            attach_svc.is_image(saved["mime"]))
+            if in_body:
+                body = _place_link(body, url, link)
+                placed += 1
+            else:
+                links.append(link)
+        if links or placed:
+            tail = "\n\n**첨부**\n\n" + "\n".join(f"- {link}" for link in links) + "\n" if links else "\n"
+            entry_svc.update_entry(conn, entry_id, {"body": body.rstrip() + tail})
         rank = next((i + 1 for i, c in enumerate(draft.get("candidates", [])) if c["project_id"] == project_id), 0)
         draft.update(status="saved", decided_at=clock.now().isoformat(timespec="seconds"), entry_id=entry_id, project_id=project_id,
-                     saved_rank=rank, saved_attachments=len(links))
+                     saved_rank=rank, saved_attachments=len(links) + placed)
         _save(draft)
         state = _state()
         state["seen"][draft["key"]] = {"status": "saved", "at": draft["decided_at"], "project_id": project_id, "entry_id": entry_id}
@@ -1006,7 +1159,7 @@ def save_to_entry(conn: sqlite3.Connection, draft_id: str, payload: dict[str, An
             state["senders"][draft["from"]["address"]] = project_id
         _save_state(state)
     _log_decision(draft, "진행일지로 저장", author)
-    return {"entry_id": entry_id, "project_id": project_id, "attachments": len(links), "rank": rank}
+    return {"entry_id": entry_id, "project_id": project_id, "attachments": len(links) + placed, "rank": rank}
 
 
 # ── 분류 기록 ─────────────────────────────────────────────────────────
@@ -1123,12 +1276,15 @@ def mark_ai_used(draft_id: str, detail: bool) -> None:
         _save(draft)
 
 
-def ai_prompt(draft_id: str, detail: bool = False) -> str:
+def ai_prompt(draft_id: str, detail: bool = False, body: str | None = None) -> str:
     """498 — 고른 메일의 요약 프롬프트. 첨부는 이름만(내용은 보내지 않음). 보낸 글 · 받은 답은 어디에도 남기지 않는다."""
     draft = _load(draft_id)
     people = lambda rows: ", ".join(p.get("name") or p.get("address") for p in rows[:8])   # noqa: E731
     files = ", ".join(a["name"] for a in draft.get("attachments", []) if not a.get("inline")) or "없음"
-    body = (draft.get("body") or "")[:AI_BODY_LIMIT]
+    # 509 — 화면에서 고친 본문이 오면 그것으로(저장 전이라도). 그림은 이름만 — 주소 · 내용은 보내지 않는다.
+    text = body if body is not None and body.strip() else (draft.get("body") or "")
+    text = re.sub(r"!\[([^\]\n]*)\]\([^)\n]*\)", lambda m: f"[그림: {m.group(1) or '이름 없음'}]", text)
+    body = text[:AI_BODY_LIMIT]
     summary_rule = ("## 요약 — 핵심 사실 · 숫자 · 요청 · 기한 · 할 일을 빠짐없이 **최대 20줄** 개조식으로"
                     if detail else "## 요약 — **5줄 내외** 개조식(무엇이 · 어떻게 되었고 · 다음은 무엇인지)")
     return "\n".join([
