@@ -10613,8 +10613,8 @@ async function main() {
     });
     await page.waitForTimeout(800);
     const items = (await api.get("/api/errors")).items;
-    expect(!items.some((item) => String(item.message).startsWith("ResizeObserver loop")), "크기 알림은 기록 안 함");
-    expect(items.some((item) => String(item.message).includes("508 진짜 오류")), "다른 오류는 기록");
+    expect(!items.some((item) => String(item.detail).startsWith("ResizeObserver loop")), "크기 알림은 기록 안 함");
+    expect(items.some((item) => String(item.detail).includes("508 진짜 오류")), "다른 오류는 기록");
     await api.delete("/api/errors");
   });
 
