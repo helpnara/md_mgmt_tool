@@ -417,6 +417,10 @@ def list_attachments(conn: sqlite3.Connection, project_id: str) -> list[dict]:
         for row in conn.execute("SELECT body, rel_path FROM report WHERE project_id = ?", (project_id,))
     ]
     referenced = referenced_paths(documents)
+    # 507 — 다른 과제의 글이 가리키는 파일은 고아가 아니다([정리]가 보관함으로 보내면 그쪽 링크가 끊긴다)
+    from . import crosslinks
+
+    referenced |= crosslinks.refs_into(conn, project_id)
     rows = conn.execute(
         "SELECT * FROM attachment WHERE project_id = ? ORDER BY rel_path", (project_id,)
     ).fetchall()

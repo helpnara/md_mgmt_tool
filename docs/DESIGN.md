@@ -2517,3 +2517,4 @@ Nuvemshop *Nimbus* 디자인 시스템(MIT)의 **값만** 가져왔다 — 부�
 * **503 느린 가족 벤치마킹 (v167)** — 백업 뒤 zip CRC 끝까지 확인 · 30일 되살리기 점검(`check_latest`) · 둘째 백업 위치(`backup_dir2`) · 시작 프로그램 켜기 파일(`services/autostart.py`) · 목록 [더 거르기 ▾](`md-mgmt:list-more` · `intake-more`) · [칸 고르기](`md-mgmt:list-cols`, 빈 칸 저절로 숨김) · `CardIntro` 한 줄 · `EmptyState` 목록 화면 · 홈 `QuickEntry`(`?write=1` → 새 기록 편집기).
 * **504 (v168)** — `_verify_zip` 이 읽은 크기를 0.5초마다 알림 · `/backup/check` 는 `running.track("backup-check")` · 연동 탭은 연결 둘 / 내 계정 · 가져오기 두 줄 · `QuickEntry` 목록은 오른쪽 끝 맞춤 690px.
 * **506 (v169)** — [칸 고르기] 목록은 단추가 화면 왼쪽(오른쪽 끝 < 240px)이면 `from-left`(왼쪽 맞춤).
+* **507 과제를 넘는 첨부 링크 (v170)** — `services/crosslinks.py`: `refs_into`(다른 과제의 글이 가리키는 파일 — 지우기 · [정리]가 남김) · `localize_body`(다른 과제 파일을 글의 과제로 복사 + 상대 링크, 없으면 삭제 보관함에서). `continue_entry` 는 첨부를 복사, `linkfix.run` 은 옛 `/files/<폴더>/…` 링크도 고친다.

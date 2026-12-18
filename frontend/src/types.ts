@@ -690,9 +690,15 @@ export interface LinkFixReport {
     rel_path: string;
     links: number;
     frozen: boolean;
+    /** 507 — 다른 과제의 첨부를 가리키던 링크(이 과제로 복사해 고침) */
+    cross?: boolean;
   }[];
   document_count: number;
   link_count: number;
+  /** 507 — 다른 과제의 첨부를 가리키던 링크 수 · 그 가운데 삭제 보관함에서 찾은 수 · 어디에도 없어 못 고친 것 */
+  cross_links?: number;
+  cross_from_trash?: number;
+  cross_missing?: { project_id: string; rel_path: string; link: string }[];
   /** 확정된 보고라 건너뛴 문서 수 — 포함하겠다고 하면 0 이 된다 */
   skipped_frozen: number;
 }
