@@ -17,7 +17,9 @@ window.addEventListener("unhandledrejection", (event) => {
   reportClientError("unhandled", message);
 });
 window.addEventListener("error", (event) => {
-  if (event.message) reportClientError("error", event.message);
+  // 508 — "ResizeObserver loop …" 는 실패가 아니라 브라우저의 알림(이번 그리기에 못 전한 크기 변화를 다음 그리기에 전한다는 뜻)이다.
+  // 메일 초안함에서 이것이 [최근 오류]를 채웠다. 기록하지 않는다.
+  if (event.message && !/^ResizeObserver loop/.test(event.message)) reportClientError("error", event.message);
 });
 
 ReactDOM.createRoot(document.getElementById("root")!).render(

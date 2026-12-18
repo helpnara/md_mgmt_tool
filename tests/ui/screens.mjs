@@ -10604,6 +10604,20 @@ async function main() {
     for (const p of made) await api.patch(`/api/projects/${p.id}`, { status: "dropped" });
   });
 
+  await check("508 — 브라우저의 'ResizeObserver loop …' 알림은 [최근 오류]에 남기지 않는다(진짜 오류는 남긴다)", async () => {
+    await api.delete("/api/errors");
+    await go("#/help");
+    await page.evaluate(() => {
+      window.dispatchEvent(new ErrorEvent("error", { message: "ResizeObserver loop completed with undelivered notifications." }));
+      window.dispatchEvent(new ErrorEvent("error", { message: "508 진짜 오류" }));
+    });
+    await page.waitForTimeout(800);
+    const items = (await api.get("/api/errors")).items;
+    expect(!items.some((item) => String(item.message).startsWith("ResizeObserver loop")), "크기 알림은 기록 안 함");
+    expect(items.some((item) => String(item.message).includes("508 진짜 오류")), "다른 오류는 기록");
+    await api.delete("/api/errors");
+  });
+
   console.log("\n[4] 화면 오류가 하나도 없었는가");
   await check("전체를 도는 동안 화면 오류가 없다", () => {
     equal(pageErrors.length, 0, `화면 오류: ${JSON.stringify(pageErrors.slice(0, 5), null, 1)}`);

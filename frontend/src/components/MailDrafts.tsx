@@ -100,13 +100,17 @@ export default function MailDrafts({ query }: { query: string }) {
       const bottom = main ? parseFloat(getComputedStyle(main).paddingBottom) || 0 : 0;
       const top = layout.getBoundingClientRect().top + window.scrollY;
       const height = Math.max(420, Math.floor(window.innerHeight - top - bottom - 2));
-      layout.style.setProperty("--mail-pane-h", `${height}px`);
+      // 508 — 같은 값이면 다시 쓰지 않는다(쓰면 또 크기가 바뀐 것으로 보아 되돌이)
+      if (layout.style.getPropertyValue("--mail-pane-h") !== `${height}px`) layout.style.setProperty("--mail-pane-h", `${height}px`);
     };
     fit();
     window.addEventListener("resize", fit);
-    const watch = new ResizeObserver(fit);
+    // 508 — 크기 알림 안에서 바로 높이를 바꾸면 브라우저가 "ResizeObserver loop …" 를 낸다. 다음 그리기로 미룬다
+    let frame = 0;
+    const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); };
+    const watch = new ResizeObserver(later);
     if (toolbarRef.current) watch.observe(toolbarRef.current);
-    return () => { window.removeEventListener("resize", fit); watch.disconnect(); };
+    return () => { window.removeEventListener("resize", fit); cancelAnimationFrame(frame); watch.disconnect(); };
   }, []);
 
   const targets = useMemo<PickItem[]>(() => {
