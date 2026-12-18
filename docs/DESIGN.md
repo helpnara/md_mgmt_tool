@@ -2519,3 +2519,4 @@ Nuvemshop *Nimbus* 디자인 시스템(MIT)의 **값만** 가져왔다 — 부�
 * **506 (v169)** — [칸 고르기] 목록은 단추가 화면 왼쪽(오른쪽 끝 < 240px)이면 `from-left`(왼쪽 맞춤).
 * **507 과제를 넘는 첨부 링크 (v170)** — `services/crosslinks.py`: `refs_into`(다른 과제의 글이 가리키는 파일 — 지우기 · [정리]가 남김) · `localize_body`(다른 과제 파일을 글의 과제로 복사 + 상대 링크, 없으면 삭제 보관함에서). `continue_entry` 는 첨부를 복사, `linkfix.run` 은 옛 `/files/<폴더>/…` 링크도 고친다.
 * **508 (v171)** — 화면 오류 기록(`main.tsx`)은 "ResizeObserver loop …" 알림을 적지 않는다. 메일 초안함 높이 맞추기는 `requestAnimationFrame` 으로 미룸.
+* **509 (접수)** — 메일 초안 본문: HTML 표 → 마크다운 표 · 본문 속 그림(`cid:`) 자리 넣기 · 전달(FW)은 인용에서 끊지 않기 · 요약은 화면의 고친 본문으로. 착수 전.
