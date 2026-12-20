@@ -54,7 +54,7 @@ OLDER_STREAK_STOP = 5       # 기간보다 오래된 머리가 이만큼 이어�
 KEEP_DONE_DAYS = 30
 LOG_KEEP_DAYS = 92
 BODY_MAX = 60_000            # 509 — 표 · 전달 내용까지 담도록 늘림(전에는 20,000)
-FORMAT = 2                   # 509 — 초안 모양: 2 = HTML 본문을 마크다운으로(표 · 그림 · 전달 내용). 없으면 예전(글자만)
+FORMAT = 3                   # 509 — 초안 모양: 2 = HTML 본문을 마크다운으로(표 · 그림 · 전달 내용), 3 = 510 깊은 꾸밈 · </head> 빠짐 · 본문 읽기 기록. 없으면 예전(글자만)
 BODY_IMAGE_MIN = 5_000       # 본문 속 그림이 이보다 작으면 넣지 않는다(구분선 · 아이콘 · 작은 로고)
 FORWARD_HEAD_MAX = 200       # 인용 위에 적은 글이 이보다 짧고 회신이 아니면 전달로 본다 — 아래를 끊지 않는다
 
@@ -159,26 +159,36 @@ def _save(draft: dict[str, Any]) -> None:
 # ── 메일 읽기 ──────────────────────────────────────────────────────────
 
 class _Text(HTMLParser):
+    """글자만 뽑기 — 마크다운 변환(mail_html)이 실패했을 때의 마지막 길. 510 — 표 칸은 한 줄에 ` | ` 로(전에는 칸마다 한 줄씩 늘어짐)."""
     BREAKS = {"br", "p", "div", "tr", "li", "h1", "h2", "h3", "h4", "table", "blockquote"}
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.out: list[str] = []
         self.skip = 0
+        self.cell = 0
 
     def handle_starttag(self, tag: str, attrs: Any) -> None:
+        if tag == "body":
+            self.skip = 0
         if tag in ("style", "script", "head"):
             self.skip += 1
-        elif tag in self.BREAKS:
-            self.out.append("\n")
-        elif tag == "td":
+        elif tag in ("td", "th"):
+            self.cell += 1
             self.out.append(" | ")
+        elif tag == "tr":
+            self.cell = 0
+            self.out.append("\n")
+        elif tag in self.BREAKS:
+            self.out.append(" " if self.cell else "\n")
 
     def handle_endtag(self, tag: str) -> None:
         if tag in ("style", "script", "head"):
             self.skip = max(0, self.skip - 1)
+        elif tag in ("td", "th"):
+            self.cell = max(0, self.cell - 1)
         elif tag in self.BREAKS:
-            self.out.append("\n")
+            self.out.append(" " if self.cell else "\n")
 
     def handle_data(self, data: str) -> None:
         if not self.skip:
@@ -193,6 +203,7 @@ def html_to_text(value: str) -> str:
     except Exception:  # noqa: BLE001 — 깨진 HTML 이면 태그만 걷는다
         return re.sub(r"<[^>]+>", " ", html.unescape(value))
     text = "".join(parser.out).replace("\xa0", " ")
+    text = "\n".join(re.sub(r"[ \t]+", " ", line).strip() for line in text.split("\n"))
     return re.sub(r"\n[ \t]*\n[\s]*\n+", "\n\n", text)
 
 
@@ -273,6 +284,38 @@ def _addresses(values: list[str]) -> list[dict[str, str]]:
 _AUTO_SENDER = re.compile(r"(no-?reply|do-?not-?reply|mailer-daemon|postmaster|notification|alert|system|admin@)", re.IGNORECASE)
 
 
+def _mime_shape(msg: Any) -> str:
+    """메일의 짜임(내용 없이 종류만) — `multipart/mixed[multipart/alternative[text/plain,text/html],application/pdf]`."""
+    def walk(part: Any, depth: int) -> str:
+        kind = part.get_content_type()
+        if part.is_multipart() and depth < 4:
+            inner = part.get_payload()
+            kids = ",".join(walk(p, depth + 1) for p in inner[:8]) + (",…" if len(inner) > 8 else "")
+            return f"{kind}[{kids}]"
+        return kind
+    try:
+        return walk(msg, 0)[:300]
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+_PLAIN_CID = re.compile(r"\[cid:([^\]\s]+)\]", re.IGNORECASE)
+
+
+def _plain_images(text: str, images: dict[str, tuple[str, str]]) -> tuple[str, list[str]]:
+    """510 — 글자 본문의 `[cid:image001.png@01DB…]` 자리(Outlook 이 글자로 바꿀 때 남김)를 그림으로."""
+    used: list[str] = []
+
+    def swap(match: re.Match[str]) -> str:
+        found = images.get(match.group(1).lower())
+        if not found:
+            return match.group(0)
+        if found[0] not in used:
+            used.append(found[0])
+        return f"![{found[1]}](cid:{found[0]})"
+    return _PLAIN_CID.sub(swap, text), used
+
+
 def parse_message(raw: bytes) -> dict[str, Any]:
     msg = email.message_from_bytes(raw, policy=email.policy.default)
     subject = _decoded(msg.get("Subject"))
@@ -319,7 +362,8 @@ def parse_message(raw: bytes) -> dict[str, Any]:
             ext = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "text/calendar": ".ics"}.get(content_type, ".bin")
             name = f"{'그림' if content_type.startswith('image/') else '첨부'}-{index}{ext}"
         attachments.append({"name": name, "data": data, "size": len(data), "content_type": content_type,
-                            "cid": _decoded(part.get("Content-ID")).strip("<>"),
+                            "cid": _decoded(part.get("Content-ID")).strip("<>"), "location": _decoded(part.get("Content-Location")),
+                            "token": str(len(attachments)),
                             # 서명 로고 같은 본문 속 작은 그림 — 기본은 빼 둔다(첨부는 기본 모두 넣기, 474)
                             "inline": inline, "small_image": content_type.startswith("image/") and len(data) < 15_000})
     # 509 — 본문: HTML 이 있으면 마크다운으로(표 · 그림 · 굵게 · 목록 · 링크). 없거나 못 옮기면 글자 본문.
@@ -327,18 +371,32 @@ def parse_message(raw: bytes) -> dict[str, Any]:
     plain_part = msg.get_body(preferencelist=("plain",))
     text = ""
     body_images: list[str] = []
+    # 510 — 본문을 어떻게 읽었는지(내용 없이 구조만) — 표가 늘어지거나 그림이 빠지면 화면에서 까닭을 본다
+    source: dict[str, Any] = {"part": "none", "error": "", "mime": _mime_shape(msg), "html_kb": 0, "tables": 0,
+                              "cid_refs": 0, "images": 0, "charset": ""}
+    images: dict[str, tuple[str, str]] = {}
+    for a in attachments:
+        if not a["content_type"].startswith("image/") or a["size"] < BODY_IMAGE_MIN:
+            continue
+        for key in (a["cid"], a["location"].rsplit("/", 1)[-1], a["name"]):
+            if key and key.lower() not in images:
+                images[key.lower()] = (a["token"], a["name"])
     if html_part is not None:
         content = content_of(html_part)
-        images = {a["cid"]: a["name"] for a in attachments
-                  if a["cid"] and a["content_type"].startswith("image/") and a["size"] >= BODY_IMAGE_MIN}
+        source.update(part="html", html_kb=round(len(content) / 1024), charset=str(html_part.get_content_charset() or ""),
+                      tables=len(re.findall(r"<table\b", content, re.IGNORECASE)),
+                      cid_refs=len(re.findall(r"src\s*=\s*[\"']?cid:", content, re.IGNORECASE)))
         try:
             text, body_images = mail_html.html_to_markdown(content, images)
-        except Exception:  # noqa: BLE001 — 깨진 HTML 이면 글자만
+        except Exception as exc:  # noqa: BLE001 — 깨진 HTML 이면 글자만
+            source.update(part="html-text", error=type(exc).__name__)
             text, body_images = html_to_text(content), []
     if not text.strip() and plain_part is not None:
-        text, body_images = content_of(plain_part), []
+        source["part"] = "plain" if source["part"] == "none" else source["part"] + "+plain"
+        text, body_images = _plain_images(content_of(plain_part), images)
+    source["images"] = len(body_images)
     for item in attachments:
-        item["in_body"] = bool(item["cid"]) and item["cid"] in body_images
+        item["in_body"] = item["token"] in body_images
     precedence = _decoded(msg.get("Precedence")).lower()
     auto = _decoded(msg.get("Auto-Submitted")).lower()
     return {
@@ -347,7 +405,7 @@ def parse_message(raw: bytes) -> dict[str, Any]:
         "references": _decoded(msg.get("References")).split(),
         "subject": subject or "(제목 없음)",
         "from": {"name": sender_name.strip(), "address": sender.strip().lower()},
-        "to": to, "cc": cc, "date": date_iso, "text": text, "attachments": attachments,
+        "to": to, "cc": cc, "date": date_iso, "text": text, "attachments": attachments, "source": source,
         "flags": {
             "auto": bool(auto and auto != "no") or precedence in ("bulk", "list", "junk") or bool(_AUTO_SENDER.search(sender or "")),
             "list": bool(msg.get("List-Id") or msg.get("List-Unsubscribe")),
@@ -554,7 +612,7 @@ def make_draft(conn: sqlite3.Connection | None, raw: bytes, key: str, state: dic
                             "include": not (item["inline"] or item["small_image"]) and not item["in_body"]})
         if item["in_body"]:          # 509 — 본문 속 그림 자리를 초안함의 그 파일 주소로(저장할 때 일지의 첨부 링크로 바뀐다)
             alt = candidate.replace("[", "(").replace("]", ")")
-            text = text.replace(f"![{item['name']}](cid:{item['cid']})", f"![{alt}]({file_url(draft_id, candidate)})")
+            text = text.replace(f"![{item['name']}](cid:{item['token']})", f"![{alt}]({file_url(draft_id, candidate)})")
     body, cut = clean_body(text, forward=parsed["flags"]["forward"], reply=parsed["flags"]["reply"])
     for item in attachments:         # 걷어 낸 부분(인용 · 서명)에만 있던 그림은 본문 속 그림이 아니다
         item["in_body"] = item["in_body"] and file_url(draft_id, item["name"]) in body
@@ -564,7 +622,7 @@ def make_draft(conn: sqlite3.Connection | None, raw: bytes, key: str, state: dic
         "references": parsed["references"][-20:], "fetched_at": clock.now().isoformat(timespec="seconds"),
         "date": parsed["date"], "from": parsed["from"], "to": parsed["to"][:50], "cc": parsed["cc"][:50],
         "subject": parsed["subject"], "title": clean_subject(parsed["subject"])[:100],
-        "original": text[:BODY_MAX], "cut": cut, "body": draft_body(parsed, body), "format": FORMAT,
+        "original": text[:BODY_MAX], "cut": cut, "body": draft_body(parsed, body), "format": FORMAT, "source": parsed["source"],
         "attachments": attachments, "candidates": found, "project_id": found[0]["project_id"] if found else "",
         "status": "new", "decided_at": None, "entry_id": None, "features": _features(parsed),
     }

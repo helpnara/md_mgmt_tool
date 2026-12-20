@@ -8386,7 +8386,8 @@ async function main() {
     const form = new FormData();
     form.append("file", new Blob([eml]), "509.eml");
     const made = await (await fetch(`${BASE}/api/mail-drafts/import`, { method: "POST", body: form })).json();
-    equal(made.format, 2, "새 모양 초안");
+    equal(made.format, 3, "새 모양 초안");
+    expect((await (await fetch(`${BASE}/api/mail-drafts/${made.id}`)).json()).source.part === "html", "HTML 본문으로 읽음");
     const requests = [];
     page.on("request", (req) => requests.push(req.url()));
     await go("#/mail");
@@ -8402,6 +8403,9 @@ async function main() {
     expect(!requests.some((u) => u.includes("track.invalid")), "바깥 그림 주소를 부르지 않는다");
     expect(await page.evaluate(() => window.__mail509 === undefined), "메일 속 스크립트는 돌지 않는다");
     equal(await page.locator("[data-testid=mail-old-format]").count(), 0, "새 모양 초안에는 [다시 읽기] 안내가 없다");
+    // 510 — 본문 읽기 줄(내용 없이 구조만)
+    const src = await page.locator("[data-testid=mail-source] summary").innerText();
+    expect(src.includes("HTML 본문") && src.includes("표 1") && src.includes("그림 1/1"), `본문 읽기 줄: ${src}`);
     // 본문에 자리가 있는 그림은 함께 저장(체크 잠김)
     const shot = page.locator("[data-testid=mail-attachments] label", { hasText: "shot509.png" });
     expect((await shot.innerText()).includes("본문에 들어 있음") && await shot.locator("input").isDisabled(), "본문 속 그림 표시");

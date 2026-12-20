@@ -495,7 +495,7 @@ def test_509_table_and_inline_image_survive_to_entry(env):
     assert _fetch(owner)["result"]["new"] == 1
     item = owner.get("/api/mail-drafts").json()["items"][0]
     draft = owner.get(f"/api/mail-drafts/{item['id']}").json()
-    assert draft["format"] == 2 and "| 수율 | 91% |" in draft["body"] and "글자 본문" not in draft["body"]
+    assert draft["format"] == 3 and "| 수율 | 91% |" in draft["body"] and "글자 본문" not in draft["body"]
     by_name = {a["name"]: a for a in draft["attachments"]}
     assert by_name["측정 화면.png"]["in_body"] and not by_name["line.png"]["in_body"] and by_name["점검결과.pdf"]["include"]
     url = f"/api/mail-drafts/{item['id']}/files/%EC%B8%A1%EC%A0%95%20%ED%99%94%EB%A9%B4.png"
@@ -568,8 +568,77 @@ def test_509_reread_old_draft_from_server(env):
     fresh = owner.post(f"/api/mail-drafts/{draft_id}/reread")
     assert fresh.status_code == 200, fresh.text
     fresh = fresh.json()
-    assert fresh["format"] == 2 and "| 수율 | 91% |" in fresh["body"] and state["retr"] == [1] and "dele" not in state
+    assert fresh["format"] == 3 and "| 수율 | 91% |" in fresh["body"] and state["retr"] == [1] and "dele" not in state
     assert fresh["project_id"] == p2 and fresh["status"] == "later"                              # 고른 과제 · 상태는 그대로
     box.clear()                                                                                  # 메일 서버에서 사라졌으면 알린다
     assert owner.post(f"/api/mail-drafts/{draft_id}/reread").status_code == 404
     assert "| 수율 | 91% |" in owner.get(f"/api/mail-drafts/{draft_id}").json()["body"]          # 초안은 그대로
+
+
+# ── 510 — v172 확인: 표가 여전히 한 칸씩 늘어지고 그림이 안 보이던 메일들 ─────────────────────
+
+def test_510_deep_unclosed_tags_and_missing_head_end():
+    from app.services.mail_html import html_to_markdown
+
+    table = "<table><tr><td><p class=MsoNormal>컬럼명1<o:p></o:p></p></td><td><p class=MsoNormal>컬럼명2<o:p></o:p></p></td></tr>" \
+            "<tr><td>내용1</td><td>내용2</td></tr></table>"
+    want = "| 컬럼명1 | 컬럼명2 |\n| --- | --- |\n| 내용1 | 내용2 |"
+    deep = "<p>" + "<span style='font-family:맑은 고딕'>" * 800 + "머리글</p>" + table          # 닫지 않은 span 800겹(전에는 변환 실패)
+    assert want in html_to_markdown(deep)[0]
+    no_head_end = "<html><head><meta charset=utf-8><style>p{}</style><body>" + table + "</body></html>"   # </head> 없음(전에는 본문이 통째로 사라짐)
+    assert html_to_markdown(no_head_end)[0] == want
+    assert html_to_markdown("<html><body>" + table)[0] == want                             # <o:p> 는 문단이 아님
+
+
+def test_510_fallback_text_keeps_cells_on_one_line():
+    text = mail_drafts.html_to_text("<table><tr><td><p class=MsoNormal>컬럼명1</p></td><td><p>컬럼명2</p></td></tr><tr><td>내용1</td><td>내용2</td></tr></table>")
+    lines = [line.strip() for line in text.split("\n") if line.strip()]
+    assert lines == ["| 컬럼명1 | 컬럼명2", "| 내용1 | 내용2"]
+
+
+def _related_mail(subject, html, image_headers, plain=None):
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = "김서연 <seoyeon@example.com>"
+    msg["To"] = "팀장님 <leader@example.com>"
+    msg["Date"] = format_datetime(clock.now() - timedelta(hours=2))
+    msg["Message-ID"] = f"<{subject.encode('utf-8').hex()[:24]}@example.com>"
+    if html is None:
+        msg.set_content(plain)
+        msg.add_attachment(b"\x89PNG" + b"7" * 9000, maintype="image", subtype="png", **image_headers)
+        return msg.as_bytes()
+    msg.set_content(plain or "글자 본문")
+    msg.add_alternative(html, subtype="html")
+    part = msg.get_payload()[1]
+    part.add_related(b"\x89PNG" + b"7" * 9000, maintype="image", subtype="png", **image_headers)
+    return msg.as_bytes()
+
+
+def test_510_images_by_case_filename_and_plain_placeholder(env):
+    owner, box, p1 = env["owner"], env["box"], env["p1"]
+    box.append(_related_mail(f"[{p1}] 대문자 cid", '<p>그림</p><img src="cid:IMAGE001.PNG@01DB1234">',
+                             {"cid": "<image001.png@01db1234>", "filename": "image001.png"}))
+    box.append(_related_mail(f"[{p1}] 파일 이름 그림", '<p>그림</p><img src="image002.png">',
+                             {"cid": "<x2@y>", "filename": "image002.png"}))
+    box.append(_related_mail(f"[{p1}] 글자 본문 그림", None, {"filename": "image003.png", "cid": "<image003.png@01DB>"},
+                             plain="아래 그래프입니다.\n[cid:image003.png@01DB]\n끝."))
+    _fetch(owner)
+    items = owner.get("/api/mail-drafts").json()["items"]
+    for item in items:
+        draft = owner.get(f"/api/mail-drafts/{item['id']}").json()
+        assert "](/api/mail-drafts/" in draft["body"], (item["subject"], draft["body"], draft["source"])
+        assert draft["source"]["images"] == 1 and draft["format"] == 3
+    plain = next(i for i in items if "글자 본문" in i["subject"])
+    src = owner.get(f"/api/mail-drafts/{plain['id']}").json()["source"]
+    assert src["part"] == "plain" and "[cid:" not in owner.get(f"/api/mail-drafts/{plain['id']}").json()["body"]
+
+
+def test_510_source_record_has_no_content(env):
+    owner, box, p1 = env["owner"], env["box"], env["p1"]
+    box.append(_html_mail(f"[{p1}] 비밀 수치 측정", 1))
+    _fetch(owner)
+    draft = owner.get(f"/api/mail-drafts/{owner.get('/api/mail-drafts').json()['items'][0]['id']}").json()
+    src = draft["source"]
+    assert src["part"] == "html" and src["tables"] == 1 and src["cid_refs"] == 2 and src["images"] == 1 and not src["error"]
+    assert src["mime"].startswith("multipart/mixed[multipart/alternative[text/plain,multipart/related[text/html")
+    assert "91%" not in json.dumps(src, ensure_ascii=False) and "수율" not in json.dumps(src, ensure_ascii=False)

@@ -18,6 +18,8 @@ BLOCK = {"p", "div", "section", "article", "header", "footer", "blockquote", "pr
          "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "table", "tr", "hr", "dl", "dt", "dd", "body", "html"}
 MAX_TABLE_ROWS = 300      # 이보다 긴 표는 앞부분만 표로, 나머지는 알림 한 줄
 MAX_TABLE_COLS = 30
+MAX_DEPTH = 60            # 닫지 않은 <span> · <font> 가 수백 겹 쌓인 메일 — 이보다 깊은 줄 안 꾸밈은 걷는다(전에는 변환이 실패해 표가 한 칸씩 늘어짐)
+TABLE_TAGS = {"table", "thead", "tbody", "tfoot", "tr", "td", "th"}
 
 
 TIGHT = "\x00"            # 앞 줄에 바로 이어 붙는 블록 표시(join 이 걷는다)
@@ -39,10 +41,11 @@ def join(blocks: list[str]) -> str:
 
 
 class Node:
-    __slots__ = ("tag", "attrs", "children", "parent")
+    __slots__ = ("tag", "attrs", "children", "parent", "depth")
 
     def __init__(self, tag: str, attrs: dict[str, str] | None = None, parent: "Node | None" = None) -> None:
         self.tag, self.attrs, self.children, self.parent = tag, attrs or {}, [], parent
+        self.depth = parent.depth + 1 if parent is not None else 0
 
 
 class _Tree(HTMLParser):
@@ -51,13 +54,21 @@ class _Tree(HTMLParser):
         self.root = Node("root")
         self.cur = self.root
         self.skip = 0
+        self.deep = 0
 
     def handle_starttag(self, tag: str, attrs: Any) -> None:
-        tag = tag.split(":")[-1].lower()          # o:p · v:imagedata 같은 Office 이름공간
+        if tag.lower() == "o:p":                  # Outlook 의 빈 <o:p></o:p> — 문단이 아니다
+            return
+        tag = tag.split(":")[-1].lower()          # v:imagedata 같은 Office 이름공간
+        if tag == "body":                          # </head> 를 빼먹은 메일 — 본문이 통째로 버려지던 것
+            self.skip = 0
         if tag in DROP:
             self.skip += 1
             return
         if self.skip:
+            return
+        if self.cur.depth >= MAX_DEPTH and tag not in BLOCK and tag not in TABLE_TAGS and tag not in VOID:
+            self.deep += 1                         # 너무 깊은 줄 안 꾸밈 — 태그는 걷고 글은 남긴다
             return
         if tag == "p":                             # 닫지 않은 <p> 가 이어지면 앞 것을 닫는다
             node = self.cur
@@ -89,6 +100,8 @@ class _Tree(HTMLParser):
             self.skip = max(0, self.skip - 1)
 
     def handle_endtag(self, tag: str) -> None:
+        if tag.lower() == "o:p":
+            return
         tag = tag.split(":")[-1].lower()
         if tag in DROP:
             self.skip = max(0, self.skip - 1)
@@ -140,9 +153,10 @@ def _span(node: Node, name: str) -> int:
 
 
 class _Render:
-    def __init__(self, images: dict[str, str]) -> None:
-        self.images = images            # cid → 그림 이름(없으면 그 그림은 넣지 않는다)
-        self.used: list[str] = []       # 본문에 넣은 cid
+    def __init__(self, images: dict[str, Any]) -> None:
+        # 그림 찾기 — 키(소문자 cid · 파일 이름 · Content-Location) → (표지, 이름). 이름만 주면 표지 = 키
+        self.images = {k.lower(): (v if isinstance(v, tuple) else (k, v)) for k, v in images.items()}
+        self.used: list[str] = []       # 본문에 넣은 표지
 
     # ── 줄 안 글 ─────────────────────────────────────────────
     def inline(self, node: Node | str) -> str:
@@ -185,15 +199,19 @@ class _Render:
 
     def image(self, node: Node) -> str:
         src = node.attrs.get("src", "").strip()
-        if not src.lower().startswith("cid:"):
-            return ""                     # 바깥 그림 · data: 그림은 넣지 않는다
-        cid = src[4:].strip().strip("<>")
-        name = self.images.get(cid)
-        if not name:
+        if src.lower().startswith("cid:"):
+            key = src[4:].strip().strip("<>")
+        elif re.match(r"^[a-z][a-z0-9+.-]*:|^//", src, re.IGNORECASE):
+            return ""                     # 바깥 그림(http…) · data: 그림은 넣지 않는다
+        else:
+            key = src.rsplit("/", 1)[-1]  # 파일 이름으로 가리키는 본문 그림(Content-Location)
+        found = self.images.get(key.lower())
+        if not found:
             return ""
-        if cid not in self.used:
-            self.used.append(cid)
-        return f"![{name}](cid:{cid})"
+        token, name = found
+        if token not in self.used:
+            self.used.append(token)
+        return f"![{name}](cid:{token})"
 
     @staticmethod
     def tidy(text: str) -> str:

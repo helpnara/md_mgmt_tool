@@ -2331,6 +2331,8 @@ export interface MailDraft extends Omit<MailDraftSummary, "attachments" | "sugge
   body: string;
   /** 509 — 2 = HTML 본문을 마크다운으로 옮긴 초안(표 · 그림 · 전달 내용). 없으면 예전(글자만) */
   format?: number;
+  /** 510 — 본문을 어떻게 읽었는지(내용 없이 구조만) */
+  source?: { part: string; error: string; mime: string; html_kb: number; tables: number; cid_refs: number; images: number; charset: string };
   attachments: { name: string; size: number; content_type: string; inline: boolean; include: boolean; in_body?: boolean }[];
   candidates: MailCandidate[];
   fetched_at: string;

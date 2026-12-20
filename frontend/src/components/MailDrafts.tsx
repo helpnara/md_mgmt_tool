@@ -497,9 +497,10 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged, o
           ? <div className="markdown mail-rendered" data-testid="mail-original-view" dangerouslySetInnerHTML={{ __html: renderMarkdown(draft.original) }} />
           : <pre>{draft.original}</pre>}
       </details>
-      {open && draft.format !== 2 && (
+      {draft.source && <SourceLine source={draft.source} />}
+      {open && (draft.format ?? 0) < 3 && (
         <p className="hint mail-old-format" data-testid="mail-old-format">
-          예전 방식(글자만)으로 가져온 초안입니다 — 표가 늘어지고 그림 · 전달 내용이 빠져 있을 수 있습니다.{" "}
+          {draft.format === 2 ? "지난 판(v172)으로 가져온 초안입니다 — 표가 한 칸씩 늘어지거나 그림이 빠졌으면 다시 읽으세요." : "예전 방식(글자만)으로 가져온 초안입니다 — 표가 늘어지고 그림 · 전달 내용이 빠져 있을 수 있습니다."}{" "}
           <button type="button" className="link-button" disabled={busy} data-testid="mail-reread" onClick={() => void reread()}>메일 서버에서 다시 읽기</button>
         </p>
       )}
@@ -583,6 +584,23 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged, o
         <p className="hint">관련 없음으로 넘긴 메일입니다. <button type="button" className="link-button" onClick={() => void decide("new")}>다시 새로</button></p>
       )}
     </div>
+  );
+}
+
+/** 510 — 본문을 어떻게 읽었는지(내용 없이 구조만). 표가 늘어지거나 그림이 빠지면 이 줄을 알려 주면 까닭을 찾는다 */
+function SourceLine({ source }: { source: NonNullable<MailDraft["source"]> }) {
+  const how = source.part === "html" ? "HTML 본문 → 표 · 그림 살림"
+    : source.part === "plain" ? "글자 본문(메일에 HTML 이 없음)"
+    : source.part.startsWith("html-text") ? `HTML 을 옮기지 못해 글자만(${source.error || "오류"})`
+    : source.part === "html+plain" ? "HTML 이 비어 글자 본문으로" : "본문 없음";
+  const bad = source.part !== "html";
+  const missing = source.cid_refs > 0 && source.images < source.cid_refs;
+  return (
+    <details className={`mail-source${bad || missing ? " warn" : ""}`} data-testid="mail-source">
+      <summary>본문 읽기: {how} · 표 {source.tables} · 그림 {source.images}/{source.cid_refs}{missing ? " (작은 그림 · 못 찾은 그림은 뺌)" : ""}</summary>
+      <p className="muted">메일 짜임: <code>{source.mime || "?"}</code>{source.charset ? ` · 글자 코드 ${source.charset}` : ""} · HTML {source.html_kb}KB</p>
+      <p className="muted">표가 한 칸씩 늘어지거나 그림이 빠졌으면 이 줄을 알려 주세요(메일 내용은 들어 있지 않습니다).</p>
+    </details>
   );
 }
 
