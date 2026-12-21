@@ -279,6 +279,9 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
+  /** 514 B5 — 담당과 역할에서 한 사람을 흔적 없이 빼기(팀장 · 관리자만) */
+  removeContribution: (id: string, name: string, baseUpdatedAt?: string) =>
+    request<Project>(`/api/projects/${encodeURIComponent(id)}/contributions/${encodeURIComponent(name)}${baseUpdatedAt ? `?base_updated_at=${encodeURIComponent(baseUpdatedAt)}` : ""}`, { method: "DELETE" }),
   /** 사람별 이력 — 맡은 과제(역할 · 기간 · 회고) · 교육 이력 (TODO 238) */
   // ── 팀원별 경험 (TODO 257) ──────────────────────────
   experiences: (person: string) => request<ExperienceListing>(`/api/experiences?person=${encodeURIComponent(person)}`),

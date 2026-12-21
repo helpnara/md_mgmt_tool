@@ -4,6 +4,8 @@ import { Users, Check, Star } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { getMe, isManager } from "../me";
+import { notifyError, notifyInfo } from "../notify";
+import { isReadonly } from "../readonly";
 import { personLink, projectLink } from "../nav";
 import { isLeader, leftLabel } from "../people";
 import type { Contribution, Meta, Milestone, Project } from "../types";
@@ -130,6 +132,24 @@ export default function ContributionsCard({
                   <button className="ghost" onClick={() => setEditing(row.name)}>
                     {hasRetro(row) || row.role || row.part || row.skills.length > 0 || (row.milestones?.length ?? 0) > 0 ? "고치기" : "적기"}
                   </button>
+                )}
+                {/* 514 B5 — 잘못 넣은 사람 · 역할이 없던 사람을 흔적 없이(팀장 · 관리자만). 숨기는 것은 편의 — 막는 것은 서버 */}
+                {isManager(me) && !isReadonly() && editing !== row.name && (
+                  <button className="link-button contrib-remove" data-testid="contrib-remove"
+                    onClick={async () => {
+                      const written = hasRetro(row) || row.role || row.part || row.skills.length > 0;
+                      const msg = row.current
+                        ? `${row.name} 님을 담당자에서 빼고 이 줄을 지웁니다 — "예전 담당" 으로도 남지 않습니다.`
+                        : `${row.name} 님의 "예전 담당" 줄을 지웁니다.`;
+                      if (!window.confirm(msg + (written ? "\n적어 둔 역할 · 맡은 부분 · 회고도 함께 없어집니다." : "") + "\n\n계속할까요?")) return;
+                      try {
+                        const saved = await api.removeContribution(project.id, row.name, project.updated_at ?? undefined);
+                        notifyInfo(`${row.name} 님을 담당과 역할에서 뺐습니다.`);
+                        onSaved(saved);
+                      } catch (err) {
+                        notifyError((err as Error).message);
+                      }
+                    }}>지우기</button>
                 )}
               </div>
               {row.skills.length > 0 && editing !== row.name && (

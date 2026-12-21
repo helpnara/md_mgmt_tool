@@ -251,7 +251,7 @@ export default function ProjectTimeline({ v }: { v: DetailView }) {
           진행일지 ({entries.length}건)
           {needle && <span className="muted"> · 찾은 것 {visibleEntries.length}건</span>}
           {onlyUnreported && !needle && (
-            <button className="linkish small" onClick={() => setOnlyUnreported(false)}>
+            <button className="linkish" data-testid="timeline-show-all" onClick={() => setOnlyUnreported(false)}>
               · 미보고만 보는 중 — 모두 보기
             </button>
           )}

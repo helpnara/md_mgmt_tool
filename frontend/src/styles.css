@@ -1580,7 +1580,7 @@ a.partner-person:hover { background: var(--accent-soft); color: var(--accent); }
 /* 요약 바 안의 눌리는 수 (TODO 106-D) */
 .summary-bar .linkish { font: inherit; font-weight: 600; padding: 0; border: none; background: none; color: var(--accent-strong); cursor: pointer; text-decoration: underline dotted; }
 .summary-bar .linkish.on { color: var(--accent); }   /* 486 3번 — 고른 것은 주색(빨강은 경고에만) */
-.timeline-head .linkish.small { font-size: var(--fs-xs); font-weight: 500; }
+.timeline-head .linkish.small, .timeline-head h2 > .linkish { font-size: var(--fs-xs); font-weight: 500; }
 a.home-stat-note.warn-text { text-decoration: none; }
 a.home-stat-note.warn-text:hover { text-decoration: underline; }
 
@@ -2655,7 +2655,7 @@ body.readonly .meeting-panel input[type="checkbox"] { pointer-events: none; }
 
 /* ── 단추 — 높이 32 · 모서리 8 · 안쪽 6 · 12 · 글자 500 · 바뀔 때 0.15초 ──────────────────
    이름 없는 단추 · ghost · small · report · commit 만 — 칩 · 탭 · 링크 모양 단추는 제 모양을 지킨다 */
-:is(button:not([class]), button.ghost, button.small, button.report, button.commit, button.primary, .button-like) {
+:is(button:not([class]), button.ghost, button.small:not(.linkish):not(.link-button), button.report, button.commit, button.primary, .button-like) {
   display: inline-flex; align-items: center; justify-content: center; gap: 4px;
   min-height: var(--control-h); padding: 8px 14px; border-radius: var(--radius-control);
   font-weight: 500; line-height: 20px; white-space: nowrap; text-decoration: none;
@@ -2663,7 +2663,8 @@ body.readonly .meeting-panel input[type="checkbox"] { pointer-events: none; }
 }
 button:hover { filter: none; }
 /* 주 단추(파랑) — 올리면 hover, 누르면 pressed */
-button:not([class]):hover:not(:disabled), button.small:not(.ghost):not(.report):not(.commit):hover:not(:disabled) { background: var(--primary-600); border-color: var(--primary-600); }
+/* 514 B6 — 글자 단추(linkish · link-button)에 small 이 붙어도 주 단추 hover(진한 상자)는 걸지 않는다 */
+button:not([class]):hover:not(:disabled), button.small:not(.ghost):not(.report):not(.commit):not(.linkish):not(.link-button):hover:not(:disabled) { background: var(--primary-600); border-color: var(--primary-600); }
 button:not([class]):active:not(:disabled) { background: var(--primary-700); border-color: var(--primary-700); }
 /* 보조 단추 — 흰 바탕 + 회색 테두리, 올리면 파란 테두리 · 파란 글자 (예시 영상의 테두리 단추 — 평소에는 회색이라 화면이 파랗게 넘치지 않는다) */
 button.ghost, .button-like.ghost { background: var(--neutral-0); border-color: var(--neutral-400); color: var(--neutral-900); }
@@ -4726,3 +4727,5 @@ li.entry .entry-date { word-break: keep-all; }
 .home-start-due input[type="checkbox"] { width: auto; flex: none; }
 .start-due-move { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .start-due-move input[type="date"] { width: auto; }
+/* 514 B5 — 담당과 역할 줄 지우기: 조용한 붉은 글자 */
+.link-button.contrib-remove { color: var(--danger); margin-left: 6px; }
