@@ -111,7 +111,7 @@ class LogIn(BaseModel):
     title: str | None = None
     body: str | None = None
     tags: list[str] | None = None
-    need_skills: list[str] | str | None = None  # 필요 역량 (TODO 292 D)
+    # 514 C1 — need_skills 는 뺐다(검토 기록에는 쓰지 않았다). 접수 본문의 필요 역량은 IntakeUpdate 그대로
     # 편집을 시작할 때 읽어 둔 파일 시각 — 그 사이 밖에서 고쳤으면 덮어쓰지 않는다
     mtime: float | None = None
 

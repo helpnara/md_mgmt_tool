@@ -1292,6 +1292,13 @@ a.bar-col.on .bar-label { color: var(--accent-strong); font-weight: 600; }
 .activity-link { font-family: ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; max-width: 420px; white-space: nowrap; }
 .activity-takeaway { margin: 6px 0 0; font-size: var(--fs-xs); color: var(--text); }
 .activity-takeaway::before { content: "얻은 것 "; color: var(--muted); font-size: var(--fs-xs); }
+/* 514 C1 — 메모(본문). 카드에서는 접어 두고 펼치면 마크다운, 폼에서는 접는 칸 */
+.activity-body { margin: 6px 0 0; font-size: var(--fs-xs); }
+.activity-body > summary { cursor: pointer; color: var(--muted); }
+.activity-body .markdown { margin-top: 4px; padding: 6px 10px; border-left: 2px solid var(--border); }
+.activity-body-field { margin: 8px 0; }
+.activity-body-field > summary { cursor: pointer; }
+.activity-body-field textarea { display: block; width: 100%; margin-top: 6px; resize: vertical; }
 
 /* 명부에서 눌러 넣은 이름 (역량 기록의 '누가') */
 .tag-pick.on { background: var(--accent); color: var(--neutral-0); border-color: var(--accent); }

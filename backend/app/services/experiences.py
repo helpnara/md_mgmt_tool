@@ -46,8 +46,9 @@ BASELINE_KINDS = ("비교", "집계", "조건", "미확인")
 EVIDENCE_TYPES = ("특허", "수상", "발표", "문서", "링크", "이미지")
 SOURCES = ("담당", "응답", "직접", "분해")
 SECTIONS = ("상황", "목표", "행동", "결과", "교훈", "확인 필요")
-META_ORDER = ["id", "person", "title", "project", "project_text", "affiliation", "start", "end", "role", "kind", "status",
-              "impact", "lesson_source", "skills", "tools", "quants", "evidences", "related", "materials", "source",
+# 514 C1 — project_text · related 는 더 적지 않는다(입력 칸이 없었다). 예전 파일에 있어도 읽기는 그대로 된다
+META_ORDER = ["id", "person", "title", "project", "affiliation", "start", "end", "role", "kind", "status",
+              "impact", "lesson_source", "skills", "tools", "quants", "evidences", "materials", "source",
               "acknowledged", "confirmed_at", "confirmed_by", "edited_by_member_at",
               "created_at", "updated_at", "created_by", "schema"]
 TITLE_MAX = 120
@@ -197,7 +198,7 @@ def clean(data: dict[str, Any], stored: dict[str, Any] | None = None, opened: tu
         raise ExperienceError("끝이 시작보다 앞섭니다.")
     return {
         "person": person, "title": title,
-        "project": _text(merged.get("project"), "과제 번호", 60), "project_text": _text(merged.get("project_text"), "과제", 200),
+        "project": _text(merged.get("project"), "과제 번호", 60),
         "affiliation": _text(merged.get("affiliation"), "소속", 100),
         "start": start, "end": end, "role": _text(merged.get("role"), "역할", 500), "kind": kind, "status": status,
         "situation": _text(merged.get("situation"), "상황"), "goal": _text(merged.get("goal"), "목표"),
@@ -210,7 +211,6 @@ def clean(data: dict[str, Any], stored: dict[str, Any] | None = None, opened: tu
         **_skills_and_tools(merged),
         "quants": _quants(merged.get("quants")),
         "evidences": _evidences(merged.get("evidences")),
-        "related": [item for item in _lines(merged.get("related"), "관련 경험") if ID_PATTERN.match(item)],
         "materials": _lines(merged.get("materials"), "재료"), "source": source,
         # 4단계(TODO 260) — 끝점(확정 · 확인함)만 바꾼다. 고치기(PATCH)로는 들어오지 않는다
         "acknowledged": _acks(merged.get("acknowledged")),
@@ -341,6 +341,7 @@ def read_file(path: Path) -> dict[str, Any]:
     as_list = lambda text: [re.sub(r"^[-•·*]\s*", "", line).strip() for line in (text or "").splitlines() if line.strip()]  # noqa: E731
     return {
         "id": str(meta.get("id") or path.stem), "person": str(meta.get("person") or ""), "title": str(meta.get("title") or ""),
+        # 514 C1 — project_text 는 예전 파일의 값만 읽는다(색인 칸을 지키려고). related 는 읽지 않는다
         "project": str(meta.get("project") or ""), "project_text": str(meta.get("project_text") or ""),
         "affiliation": str(meta.get("affiliation") or ""), "start": str(meta.get("start") or ""), "end": str(meta.get("end") or ""),
         "role": str(meta.get("role") or ""), "kind": str(meta.get("kind") or ""), "status": str(meta.get("status") or "초안"),
@@ -349,7 +350,7 @@ def read_file(path: Path) -> dict[str, Any]:
         "lesson_source": str(meta.get("lesson_source") or ""), "open_questions": as_list(sec.get("확인 필요")),
         "skills": meta.get("skills") or [], "tools": [str(t) for t in meta.get("tools") or []],
         "quants": meta.get("quants") or [], "evidences": meta.get("evidences") or [],
-        "related": meta.get("related") or [], "materials": meta.get("materials") or [], "source": str(meta.get("source") or ""),
+        "materials": meta.get("materials") or [], "source": str(meta.get("source") or ""),
         "acknowledged": meta.get("acknowledged") or [], "confirmed_at": str(meta.get("confirmed_at") or ""),
         "confirmed_by": str(meta.get("confirmed_by") or ""), "edited_by_member_at": str(meta.get("edited_by_member_at") or ""),
         "created_at": str(meta.get("created_at") or ""), "updated_at": str(meta.get("updated_at") or ""),

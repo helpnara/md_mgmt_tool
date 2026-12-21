@@ -30,9 +30,11 @@ from ..vault import versions
 from ..vault import paths
 from . import settings as settings_service
 
-# 앞의 안내 문구는 인용문(>)으로 넣는다. 화면에서 흐리게 보여 실제 내용과 구분되고,
-# 사용자는 그 줄을 지우고 쓰면 된다 (과제 개요 서식과 같은 방식).
-BODY_TEMPLATE = """## 내용
+# 514 C1 — 새 기록의 본문은 비워 둔다. 전에는 "## 내용 / ## 적용할 것" 서식을 넣었지만 어느 화면도 보여 주지 않았다.
+# 지금은 기록 창의 [메모(본문)] 칸에서 쓰고 본다. 예전 이름을 찾는 곳이 있을 수 있어 빈 값으로 남겨 둔다
+BODY_TEMPLATE = ""
+# 예전 기록에 들어간 서식. 손대지 않은 채면 화면에는 빈 본문으로 보인다(파일은 그대로)
+OLD_BODY_TEMPLATE = """## 내용
 
 > 무엇을 듣고 보았는지 — 주요 주제, 인상 깊은 발표 (이 줄을 지우고 작성하세요)
 
@@ -41,9 +43,15 @@ BODY_TEMPLATE = """## 내용
 > 우리 과제나 공정에 어떻게 쓸 수 있는지
 """
 
+
+def shown_body(body: object) -> str:
+    """514 C1 — 화면에 보일 본문. 손대지 않은 예전 서식은 빈 것으로."""
+    text = str(body or "")
+    return "" if " ".join(text.split()) == " ".join(OLD_BODY_TEMPLATE.split()) else text
+
 META_ORDER = [
     "person", "date", "end_date", "kind", "title", "host", "place",
-    "hours", "cost", "takeaway", "link", "tags", "skills", "tools",
+    "hours", "cost", "takeaway", "link", "skills", "tools",  # 514 C1 — tags 뺌(입력 칸 없음)
     "author", "created_at", "updated_at",
 ]
 
@@ -151,7 +159,6 @@ def _validate(data: dict[str, Any], stored: dict[str, Any] | None = None) -> dic
         "cost": cost,
         "takeaway": _clean(data.get("takeaway")),
         "link": _clean(data.get("link")),
-        "tags": rules.split_list(data.get("tags")),  # 담당자와 같은 쉼표 규칙 (TODO 205)
         # 관련 역량 (TODO 292 E) — 사전의 이름으로 맞춰 둔다(같은 말 · 대소문자). 사전에 없으면 적은 그대로
         "skills": _skill_names(data.get("skills")),
         # 310 D — 배운 보유 기술(도구). 보유 기술 사전 이름으로 맞춘다. 기술 스택에는 세지 않는다(배운 것 ≠ 쓴 것)
@@ -205,6 +212,7 @@ def _create_one(conn: sqlite3.Connection, data: dict[str, Any]) -> int:
     from ..vault.indexer import index_person_file
 
     fields = _validate(data)
+    body = rules.check_body(data.get("body")) or ""  # 514 C1 — 새 기록은 빈 본문(서식 없음)
     directory = person_dir(fields["person"])
     directory.mkdir(parents=True, exist_ok=True)
 
@@ -218,7 +226,7 @@ def _create_one(conn: sqlite3.Connection, data: dict[str, Any]) -> int:
     target = paths.unique_path(
         directory, f"{fields['date']}-{paths.slugify(fields['title'])}", ".md"
     )
-    md.save(target, md.MarkdownDoc(meta, data.get("body") or BODY_TEMPLATE))
+    md.save(target, md.MarkdownDoc(meta, body))
     # 명부에 자동으로 넣지 않는다 (TODO 214 D6) — 오타가 명부에 굳었다. 화면이 "명부에 없는 이름 — 추가할까요?" 를 묻는다.
     index_person_file(conn, "activity", target)  # 377 — 이 파일만
     conn.commit()
@@ -275,7 +283,7 @@ def update(conn: sqlite3.Connection, activity_id: int, updates: dict[str, Any]) 
 
     meta = md.merge_meta(doc.meta, fields)
     meta["updated_at"] = now_iso()
-    body = updates.get("body")
+    body = rules.check_body(updates.get("body"))  # 514 C1 — 화면의 [메모(본문)]
     md.save(path, md.MarkdownDoc(meta, doc.body if body is None else body))
 
     # 사람이나 날짜·제목이 바뀌면 파일이 있어야 할 자리도 바뀐다.
@@ -359,7 +367,7 @@ def _row(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
         "cost": row["cost"],
         "takeaway": row["takeaway"],
         "link": row["link"],
-        "body": row["body"],
+        "body": shown_body(row["body"]),  # 514 C1
         "author": row["author"],
         "updated_at": row["updated_at"],
         # 예정 (TODO 221) — 시작일이 오늘보다 뒤. 화면이 딱지를 붙이고 흐리게 둔다
@@ -367,7 +375,6 @@ def _row(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
         # 388 — 오늘 시작 · 진행 중까지(목록의 예정 묶음 · "예정만" 거르기). 세는 셈은 `planned`
         "upcoming": row["date"] >= clock.today().isoformat()
         or bool(row["end_date"] and row["end_date"] >= clock.today().isoformat()),
-        "tags": [],
         "skills": rules.split_list(row["skills"]) if "skills" in row.keys() else [],
         "tools": rules.split_list(row["tools"]) if "tools" in row.keys() else [],
         # 386 — 첨부(기록 파일 옆 assets/<기록 이름>/)

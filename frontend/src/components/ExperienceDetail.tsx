@@ -317,6 +317,8 @@ export default function ExperienceDetail({ id, back }: { id: string; back?: stri
           )}
           {" "}· 만든 때 {item.created_at.slice(0, 10)}{item.created_by ? ` (${item.created_by})` : ""} · 출처 {item.source}
         </p>
+        {/* 514 C1 — 소속(가져오기로만 채워진다). 있을 때만 한 줄 */}
+        {item.affiliation?.trim() && <p className="muted experience-affiliation" data-testid="exp-affiliation">소속 {item.affiliation}</p>}
         <p className="hint experience-stage">
           {item.status === "확정"
             ? <>팀장이 검토해 사실로 인정한 <b>확정</b> 경험입니다 — 업무 이력 파일에 들어갑니다. <b>고치려면 [확정 풀기]</b>로 구조화로 되돌린 뒤 고치고 다시 확정하세요.</>

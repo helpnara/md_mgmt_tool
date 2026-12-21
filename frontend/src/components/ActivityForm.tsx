@@ -74,6 +74,8 @@ export default function ActivityForm({
   const [cost, setCost] = useState(activity?.cost?.toString() ?? "");
   const [takeaway, setTakeaway] = useState(activity?.takeaway ?? "");
   const [link, setLink] = useState(activity?.link ?? "");
+  // 514 C1 — 메모(본문). 전에는 파일에만 있고 어느 화면도 보여 주지 않았다
+  const [body, setBody] = useState(activity?.body ?? "");
   // 관련 역량 (TODO 292 E) — 교육 수요 · 효과(교육 뒤 그 역량 경험이 생겼나)
   const [skills, setSkills] = useState((activity?.skills ?? []).join(", "));
   const [skillDict, setSkillDict] = useState<SkillEntry[]>([]);
@@ -87,7 +89,7 @@ export default function ActivityForm({
   const [busy, setBusy] = useState(false);
   const setError = useNotifyError(); // 351 — 실행 오류는 화면 아래 알림 한 곳으로
   // 쓰다가 떠나면 묻는다 (TODO 162)
-  const snapshot = { person, date, endDate, kind, title, host, place, hours, cost, takeaway, link, skills, tools };
+  const snapshot = { person, date, endDate, kind, title, host, place, hours, cost, takeaway, link, skills, tools, body };
   useFormUnsaved(`activity-form:${activity?.id ?? "new"}`, snapshot, busy);
   const [initialSnapshot] = useState(() => JSON.stringify(snapshot));
   const dirty = JSON.stringify(snapshot) !== initialSnapshot;
@@ -179,6 +181,7 @@ export default function ActivityForm({
       link: link.trim() || null,
       skills: skills.split(",").map((name) => name.trim()).filter(Boolean),
       tools: tools.split(",").map((name) => name.trim()).filter(Boolean),
+      body: body.trim() ? body : "",
     } as unknown as Partial<Activity>;
     try {
       if (activity) {
@@ -411,10 +414,22 @@ export default function ActivityForm({
         />
       </label>
       <p className="hint">
-        면담에서 실제로 읽게 되는 칸입니다. 한 줄이면 충분하고, 자세한 내용은 저장한 뒤
-        문서 본문에 이어 쓰면 됩니다.
+        면담에서 실제로 읽게 되는 칸입니다. 한 줄이면 충분하고, 자세한 내용은 아래 메모(본문)에 쓰면 됩니다.
         {!editing && picked.length > 1 && " 여러 명으로 나뉜 기록에는 이 내용이 똑같이 들어갑니다."}
       </p>
+
+      {/* 514 C1 — 메모(본문). 접어 두고, 적힌 것이 있으면 펼쳐 둔다. 마크다운으로 보인다 */}
+      <details className="activity-body-field" open={Boolean(activity?.body?.trim())} data-testid="activity-body-field">
+        <summary>메모(본문) <span className="muted">(선택 — 들은 내용 · 적용할 것 등, 마크다운)</span></summary>
+        <textarea
+          value={body}
+          onChange={(event) => setBody(event.target.value)}
+          rows={6}
+          aria-label="메모(본문)"
+          placeholder="예: 들은 내용, 우리 과제에 적용할 것"
+        />
+        {!editing && picked.length > 1 && <p className="hint">여러 명으로 나뉜 기록에는 이 메모가 똑같이 들어갑니다.</p>}
+      </details>
 
       {/* 386 — 첨부. 기록이 있어야 붙일 자리가 생긴다(새 기록은 저장한 뒤 [수정]에서) */}
       {editing ? (
