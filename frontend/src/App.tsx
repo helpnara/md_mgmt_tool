@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { applyServerLimits } from "./inputRules";
 import { api } from "./api";
 import Home from "./components/Home";
@@ -318,6 +319,8 @@ export default function App() {
     if (route.name === "project" || route.name === "intake" || route.name === "person") return;
     setPageTitle(SCREEN_TITLES[route.name] ?? "");
   }, [route.name]);
+  // 514 B1 — 인쇄 쪽 모양(여백 · 쪽 아래 화면 이름 · 가로 용지)을 화면마다 고르는 이름표
+  useEffect(() => { document.documentElement.dataset.screen = route.name; }, [route.name]);
 
   if (error)
     return (
@@ -472,6 +475,7 @@ export default function App() {
         </div>
       )}
       <main>
+        <PrintHead title={route.name === "project" ? "과제 상세" : route.name === "intake" ? "접수 상세" : SCREEN_TITLES[route.name] ?? ""} />
         {/* 화면 하나가 그리다 멈춰도 메뉴는 살아 있게 (TODO 166) */}
         <ErrorBoundary resetKey={screenKey}>
         {route.name === "project" && (
@@ -524,6 +528,24 @@ export default function App() {
       <Toast />
       {/* 화면마다 따로 두지 않는다 — 요청의 핵심이 "어디서나 같은 자리"다. */}
       <ScrollTop />
+    </div>
+  );
+}
+
+
+/** 514 B1(느린 가족 36) — 인쇄할 때만 보이는 머리글: 무엇을 · 언제 찍었는지. 날짜는 인쇄하는 순간의 것(회사 양식 YYYY-MM-DD) */
+function PrintHead({ title }: { title: string }) {
+  const [stamp, setStamp] = useState(() => new Date());
+  useEffect(() => {
+    const refresh = () => flushSync(() => setStamp(new Date()));
+    window.addEventListener("beforeprint", refresh);
+    return () => window.removeEventListener("beforeprint", refresh);
+  }, []);
+  const day = `${stamp.getFullYear()}-${String(stamp.getMonth() + 1).padStart(2, "0")}-${String(stamp.getDate()).padStart(2, "0")}`;
+  return (
+    <div className="print-only print-head" data-testid="print-head" aria-hidden="true">
+      <b>느린 나이테{title ? ` · ${title}` : ""}</b>
+      <span>{day} 인쇄</span>
     </div>
   );
 }

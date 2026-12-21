@@ -29,6 +29,7 @@ import { isReadonly } from "../readonly";
 import LeftTag from "./LeftTag";
 import QuickEntry from "./QuickEntry";
 import StartDueBox from "./StartDueBox";
+import { usePrinting } from "../usePrinting";
 
 /** 기준 연도 옆의 기간 (TODO 110). 서버 home.py 의 PERIODS 와 같은 열쇠다. */
 const PERIODS: [string, string][] = [
@@ -207,6 +208,7 @@ function SliceTable({
   more?: ReactNode;
 }) {
   const [all, setAll] = useState(false);
+  const printing = usePrinting();   // 514 B1 — 종이에는 "나머지 N개" 까지
   if (rows.length === 0) return null;
   const statuses = usedStatuses(meta, rows);
   const showExpected = rows.some((item) => item.effect_expected);
@@ -216,7 +218,7 @@ function SliceTable({
     ...(showExpected ? [] : ["기대효과"]),
     ...(showVerified ? [] : ["실증효과"]),
   ];
-  const shown = all ? rows : rows.slice(0, SLICE_LIMIT);
+  const shown = all || printing ? rows : rows.slice(0, SLICE_LIMIT);
   // 서버가 거르기 조건을 함께 주면 그것을 쓴다 (성격별·분류별의 *미지정* 줄은 조건이 둘이다 — TODO 136).
   // 세는 곳과 거르는 곳이 같아야 한다 (DESIGN 5.8).
   const link = (item: HomeSlice & { filter?: Record<string, string> }, status?: string) =>
@@ -412,7 +414,8 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
   const [retroDue, setRetroDue] = useState<RetroDue["items"]>([]);
   // [할 일] 목록 펼침 (TODO 249 ④) — 목록마다 따로
   const [openLists, setOpenLists] = useState<Record<string, boolean>>({});
-  const lines = <T,>(key: string, items: T[]) => (openLists[key] ? items : items.slice(0, TODO_LINES));
+  const printing = usePrinting();   // 514 B1 — 종이에는 접어 둔 "나머지 N건" 까지
+  const lines = <T,>(key: string, items: T[]) => (openLists[key] || printing ? items : items.slice(0, TODO_LINES));
   const more = (key: string, total: number, unit?: string) => (
     <MoreLines rest={total - TODO_LINES} open={Boolean(openLists[key])} unit={unit} onToggle={() => setOpenLists((now) => ({ ...now, [key]: !now[key] }))} />
   );

@@ -131,6 +131,15 @@ export default function ReportHistory({ meta, query }: Props) {
         <h1>보고이력</h1>
         <p className="hint page-desc">과제를 가로질러 지난 보고를 찾습니다 — 피보고자·기간·검색어. 과제 × 월 표에서 조건에 맞는 보고가 붉게 섭니다.</p>
       </div>
+      {/* 514 B1(느린 가족 36) — 인쇄에는 찾을 조건 칸 대신 **걸러 본 조건 한 줄** */}
+      <p className="print-only print-note" data-testid="print-note">
+        {(() => {
+          const parts = [audience && `피보고자 ${audience}`, (from || to) && `기간 ${from || "처음"} ~ ${to || "지금"}`, q && `검색어 “${q}”`,
+            feedback && "답하지 않은 지시만", mineOnly && "내 과제만"].filter(Boolean);
+          return parts.length > 0 ? <><b>조건</b> {parts.join(" · ")} — </> : null;
+        })()}
+        {items ? (total !== null && total > items.length ? `보고 ${total}건 가운데 최근 ${items.length}건` : `보고 ${items.length}건`) : ""}
+      </p>
       <div className="card">
         <div className="card-head">
           <h2><TitleIcon icon={Search} />찾을 조건</h2>

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { api } from "../api";
 import { filesBase } from "../markdown";
 import { BACK_PARAM, currentLocation, projectLink, queryOf, setPageTitle } from "../nav";
 import { attempt, useNotifyError } from "../notify";
 import { canEditProject, isMember } from "../me";
 import { isReadonly } from "../readonly";
+import { usePrinting } from "../usePrinting";
 import { dropDraft, loadDraft, useDrafts, useDraftKeeper, useEditLedger, useUnsaved } from "../unsaved";
 import { useEditGate, usePresenceList } from "../presence";
 import type { DemotePlan, EditDiff, Entry, Meta, OpenTask, Project, Report } from "../types";
@@ -149,21 +149,9 @@ export function useProjectDetail({ projectId, meta, onMetaChange, openReportId, 
   // 기록이 쌓이면 전부 펼쳐져 스크롤이 길어진다. 최근 것만 펼쳐 둔다.
   const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
   const [expandAll, setExpandAll] = useState(false);
-  // 359 (C11) — 인쇄(Ctrl+P)할 때는 접힌 일지까지 모두 펼쳐 찍고, 끝나면 원래대로
-  useEffect(() => {
-    let before = false;
-    const open = () => {
-      // 인쇄 창이 그리기 전에 펼친 화면이 서야 한다 — 바로 그린다
-      flushSync(() => setExpandAll((now) => { before = now; return true; }));
-    };
-    const restore = () => setExpandAll(before);
-    window.addEventListener("beforeprint", open);
-    window.addEventListener("afterprint", restore);
-    return () => {
-      window.removeEventListener("beforeprint", open);
-      window.removeEventListener("afterprint", restore);
-    };
-  }, []);
+  // 359 (C11) · 514 B1 — 인쇄(Ctrl+P)하는 동안만 접힌 일지까지 펼친다. 예전에는 펼치기 값을 바꿨다 되돌려,
+  // 인쇄 사건이 두 번 겹치면 "원래 값"을 잃고 펼친 채로 남았다(느린 가족 36 에서 찾은 흠) — 인쇄 중인지만 따로 본다
+  const printing = usePrinting();
   // 345 — 이 과제의 남은 할 일(개요 · 일지의 ☐). 일지 · 개요가 바뀌면 다시 센다
   const [openTasks, setOpenTasks] = useState<OpenTask[]>([]);
   const [showTasks, setShowTasks] = useState(false);
@@ -425,7 +413,7 @@ export function useProjectDetail({ projectId, meta, onMetaChange, openReportId, 
   }, [editingEntryId]);
 
   return {
-    projectId, meta, onMetaChange, openReportId, openEntryId, back, edit, openDraft, changed, project, setProject, change, setChange, changeOn, setChangeOn, showBefore, setShowBefore, memberEdit, entries, setEntries, editingProject, setEditingProject, retroFor, setRetroFor, justCompleted, setJustCompleted, editingOverview, setEditingOverview, showOverviewVersions, setShowOverviewVersions, preview, togglePreview, overviewRef, overviewFileRef, uploading, setUploading, overviewMeter, setUploadError, overviewDraft, setOverviewDraft, savingOverview, setSavingOverview, overviewRestored, setOverviewRestored, overviewLedger, overviewAreaRef, pasteOffer, setPasteOffer, closeOffer, creatingEntry, setCreatingEntry, entrySeed, setEntrySeed, draftEntryId, setDraftEntryId, editingEntryId, setEditingEntryId, lastEditedEntry, confirmingArchive, setConfirmingArchive, demotePlan, setDemotePlan, demoting, setDemoting, cloneDraft, setCloneDraft, error, setError, files, setFiles, showFiles, setShowFiles, cleaning, setCleaning, cleanNote, setCleanNote, reports, setReports, openReport, setOpenReport, draftDate, setDraftDate, setReportError, creatingDraft, setCreatingDraft, reportGuard, registerReportGuard, switchReport, expandedIds, setExpandedIds, expandAll, setExpandAll, openTasks, setOpenTasks, showTasks, setShowTasks, entryFind, setEntryFind, onlyUnreported, setOnlyUnreported, highlightEntryId, setHighlightEntryId, missingEntry, setMissingEntry, load, retroOpened, overviewKey, overviewOriginal, overviewDirty, editingNow, editGate, overviewBase, overviewRev, startOverviewEdit, draftOpened, saveOverview, attachToOverview,
+    projectId, meta, onMetaChange, openReportId, openEntryId, back, edit, openDraft, changed, project, setProject, change, setChange, changeOn, setChangeOn, showBefore, setShowBefore, memberEdit, entries, setEntries, editingProject, setEditingProject, retroFor, setRetroFor, justCompleted, setJustCompleted, editingOverview, setEditingOverview, showOverviewVersions, setShowOverviewVersions, preview, togglePreview, overviewRef, overviewFileRef, uploading, setUploading, overviewMeter, setUploadError, overviewDraft, setOverviewDraft, savingOverview, setSavingOverview, overviewRestored, setOverviewRestored, overviewLedger, overviewAreaRef, pasteOffer, setPasteOffer, closeOffer, creatingEntry, setCreatingEntry, entrySeed, setEntrySeed, draftEntryId, setDraftEntryId, editingEntryId, setEditingEntryId, lastEditedEntry, confirmingArchive, setConfirmingArchive, demotePlan, setDemotePlan, demoting, setDemoting, cloneDraft, setCloneDraft, error, setError, files, setFiles, showFiles, setShowFiles, cleaning, setCleaning, cleanNote, setCleanNote, reports, setReports, openReport, setOpenReport, draftDate, setDraftDate, setReportError, creatingDraft, setCreatingDraft, reportGuard, registerReportGuard, switchReport, expandedIds, setExpandedIds, expandAll, setExpandAll, openTasks, setOpenTasks, showTasks, setShowTasks, entryFind, setEntryFind, onlyUnreported, setOnlyUnreported, highlightEntryId, setHighlightEntryId, missingEntry, setMissingEntry, printing, load, retroOpened, overviewKey, overviewOriginal, overviewDirty, editingNow, editGate, overviewBase, overviewRev, startOverviewEdit, draftOpened, saveOverview, attachToOverview,
   };
 }
 
@@ -434,7 +422,7 @@ export type DetailState = ReturnType<typeof useProjectDetail>;
 /** 381 — 불러온 뒤에 셈하는 값(과제가 있을 때만). 예전 본체의 return 바로 앞 */
 export function deriveView(d: DetailState, project: ProjectRow) {
   const {
-    entries, editingOverview, creatingEntry, draftEntryId, editingEntryId, files, openReport, reports, expandedIds, expandAll, entryFind, onlyUnreported,
+    entries, editingOverview, creatingEntry, draftEntryId, editingEntryId, files, openReport, reports, expandedIds, expandAll, entryFind, onlyUnreported, printing,
   } = d;
 
   const due = dueLabel(project.due_date, project.status);
@@ -481,7 +469,7 @@ export function deriveView(d: DetailState, project: ProjectRow) {
   const AUTO_OPEN = 5;
   const isOpen = (entry: Entry, index: number) =>
     // 찾는 중이면 걸린 기록을 모두 펼친다 — 접힌 채로는 왜 걸렸는지 알 수 없다.
-    Boolean(needle) || expandAll || index < AUTO_OPEN || expandedIds.has(entry.id);
+    Boolean(needle) || expandAll || printing || index < AUTO_OPEN || expandedIds.has(entry.id);
   const collapsedCount = Math.max(0, visibleEntries.length - AUTO_OPEN);
   // 기록마다 붙은 첨부를 타임라인에서 바로 확인할 수 있게 묶어 둔다.
   const filesByEntry = new Map<number, Attachment[]>();

@@ -271,6 +271,19 @@ export default function ProjectList({ meta, onMetaChange, query }: Props) {
         {/* 화면의 주 단추는 머리줄 오른쪽 (TODO 308) */}
         <button onClick={() => setCreating(true)}>과제 추가</button>
       </div>
+      {/* 514 B1(느린 가족 36) — 인쇄에는 거르기 줄 대신 **걸러 본 조건 한 줄** */}
+      <p className="print-only print-note" data-testid="print-note">
+        <b>조건</b>{" "}
+        {[
+          filters.year === ALL_YEARS ? "모든 연도" : `${filters.year}년`,
+          filters.status && `상태 ${meta.statuses.find((s) => s.key === filters.status)?.label ?? filters.status}`,
+          filters.type && `속성 ${filters.type}`,
+          filters.group && `그룹 ${filters.group}`,
+          filters.tag && `태그 ${filters.tag}`,
+          filters.owner && `담당 ${filters.owner}`,
+          filters.mine && "내 과제만",
+        ].filter(Boolean).join(" · ")} — 과제 {rows.length}건
+      </p>
       <Dashboard
         refreshKey={refreshKey}
         filters={filters}

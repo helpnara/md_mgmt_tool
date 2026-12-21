@@ -8503,6 +8503,39 @@ async function main() {
     }
   });
 
+  await check("514 B1 — 인쇄는 문서 모양: 머리글 · 걸러 본 조건 한 줄 · 메뉴 · 거르기 칸 · 단추 없음 · 넓은 표는 가로 용지 · 쪽 여백", async () => {
+    await go("#/projects?year=all");
+    await page.locator(".project-table, table").first().waitFor({ timeout: 8000 });
+    equal(await page.evaluate(() => document.documentElement.dataset.screen), "list", "화면 이름표");
+    await page.emulateMedia({ media: "print" });
+    try {
+      const look = await page.evaluate(() => {
+        const shown = (sel) => { const el = document.querySelector(sel); return Boolean(el) && getComputedStyle(el).display !== "none"; };
+        return { head: shown("[data-testid=print-head]"), headText: document.querySelector("[data-testid=print-head]")?.innerText ?? "",
+          note: shown("[data-testid=print-note]"), noteText: document.querySelector("[data-testid=print-note]")?.innerText ?? "",
+          menu: shown(".app-header"), filters: shown(".filters"), addButton: [...document.querySelectorAll("main button")].some((b) => b.innerText.trim() === "과제 추가" && getComputedStyle(b).display !== "none") };
+      });
+      expect(look.head && look.headText.includes("느린 나이테 · 과제목록") && /\d{4}-\d{2}-\d{2} 인쇄/.test(look.headText), `머리글: ${look.headText}`);
+      expect(look.note && look.noteText.includes("모든 연도") && look.noteText.includes("과제"), `조건 한 줄: ${look.noteText}`);
+      expect(!look.menu && !look.filters && !look.addButton, `빼는 것: ${JSON.stringify(look)}`);
+    } finally {
+      await page.emulateMedia({ media: "screen" });
+    }
+    // 쪽 — 과제목록은 가로 A4, 과제 상세는 세로 A4(여백이 있어 글이 종이 끝에 붙지 않는다)
+    const { execFileSync } = await import("node:child_process");
+    const size = async (hash) => {
+      await go(hash);
+      await page.waitForTimeout(800);
+      const file = join(tmpdir(), `md-mgmt-print-${hash.replace(/[^a-z]/g, "")}.pdf`);
+      await page.pdf({ path: file, preferCSSPageSize: true });
+      return execFileSync("pdfinfo", [file]).toString().match(/Page size:\s+([\d.]+) x ([\d.]+)/).slice(1).map(Number);
+    };
+    const [lw, lh] = await size("#/projects?year=all");
+    expect(lw > lh && Math.round(lw) === 842, `과제목록 가로 A4: ${lw} x ${lh}`);
+    const [pw, ph] = await size(`#/projects/${seeded.projectA}`);
+    expect(pw < ph && Math.round(pw) === 595, `과제 상세 세로 A4: ${pw} x ${ph}`);
+  });
+
   await check("513 — 시작일이 지난 예정 과제: 홈에 알림, 골라서 [진행 중으로](진행일지에 상태 줄) · [시작일 미루기]", async () => {
     const a = await api.post("/api/projects", { title: "513 시작일 지난 예정 가", status: "planned", start_date: "2026-10-05", owners: ["김서연"] });
     const b = await api.post("/api/projects", { title: "513 시작일 지난 예정 나", status: "planned", start_date: "2026-10-12" });
