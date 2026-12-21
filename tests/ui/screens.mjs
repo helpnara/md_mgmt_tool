@@ -8310,7 +8310,7 @@ async function main() {
     equal(await page.evaluate(() => scrollY), 0, "목록에서 휠을 굴려도 화면 전체는 그대로");
     await page.setViewportSize({ width: 1440, height: 900 });
     // 481 — 가져오는 동안 진행(단계 · 수 · [멈추기]) — 메일 서버 대신 진행 응답을 바꿔 끼워 모양을 본다
-    const running = { running: true, stage: "받은편지함 훑는 중", days: 14, total: 2840, scanned: 412, found: 37, fetched: 37, made: 0, already: 5, cancel: false, elapsed_s: 23 };
+    const running = { running: true, stage: "받은편지함 확인 중", days: 14, total: 2840, scanned: 412, found: 37, fetched: 37, made: 0, already: 5, cancel: false, elapsed_s: 23 };
     await page.route("**/api/mail-drafts/fetch", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(running) }));
     try {
       await go("#/mail");
