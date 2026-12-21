@@ -227,8 +227,8 @@ export default function IntakeSettingsCard({ meta, onSaved }: { meta: Meta; onSa
       </p>
       <h3 className="precheck-settings-title">사전점검 체크리스트</h3>
       <p className="hint">
-        접수의 <b>[체크리스트]</b>에서 매기는 항목입니다. <b>한 줄에 한 항목</b> — <code>분류 | 항목 | 단계=점수, 단계=점수, …</code>.
-        분류 · 항목 이름은 {PRECHECK_MAX_LEN}자, 항목은 {PRECHECK_MAX_ITEMS}개까지. 같은 분류끼리 묶여 보입니다. 이미 매긴 접수의 점수는 바뀌지 않고, 그 접수를 열면 &quot;다른 기준으로 매긴 점수&quot;라고
+        접수의 <b>[체크리스트]</b>에서 채점하는 항목입니다. <b>한 줄에 한 항목</b> — <code>분류 | 항목 | 단계=점수, 단계=점수, …</code>.
+        분류 · 항목 이름은 {PRECHECK_MAX_LEN}자, 항목은 {PRECHECK_MAX_ITEMS}개까지. 같은 분류끼리 묶여 보입니다. 이미 채점한 접수의 점수는 바뀌지 않고, 그 접수를 열면 &quot;다른 기준으로 매긴 점수&quot;라고
         알려 줍니다. 만점이 100이 아니면 100점으로 환산해 보입니다.
       </p>
       <textarea

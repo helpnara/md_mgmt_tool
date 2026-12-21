@@ -777,7 +777,7 @@ def _fetch_pop3(account: dict[str, Any], since: datetime, state: dict[str, Any],
         except mailbox.poplib.error_proto as exc:
             raise MailDraftError(f"메일 서버 로그인에 실패했습니다: {exc}", 502) from exc
         total, _ = client.stat()
-        report(stage="받은편지함 훑는 중", total=total)
+        report(stage="받은편지함 확인 중", total=total)
         try:
             uids = {int(line.split()[0]): line.split()[1].decode("ascii", errors="replace")
                     for line in client.uidl()[1] if len(line.split()) >= 2}
@@ -810,7 +810,7 @@ def _fetch_pop3(account: dict[str, Any], since: datetime, state: dict[str, Any],
             report(stage="새 메일 받는 중")
             _resp, lines, _ = client.retr(number)     # 지우지 않는다(DELE 없음)
             raws.append((key, b"\r\n".join(lines) + b"\r\n"))
-            report(stage="받은편지함 훑는 중", fetched=len(raws))
+            report(stage="받은편지함 확인 중", fetched=len(raws))
         report(scanned=scanned, found=len(raws), already=already)
         return raws, scanned, already, more, cancelled
     except MailDraftError:

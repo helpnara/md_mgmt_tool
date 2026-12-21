@@ -135,7 +135,7 @@ export default function PrecheckDialog({
         </div>
         {intake.precheck.stale && (
           <p className="warn-text precheck-stale">
-            지금 체크리스트와 <b>다른 기준</b>으로 매긴 점수입니다(항목·점수가 설정에서 바뀌었습니다). 다시 매겨 저장하면 지금
+            지금 체크리스트와 <b>다른 기준</b>으로 채점한 점수입니다(항목·점수가 설정에서 바뀌었습니다). 다시 채점해 저장하면 지금
             기준으로 바뀝니다.
           </p>
         )}
@@ -222,7 +222,7 @@ export default function PrecheckDialog({
                 <b>{score}</b>점 / 100 <BandChip band={bandOf(score, meta)} />
               </>
             ) : (
-              <span className="muted">— 다 매기면 나옵니다</span>
+              <span className="muted">— 모두 채점하면 나옵니다</span>
             )}
             <span className="muted">
               {" "}

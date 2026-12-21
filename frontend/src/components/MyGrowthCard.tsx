@@ -104,7 +104,7 @@ export default function MyGrowthCard() {
                 ))}
               </ul>
             )}
-            {data.tidy_total > data.tidy.length && <p className="hint">그 밖 {data.tidy_total - data.tidy.length}건은 <a href={personLink(data.name)}>내 이력</a>의 경험에서 봅니다.</p>}
+            {data.tidy_total > data.tidy.length && <p className="hint">그 외 {data.tidy_total - data.tidy.length}건은 <a href={personLink(data.name)}>내 이력</a>의 경험에서 봅니다.</p>}
           </section>
         </div>
       </div>

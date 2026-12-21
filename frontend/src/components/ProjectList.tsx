@@ -852,7 +852,7 @@ function BulkBar({ meta, ids, onDone, onClear }: { meta: Meta; ids: string[]; on
 
   return (
     <div className="bulk-bar" data-testid="bulk-bar" role="group" aria-label="고른 과제 한꺼번에">
-      <b>{ids.length}개 고름</b>
+      <b>{ids.length}개 선택</b>
       <select value={action} aria-label="한꺼번에 할 일" onChange={(event) => { setAction(event.target.value as typeof action); setValue(""); }}>
         <option value="status">상태 바꾸기</option>
         <option value="group">그룹 정하기</option>

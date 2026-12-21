@@ -32,7 +32,7 @@ export function yearText(review: YearReview): string {
   );
   if (review.done_projects.length) lines.push(`마친 과제: ${review.done_projects.map((item) => item.title).join(", ")}`);
   if (review.outcomes.length) {
-    lines.push("그 밖의 성과:");
+    lines.push("기타 성과:");
     for (const item of review.outcomes) lines.push(`  - ${item.title} — ${item.outcome}`);
   }
   if (review.new_skills.length) lines.push(`새로 쓴 보유 기술(도구): ${review.new_skills.join(", ")}`);

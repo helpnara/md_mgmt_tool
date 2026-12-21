@@ -148,7 +148,7 @@ def record_text(item: dict[str, Any], index: int) -> str:
         else:
             lines.append(f"- {label}: {text}")
     if item.get("outcome"):
-        lines.append(f"- 그 밖의 성과: {item['outcome']}")
+        lines.append(f"- 기타 성과: {item['outcome']}")
     return "\n".join(lines)
 
 

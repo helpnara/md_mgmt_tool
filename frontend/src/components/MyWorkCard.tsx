@@ -220,7 +220,7 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
                 })}
               </ul>
             )}
-            {tasksTotal > tasks.length && <p className="hint">그 밖 {tasksTotal - tasks.length}건은 과제마다 [남은 할 일]에서 봅니다.</p>}
+            {tasksTotal > tasks.length && <p className="hint">그 외 {tasksTotal - tasks.length}건은 과제마다 [남은 할 일]에서 봅니다.</p>}
           </section>
         </div>
 

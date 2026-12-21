@@ -165,7 +165,7 @@ const SLICE_ICONS = { type: Tags, group: Layers, nature: Compass, category: Fold
 
 /** 그룹 표는 자유 입력이라 길어질 수 있다. 이만큼만 세우고 나머지는 접는다. */
 // 466 — "팀원이 고친 것" 종류 칩(한 번에 하나)
-const EDIT_KINDS = ["진행일지", "개요", "역할 · 회고", "첨부", "접수", "그 밖"] as const;
+const EDIT_KINDS = ["진행일지", "개요", "역할 · 회고", "첨부", "접수", "기타"] as const;
 function editKind(item: EditItem): string {
   const action = item.action;
   if (item.intake_id || action.startsWith("접수")) return "접수";
@@ -173,7 +173,7 @@ function editKind(item: EditItem): string {
   if (action.startsWith("진행일지") || action.includes("메모") || action.includes("답") || action.includes("할 일")) return "진행일지";
   if (action.includes("개요") || action.includes("일정") || action.includes("요청")) return "개요";
   if (action.includes("역할") || action.includes("회고")) return "역할 · 회고";
-  return "그 밖";
+  return "기타";
 }
 
 const SLICE_LIMIT = 8;
@@ -780,7 +780,7 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
             let target = targets.find((t) => t.key === tkey);
             if (!target) {
               target = { key: tkey,
-                title: item.project_id ? item.project_title ?? item.project_id : item.intake_id ? `접수 ${item.intake_title ?? item.intake_id}` : "그 밖",
+                title: item.project_id ? item.project_title ?? item.project_id : item.intake_id ? `접수 ${item.intake_title ?? item.intake_id}` : "기타",
                 href: item.project_id ? projectLink(item.project_id) : item.intake_id ? screenLink(`intakes/${item.intake_id}`) : null,
                 last: item.at, people: [] };
               targets.push(target);
@@ -1040,7 +1040,7 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
                   <button
                     className="ghost small"
                     onClick={async () => {
-                      const why = window.prompt("상태를 그대로 두는 까닭(선택 — 진행일지에 남습니다)", "");
+                      const why = window.prompt("상태를 유지하는 사유(선택 — 진행일지에 남습니다)", "");
                       if (why === null) return;
                       try {
                         await api.closeRequest(item.project_id, why);

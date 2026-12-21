@@ -77,7 +77,7 @@ def write_of(path: str) -> str:
     for pattern, label in _WRITES:
         if pattern.search(path):
             return f"{label} 쓰기"
-    return "그 밖의 쓰기"
+    return "기타 쓰기"
 
 
 def counted(path: str) -> bool:

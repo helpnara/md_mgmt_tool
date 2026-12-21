@@ -406,7 +406,7 @@ export default function App() {
               else if (previewKeys.current?.(event)) event.stopPropagation(); // 358 — ↑↓ · 고른 줄의 Enter
             }}
             placeholder="찾기 ( / )"
-            title="낱말 여럿 · 담당:이름 · 태그: · 상태: · 연도: 로 좁혀 찾습니다"
+            title="단어 여럿 · 담당:이름 · 태그: · 상태: · 연도: 로 좁혀 찾습니다"
             aria-label="검색"
             ref={searchRef}
           />

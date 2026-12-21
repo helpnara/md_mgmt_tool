@@ -502,7 +502,7 @@ def _log_field_change(directory: Path, label: str, old: str, new: str, reason: s
     log_system_line(
         directory,
         f"({label}) {old} → {new}",
-        f"{label}을(를) **{old}** 에서 **{new}** 로 바꿨다." + (f"\n\n까닭: {reason}" if reason else "") + "\n",
+        f"{label}을(를) **{old}** 에서 **{new}** 로 바꿨다." + (f"\n\n변경 사유: {reason}" if reason else "") + "\n",
     )
 
 

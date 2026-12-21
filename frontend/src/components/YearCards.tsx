@@ -241,7 +241,7 @@ export default function YearCards() {
               <button type="button" className="ghost" disabled={busy} onClick={() => void signAll()} data-testid="yc-sign-all">모든 카드에 같은 날짜</button>
             </div>
             <div className="yc-pick">
-              <span className="exp-label">넣을 과제 <span className="muted">— {draft.projects.length}개 고름, 몇 개든 됩니다(넘치면 미리보기 아래에 알림). 올해 마친 과제 · 인정 한 줄이 있는 과제가 위</span></span>
+              <span className="exp-label">넣을 과제 <span className="muted">— {draft.projects.length}개 선택, 몇 개든 됩니다(넘치면 미리보기 아래에 알림). 올해 마친 과제 · 인정 한 줄이 있는 과제가 위</span></span>
               {card.candidates.length === 0 && <p className="muted">{year}년에 맡은 과제가 없습니다.</p>}
               {card.candidates.map((c) => (
                 <label key={c.id} className="check-label yc-candidate">
@@ -302,7 +302,7 @@ export default function YearCards() {
               const shown = moreChips[key] ? all : all.slice(0, 12);
               return (
                 <div key={key} className="yc-chips" data-testid={`yc-${key}`}>
-                  <span className="exp-label">{key === "skills" ? "역량" : "보유 기술(도구)"} <span className="muted">— {draft[key].length}개 고름, {key === "skills" ? "그 해 경험의 역량 태그" : "과제 담당과 역할 · 경험의 도구"} 자주 나온 순{key === "tools" ? " · ● 그 해 처음 쓴 것" : ""}</span></span>
+                  <span className="exp-label">{key === "skills" ? "역량" : "보유 기술(도구)"} <span className="muted">— {draft[key].length}개 선택, {key === "skills" ? "그 해 경험의 역량 태그" : "과제 담당과 역할 · 경험의 도구"} 자주 나온 순{key === "tools" ? " · ● 그 해 처음 쓴 것" : ""}</span></span>
                   {shown.length === 0 && <span className="muted">{key === "skills" ? "그 해 경험에 역량 태그가 없습니다" : "그 해 과제 · 경험에 보유 기술이 없습니다"}</span>}
                   <div className="dict-axes">
                     {shown.map((value) => (

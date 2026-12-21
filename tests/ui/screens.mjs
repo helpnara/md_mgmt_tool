@@ -3889,7 +3889,7 @@ async function main() {
     await page.locator(".decision-bar").getByRole("button", { name: "병합", exact: true }).click();
     await page.waitForTimeout(900);
     // 접수 제목과 낱말이 겹치는 과제가 위에 선다
-    expect((await page.locator(".decision-panel").innerText()).includes("접수 제목과 낱말이 겹치는 과제"), "닮은 과제 묶음");
+    expect((await page.locator(".decision-panel").innerText()).includes("접수 제목과 단어가 겹치는 과제"), "닮은 과제 묶음");
     const ids = await page.locator(".decision-panel .merge-list").last().locator(".merge-option-id").allInnerTexts();
     const sorted = [...ids].sort((a, b) => a.localeCompare(b, "ko", { numeric: true }));
     equal(ids.join(","), sorted.join(","), "과제 번호순");
@@ -6867,7 +6867,7 @@ async function main() {
       });
       await check("[과제 정보 수정]에서 그 밖의 성과 한 줄 · 완료로 바꾸면 내 줄의 회고 양식이 열린다 (237 A3 · A4)", async () => {
         await page.getByRole("button", { name: "과제 정보 수정" }).click();
-        await page.getByLabel("그 밖의 성과").fill("작업 시간 40% 단축");
+        await page.getByLabel("기타 성과").fill("작업 시간 40% 단축");
         await page.locator(".project-form select").first().selectOption("done");
         await page.locator(".project-form button[type=submit]").click();
         await page.waitForSelector(".contrib-done-note", { timeout: 5000 });
@@ -6925,7 +6925,7 @@ async function main() {
       await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: BASE });
       await page.getByRole("button", { name: "글로 복사", exact: true }).click();
       const text = await page.evaluate(() => navigator.clipboard.readText());
-      expect(text.includes("■ 회고 시험 과제") && text.includes("결과: 주 4시간 → 30분") && text.includes("그 밖의 성과: 작업 시간 40% 단축"), `글: ${text}`);
+      expect(text.includes("■ 회고 시험 과제") && text.includes("결과: 주 4시간 → 30분") && text.includes("기타 성과: 작업 시간 40% 단축"), `글: ${text}`);
       expect(!text.includes("억"), "금액이 없다");
       await page.getByRole("button", { name: "표로 복사" }).click();
       const table = await page.evaluate(() => navigator.clipboard.readText());
@@ -8317,7 +8317,7 @@ async function main() {
       const progress = page.locator("[data-testid=mail-progress]");
       await progress.waitFor({ timeout: 8000 });
       const text = await progress.innerText();
-      expect(text.includes("받은편지함 훑는 중") && text.includes("2,840") && text.includes("새 메일 37"), `진행: ${text}`);
+      expect(text.includes("받은편지함 확인 중") && text.includes("2,840") && text.includes("새 메일 37"), `진행: ${text}`);
       expect(await page.locator("[data-testid=mail-fetch-cancel]").isVisible(), "[멈추기]");
       expect(await page.locator("[data-testid=mail-fetch]").isDisabled(), "가져오는 동안 단추 잠김");
     } finally {
@@ -8820,7 +8820,7 @@ async function main() {
     await b.getByRole("button", { name: "새 역량", exact: true }).click();
     await b.locator('input[aria-label="새 역량 이름"]').fill("편의시험 회의");
     await a.locator('input[type="checkbox"]').check();
-    expect((await card.locator("[data-testid=cleanup-bulk]").innerText()).includes("1개 고름"), "여럿 고르기 띠");
+    expect((await card.locator("[data-testid=cleanup-bulk]").innerText()).includes("1개 선택"), "여럿 고르기 띠");
     await card.locator("[data-testid=cleanup-bulk]").getByRole("button", { name: "고르기 풀기" }).click();
     let asked = "";
     nextDialog((d) => { asked = d.message(); d.accept(); });
@@ -10140,13 +10140,13 @@ async function main() {
       const form = page.locator(".project-form");
       await form.locator('input[type=date]').nth(1).fill("2026-09-30");
       // 349 — 까닭 칸은 마감일과 같은 줄에(바로 옆), 나타날 때 표시
-      const sameRow = await form.getByLabel("바꾼 까닭").evaluate((el) => {
+      const sameRow = await form.getByLabel("변경 사유").evaluate((el) => {
         const row = el.closest(".form-row");
         return Boolean(row && [...row.querySelectorAll('input[type=date]')].some((d) => d.value === "2026-09-30"));
       });
       expect(sameRow, "까닭 칸이 마감일 옆에");
       equal(await form.locator(".reason-appear").count(), 1, "나타난 칸 표시");
-      await form.getByLabel("바꾼 까닭").fill("설비 납기 지연");
+      await form.getByLabel("변경 사유").fill("설비 납기 지연");
       await form.locator("button[type=submit]").click();
       await page.waitForTimeout(1200);
       const entries = await api.get(`/api/projects/${made.id}/entries`);
@@ -10204,7 +10204,7 @@ async function main() {
       await page.locator("[data-testid=pick-all]").check();
       const bar = page.locator("[data-testid=bulk-bar]");
       await bar.waitFor({ timeout: 3000 });
-      expect((await bar.innerText()).includes("2개 고름"), `고른 수: ${await bar.innerText()}`);
+      expect((await bar.innerText()).includes("2개 선택"), `고른 수: ${await bar.innerText()}`);
       await bar.getByLabel("바꿀 상태").selectOption("on_hold");
       await bar.getByRole("button", { name: "적용" }).click();
       await page.locator("[data-testid=toast-info]", { hasText: "2개를 바꿨습니다" }).waitFor({ timeout: 8000 });

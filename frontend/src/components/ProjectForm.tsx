@@ -232,10 +232,10 @@ export default function ProjectForm({ meta, initial, submitLabel, onSubmit, onCa
   const trailChanged = Boolean(initial) && (dueChanged || effectChanged);
   const reasonField = (
     <label className="grow reason-appear">
-      {dueChanged && effectChanged ? "마감 · 기대효과를 바꾼 까닭" : dueChanged ? "마감을 바꾼 까닭" : "기대효과를 바꾼 까닭"}{" "}
+      {dueChanged && effectChanged ? "마감 · 기대효과 변경 사유" : dueChanged ? "마감 변경 사유" : "기대효과 변경 사유"}{" "}
       <span className="muted">(선택 — 진행일지에 함께 남습니다)</span>
       <input value={form.change_reason} maxLength={200} onChange={(event) => update("change_reason", event.target.value)}
-        placeholder="예: 설비 납기 지연" aria-label="바꾼 까닭" />
+        placeholder="예: 설비 납기 지연" aria-label="변경 사유" />
     </label>
   );
   // 저장을 막는 까닭 — 단추 바로 위에 첫째 것을 (TODO 214 U2 · U5)
@@ -739,13 +739,13 @@ export default function ProjectForm({ meta, initial, submitLabel, onSubmit, onCa
       {/* 금액 아닌 성과 한 줄 (TODO 237 A4) — 효과 비대상이어도 적는다. 업무 이력의 "성과" 칸이 된다 */}
       <div className="form-row">
         <label className="outcome-label">
-          그 밖의 성과 <span className="muted">(금액이 아닌 숫자 · 한 줄)</span>
+          기타 성과 <span className="muted">(금액이 아닌 숫자 · 한 줄)</span>
           <input
             value={form.outcome}
             maxLength={200}
             onChange={(event) => update("outcome", event.target.value)}
             placeholder="예: 작업 시간 40% 단축 · 불량 12건 → 3건"
-            aria-label="그 밖의 성과"
+            aria-label="기타 성과"
           />
         </label>
       </div>

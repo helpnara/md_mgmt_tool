@@ -194,7 +194,7 @@ export default function LlmTestCard({ part = "both" }: { part?: "settings" | "ch
               <span className="muted">
                 {result.sent_model !== undefined && `보낸 모델 ${result.sent_model || "(서버 기본)"} · `}{result.model} · {(result.elapsed_ms / 1000).toFixed(1)}초
                 {result.usage?.total_tokens != null && ` · 토큰 ${result.usage.prompt_tokens ?? "?"} + ${result.usage.completion_tokens ?? "?"} = ${result.usage.total_tokens}`}
-                {result.finish_reason && ` · 끝난 까닭 ${result.finish_reason}`}
+                {result.finish_reason && ` · 종료 사유 ${result.finish_reason}`}
               </span>
               <span className="grow" />
               <button type="button" className="ghost small" onClick={async () => notifyInfo(await copyText(result.text) ? "답을 복사했습니다." : "복사하지 못했습니다.")}>답 복사</button>

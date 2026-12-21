@@ -145,7 +145,7 @@ export default function ProjectHeaderCards({ v }: { v: DetailView }) {
                     data-testid={`request-${kind}`}
                     onClick={async () => {
                       const label = kind === "done" ? "완료" : "보류";
-                      const note = window.prompt(`팀장에게 ${label}를 요청합니다. 까닭을 한 줄 적어 주세요(진행일지에 남습니다).`, "");
+                      const note = window.prompt(`팀장에게 ${label}를 요청합니다. 사유를 한 줄 적어 주세요(진행일지에 남습니다).`, "");
                       if (note === null) return;
                       try {
                         await api.memberRequest(project.id, kind, note);
@@ -540,8 +540,8 @@ export default function ProjectHeaderCards({ v }: { v: DetailView }) {
               })()}
               {/* 금액 아닌 성과 한 줄 (TODO 237 A4) */}
               {project.outcome && (
-                <div className="outcome-line" title="그 밖의 성과 — 금액이 아닌 숫자">
-                  <span className="muted">그 밖의 성과 · </span>
+                <div className="outcome-line" title="기타 성과 — 금액이 아닌 숫자">
+                  <span className="muted">기타 성과 · </span>
                   {project.outcome}
                 </div>
               )}

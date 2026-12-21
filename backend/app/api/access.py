@@ -48,7 +48,7 @@ def log_csv(start: str | None = Query(None, alias="from"), end: str | None = Que
     rows = svc.log_lines(since, to, person=person, role=role, result=result, limit=10**9)["items"]
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    writer.writerow(["시각", "사람", "주소", "역할", "방식", "화면 · 동작", "경로", "결과", "막힌 까닭", "걸린 시간(ms)"])
+    writer.writerow(["시각", "사람", "주소", "역할", "방식", "화면 · 동작", "경로", "결과", "차단 사유", "걸린 시간(ms)"])
     for r in rows:
         writer.writerow([r["at"], r["name"], r["ip"], svc.ROLE_LABELS.get(r["role"], r["role"]), r["method"], r["screen"],
                          r["path"], r["status"], r["blocked_label"], r["ms"] if r["ms"] is not None else ""])

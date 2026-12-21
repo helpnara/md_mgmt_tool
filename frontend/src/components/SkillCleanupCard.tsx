@@ -251,7 +251,7 @@ export default function SkillCleanupCard() {
           {/* D — 고른 여럿에 한 번에 */}
           {picked.size > 0 && (
             <div className="cleanup-bulk" data-testid="cleanup-bulk">
-              <b>{picked.size}개 고름</b>
+              <b>{picked.size}개 선택</b>
               <button type="button" className="small ghost" onClick={() => bulk({ action: "drop" })}>모두 빼기</button>
               <button type="button" className="small ghost" onClick={() => bulk({ action: "tool" })}>모두 보유 기술(도구)로</button>
               <button type="button" className="small ghost" onClick={() => bulk({ action: "new" })}>모두 새 역량으로</button>

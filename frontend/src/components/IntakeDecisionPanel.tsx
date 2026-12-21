@@ -61,7 +61,7 @@ export function DecisionPanel({
         : null;
 
   // 흡수할 과제 고르기 (TODO 151) — **과제 번호순**, 찾기 칸의 낱말은 띄어 쓰면 **모두 든 것**만 남긴다.
-  // 번호로도 찾는다(`007`). 찾기 전에는 접수 제목과 낱말이 겹치는 과제를 위에 따로 세운다 — 같은
+  // 번호로도 찾는다(`007`). 찾기 전에는 접수 제목과 단어가 겹치는 과제를 위에 따로 세운다 — 같은
   // 요청이면 대개 제목이 닮았다.
   const sorted = [...(projects ?? [])].sort((a, b) => a.id.localeCompare(b.id, "ko", { numeric: true }));
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -102,7 +102,7 @@ export function DecisionPanel({
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="과제명·번호의 낱말 — 띄어 쓰면 모두 든 과제만 (예: 온도 예측)"
+                placeholder="과제명·번호의 단어 — 띄어 쓰면 모두 든 과제만 (예: 온도 예측)"
                 aria-label="흡수할 과제 찾기"
                 disabled={projects === null}
                 autoFocus
@@ -113,7 +113,7 @@ export function DecisionPanel({
               )}
               {similar.length > 0 && (
                 <>
-                  <p className="hint merge-group">접수 제목과 낱말이 겹치는 과제</p>
+                  <p className="hint merge-group">접수 제목과 단어가 겹치는 과제</p>
                   <ul className="merge-list">{similar.map(row)}</ul>
                   <p className="hint merge-group">전체 (과제 번호순)</p>
                 </>

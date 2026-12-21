@@ -365,7 +365,7 @@ def set_status(
         return
     note = (note or "").strip() or None
     if status in NOTE_REQUIRED and not note:
-        raise ValueError(f"{INTAKE_STATUS_LABELS[status]} 사유를 적어 주세요 — 나중에 되짚을 근거가 됩니다.")
+        raise ValueError(f"{INTAKE_STATUS_LABELS[status]} 사유를 적어 주세요 — 나중에 다시 확인할 근거가 됩니다.")
     # 판정 칸은 **지금의 판정**만 담는다. 지난 판정(보류 사유·반려 사유)은 검토기록 줄에 남는다.
     changes: dict[str, Any] = {"status": status, "merged_into": None}
     if status in ("received", "reviewing"):

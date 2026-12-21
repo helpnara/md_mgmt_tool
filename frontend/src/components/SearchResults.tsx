@@ -73,7 +73,7 @@ export default function SearchResults({ query, meta, back }: { query: string; me
   const parsed = results.parsed;
   const conditions = parsed
     ? [
-        ...(parsed.words.length > 1 ? [`낱말 ${parsed.words.length}개 모두`] : []),
+        ...(parsed.words.length > 1 ? [`단어 ${parsed.words.length}개 모두`] : []),
         ...parsed.excludes.map((w) => `-${w}`),
         ...Object.entries(parsed.fields).flatMap(([key, values]) => values.map((v) => `${FIELD_LABELS[key] ?? key}:${v}`)),
         ...parsed.kinds.map((k) => `종류:${GROUPS.find((g) => g.key === k)?.label ?? k}`),
@@ -96,7 +96,7 @@ export default function SearchResults({ query, meta, back }: { query: string; me
       {cut && (
         /* 잘린 줄 모르면 "이게 전부" 라고 믿게 된다. 흔한 낱말일수록 그렇다. */
         <p className="hint search-cut">
-          찾은 것이 많아 <b>일부만 보여 주고 있습니다.</b> 낱말을 더 붙이거나
+          찾은 것이 많아 <b>일부만 보여 주고 있습니다.</b> 단어를 더 넣거나
           <b> 보고이력</b>·<b>과제목록</b>의 조건으로 좁혀 보세요.
         </p>
       )}
@@ -123,7 +123,7 @@ export default function SearchResults({ query, meta, back }: { query: string; me
       {results.total === 0 && (
         <div className="empty card">
           <EmptyState>일치하는 내용이 없습니다.</EmptyState>
-          <p className="hint">찾는 법 — 낱말을 띄어 쓰면 <b>모두 들어간 것</b> · <code>"한 구절"</code> · <code>-뺄말</code> ·
+          <p className="hint">찾는 법 — 단어를 띄어 쓰면 <b>모두 들어간 것</b> · <code>"한 구절"</code> · <code>-뺄말</code> ·
             <code> 담당:이름</code> · <code>태그:품질</code> · <code>상태:진행중</code> · <code>연도:2026</code> · <code>종류:일지</code>(과제 · 일지 · 보고 · 첨부 · 접수 · 역할 · 역량)</p>
         </div>
       )}

@@ -20,7 +20,7 @@ import StatusBadge from "./StatusBadge";
 import ExperienceCard, { experienceLink } from "./ExperienceCard";
 
 /**
- * 사람별 이력 (TODO 238 ①) — 한 사람이 맡은(지금 · 예전) 과제를 **맡기 시작한 해**별로, 역할 · 담당 기간 · 회고 · 그 밖의 성과와 교육 · 행사 이력.
+ * 사람별 이력 (TODO 238 ①) — 한 사람이 맡은(지금 · 예전) 과제를 **맡기 시작한 해**별로, 역할 · 담당 기간 · 회고 · 기타 성과와 교육 · 행사 이력.
  *
  * 237 로 과제마다 쌓기 시작한 기록을 사람 기준으로 모아 본다. 누구나 본다(238-3) — 과제 상세 · 팀원역량에서 이미 보이는 것뿐이고 면담은 없다.
  * **이력 정리 복사**(238 ②) — 고른 과제를 글(문서 정리) 또는 표(엑셀)로. 금액은 넣지 않는다.
@@ -32,7 +32,7 @@ function period(item: PersonProject): string {
 }
 
 /**
- * 이력 채움 정도 (TODO 242 B1) — 역할 · 맡은 부분 · 보유 기술(도구) · 회고 · 그 밖의 성과(끝난 과제만) 가운데 찬 칸.
+ * 이력 채움 정도 (TODO 242 B1) — 역할 · 맡은 부분 · 보유 기술(도구) · 회고 · 기타 성과(끝난 과제만) 가운데 찬 칸.
  * 진행 중 과제의 회고 · 성과는 아직 쓸 때가 아니라 빈 칸으로 세지 않는다.
  */
 export function fillOf(item: PersonProject): { filled: number; total: number } {
@@ -72,13 +72,13 @@ export function historyText(items: PersonProject[]): string {
         if (text.includes("\n")) lines.push(`  - ${line.label}:`, ...text.split("\n").filter((row) => row.trim()).map((row) => `      ${row.trim()}`));
         else lines.push(`  - ${line.label}: ${text}`);
       }
-      if (item.outcome) lines.push(`  - 그 밖의 성과: ${item.outcome}`);
+      if (item.outcome) lines.push(`  - 기타 성과: ${item.outcome}`);
       return lines.join("\n");
     })
     .join("\n\n") + "\n";
 }
 
-export const HISTORY_HEADERS = ["과제 번호", "과제명", "기간", "역할", "맡은 부분", "보유 기술(도구)", "내가 한 일", "결과", "그 밖의 성과"];
+export const HISTORY_HEADERS = ["과제 번호", "과제명", "기간", "역할", "맡은 부분", "보유 기술(도구)", "내가 한 일", "결과", "기타 성과"];
 
 export function historyRows(items: PersonProject[]): string[][] {
   return items.map((item) => [
@@ -99,7 +99,7 @@ export function refinePrompt(items: PersonProject[]): string {
     items.length > 1 ? `과제가 ${items.length}개입니다 — 과제마다 아래 [출력 형식]을 한 묶음씩 따로 써 주세요.` : "",
     "",
     "[기록 읽는 법]",
-    "- 배경 → S(상황), 목표 → T(과제). 역할 · 맡은 부분 · 내가 한 일 → A(행동). 결과 · 중간 성과 · 그 밖의 성과 → R(결과).",
+    "- 배경 → S(상황), 목표 → T(과제). 역할 · 맡은 부분 · 내가 한 일 → A(행동). 결과 · 중간 성과 · 기타 성과 → R(결과).",
     "- 성과 후보 일지는 본인이 성과로 표시한 진행일지입니다. 행동 · 결과의 근거로 쓰세요.",
     "- 기간이 '~ 지금'이면 진행 중인 과제입니다. 끝난 성과처럼 쓰지 마세요.",
     "",
@@ -144,7 +144,7 @@ export function refinePrompt(items: PersonProject[]): string {
       if (text.includes("\n")) lines.push(`- ${line.label}:`, ...text.split("\n").filter((row) => row.trim()).map((row) => `  ${row.trim().startsWith("- ") ? row.trim() : `- ${row.trim()}`}`));
       else lines.push(`- ${line.label}: ${text}`);
     }
-    if (item.outcome) lines.push(`- 그 밖의 성과: ${item.outcome}`);
+    if (item.outcome) lines.push(`- 기타 성과: ${item.outcome}`);
     return lines.join("\n");
   });
   return [...head, ...body].join("\n").replace(/\n{3,}/g, "\n\n") + "\n";
@@ -382,7 +382,7 @@ export default function PersonHistory({ meta, name, back }: { meta: Meta; name: 
                 ))}
               </select>
             </label>
-            <span className="muted">{chosen.length}건 고름</span>
+            <span className="muted">{chosen.length}건 선택</span>
             <button className="ghost" disabled={chosen.length === 0} onClick={() => void copy("text")}>
               {copied === "text" ? <><Ico i={Check} />복사됨</> : "글로 복사"}
             </button>
@@ -437,7 +437,7 @@ export default function PersonHistory({ meta, name, back }: { meta: Meta; name: 
                         {(() => {
                           const fill = fillOf(item);
                           return (
-                            <span className={fill.filled === fill.total ? "fill-chip full" : "fill-chip"} title="역할 · 맡은 부분 · 보유 기술(도구) · (끝난 과제는) 회고 · 그 밖의 성과 가운데 찬 칸">
+                            <span className={fill.filled === fill.total ? "fill-chip full" : "fill-chip"} title="역할 · 맡은 부분 · 보유 기술(도구) · (끝난 과제는) 회고 · 기타 성과 가운데 찬 칸">
                               채움 {fill.filled}/{fill.total}
                             </span>
                           );
@@ -488,7 +488,7 @@ export default function PersonHistory({ meta, name, back }: { meta: Meta; name: 
                           <span key={skill} className="skill-chip">{skill}</span>
                         ))}
                         {!item.current && <span className="tag former-tag">예전 담당</span>}
-                        {item.outcome && <span>그 밖의 성과 · {item.outcome}</span>}
+                        {item.outcome && <span>기타 성과 · {item.outcome}</span>}
                         {effect && <span className="muted">효과 {effect.text}{effect.verified ? "" : " · 기대"}</span>}
                       </div>
                       {item.praise && (
