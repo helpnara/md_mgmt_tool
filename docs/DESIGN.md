@@ -2526,3 +2526,4 @@ Nuvemshop *Nimbus* 디자인 시스템(MIT)의 **값만** 가져왔다 — 부�
 * **513 (v175)** — 과제 상태는 시작 · 완료 모두 수동. 홈 `start_due`(예정 · 시작일 < 오늘)를 팀장 홈 상자로 — [진행 중으로]는 `POST /api/projects/bulk`(상태 줄이 진행일지에), [시작일 미루기]는 PATCH start_date. 팀원 홈은 `start_overdue` 알림만. 자동 전환은 하지 않는다.
 * **514 (v176)** — 인쇄는 `@page`(화면별 이름 · 가로 용지) + `usePrinting` + 머리글 · 조건 한 줄. 쓰기 기록에 일지 표(`entry_ref`)를 남기고 `locate` 로 지금 자리를 찾음 · `GET /api/entries/{id}/place`. 담당 줄 지우기 `DELETE …/contributions/{이름}`. 보안 머리글(CSP 해시 · nosniff · Referrer-Policy) · markdown-it 14.3.4.
 * **515 (접수)** — 담당과 역할 줄의 [고치기] · [지우기]는 한 묶음으로 격자 마지막 칸에([지우기]가 여섯째 칸이 되어 줄 아래로 밀리던 것).
+* **516 (접수)** — `MoreMenu` 에 크기(small) — 작은 단추 줄의 [⋯]도 28px. 컨트롤 점검은 감싼 칸 한 겹 안까지 섞인 높이를 보고, 메일 고름 · 여러 과제 고름 등 상태를 더 연다.
