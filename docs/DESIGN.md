@@ -2521,3 +2521,5 @@ Nuvemshop *Nimbus* 디자인 시스템(MIT)의 **값만** 가져왔다 — 부�
 * **508 (v171)** — 화면 오류 기록(`main.tsx`)은 "ResizeObserver loop …" 알림을 적지 않는다. 메일 초안함 높이 맞추기는 `requestAnimationFrame` 으로 미룸.
 * **509 메일 초안 원문 모양 (v172)** — `services/mail_html.py` 가 HTML 본문을 마크다운으로(표 · `cid:` 그림 · 굵게 · 목록 · 링크, 바깥 그림 · 스크립트는 버림). 초안 본문의 그림은 `/api/mail-drafts/<id>/files/…` 주소 → 저장할 때 `_place_link` 가 일지 첨부 링크로. `clean_body(forward, reply)` — 전달은 인용을 끊지 않음. 초안 `format: 2`, 예전 초안은 `POST /{id}/reread`(메일 서버에서 그 한 통만 다시, 읽기만). `ai-summary` 는 `body`(화면의 고친 글)를 받는다.
 * **510 (v173)** — `mail_html`: `MAX_DEPTH`(60) 넘는 줄 안 태그는 걷음(재귀 실패 막기) · `<body>` 에서 `skip` 0 · `<o:p>` 무시. 그림은 `images = {소문자 cid · 파일 이름 · Content-Location: (첨부 순번, 이름)}`, 글자 본문 `[cid:…]` 도. 초안 `source`(part · error · mime · tables · cid_refs · images — 내용 없음)를 화면 "본문 읽기" 줄로. `format: 3`.
+* **511 (v174)** — 메일 초안함 여러 건: `decide_many`(저장한 것은 건너뜀) · `mute`(state `muted` — 막은 주소의 초안은 `make_draft` 에서 바로 ignored + `muted: true`, 분류 기록에 넣지 않음). 화면은 선택 막대(지우기 · 나중에 · [⋯]) + 되돌리기 줄 + 모두 선택.
+* **512 (v174)** — 메일 화면 표현: 적중률 · 근거 · 추천 · 새 메일. 근거 글이 바뀌어 `REASON_PREFIX_NEW` 로 예전 · 새 앞머리를 함께 읽는다. 분류 기록의 결정 이름은 그대로.

@@ -163,6 +163,30 @@ def put_options(payload: OptionsIn, request: Request) -> dict:
     return _run(lambda: svc.save_options(svc.current_owner(), payload.model_dump()))
 
 
+class ManyIn(BaseModel):
+    ids: list[str]
+    status: str
+
+
+@router.post("/decide-many")
+def decide_many(payload: ManyIn, request: Request) -> dict:
+    """511 — 고른 여러 건을 한 번에 관련 없음(초안함에서 지우기) · 나중에 · 다시 새로."""
+    user = _manager(request)
+    return _run(lambda: svc.decide_many(payload.ids, payload.status, user.name or settings_service.current_author()))
+
+
+class MuteIn(BaseModel):
+    addresses: list[str]
+    mute: bool = True
+
+
+@router.post("/mute")
+def mute(payload: MuteIn, request: Request) -> dict:
+    """511 — 보낸 사람 막기(앞으로 가져오면 바로 관련 없음) · 풀기. 사람마다 따로(자기 초안함)."""
+    user = _manager(request)
+    return _run(lambda: svc.mute(payload.addresses, payload.mute, user.name or settings_service.current_author()))
+
+
 @router.post("/assign")
 def assign(payload: AssignIn, request: Request, conn: sqlite3.Connection = Depends(get_db)) -> dict:
     user = _manager(request)

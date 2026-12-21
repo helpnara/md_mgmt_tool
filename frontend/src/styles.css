@@ -4492,6 +4492,16 @@ button.chip:is(.on, [aria-pressed="true"], [aria-selected="true"]) :is(b, .muted
 .mail-item-subject { font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .mail-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; padding: 6px 8px; background: var(--neutral-50); border-radius: var(--radius); }
 .mail-bulk input { width: 140px; }
+/* 511 — 고른 것: 위 줄은 지우기 · 나중에 · [⋯], 아래 줄은 과제 고르기 */
+.mail-bulk { flex-direction: column; align-items: stretch; }
+.mail-bulk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mail-pick-all { margin: 0 0 6px; font-size: var(--fs-sm); }
+.mail-group-head input[type="checkbox"] { width: auto; margin-right: 6px; vertical-align: middle; }
+.mail-undo-line { margin: 0 0 8px; padding: 6px 8px; background: var(--neutral-50); border-radius: var(--radius); }
+.mail-muted { font-size: var(--fs-sm); }
+.mail-muted summary { cursor: pointer; }
+.mail-muted ul { margin: 4px 0 0; padding-left: 18px; }
+.mail-muted code { font-size: var(--fs-xs); }
 .mail-detail .mail-field { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: var(--fs-sm); }
 .mail-detail textarea { width: 100%; resize: vertical; font: inherit; min-height: 220px; }
 .mail-projects, .mail-attachments { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }

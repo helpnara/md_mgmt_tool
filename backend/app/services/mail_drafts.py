@@ -43,7 +43,7 @@ ROOT_NAME = ".mail-drafts"
 STATE_FILE = "state.json"
 LOG_FILE = "mail-decisions.jsonl"
 STATUSES = ("new", "later", "saved", "already", "ignored")
-STATUS_LABELS = {"new": "새로", "later": "나중에", "saved": "저장됨", "already": "이미 반영", "ignored": "관련 없음"}
+STATUS_LABELS = {"new": "새 메일", "later": "나중에", "saved": "저장됨", "already": "이미 반영", "ignored": "관련 없음"}
 # 485 — 과제를 바르게 맞힌 결정(맞힘률 · 학습에 같은 무게)
 MAPPED_DECISIONS = ("진행일지로 저장", "이미 진행일지 반영")
 DEFAULT_DAYS = 14
@@ -135,7 +135,7 @@ def _read_json(path: Path, default: Any) -> Any:
 def _state() -> dict[str, Any]:
     data = _read_json(root() / STATE_FILE, {})
     data = data if isinstance(data, dict) else {}
-    for key in ("seen", "threads", "senders"):
+    for key in ("seen", "threads", "senders", "muted"):
         if not isinstance(data.get(key), dict):
             data[key] = {}
     return data
@@ -443,16 +443,18 @@ _STOP = {"관련", "건의", "요청", "회의", "공유", "결과", "자료", "
 DEFAULT_WEIGHTS: dict[str, float] = {"thread": 100, "subject_id": 90, "sender": 40, "subject_words": 25, "body_words": 6,
                                      "tag": 10, "owner": 15, "partner": 12, "requester": 20}
 REASON_KINDS: list[tuple[str, str, str]] = [   # (종류, 까닭 글 앞머리, 화면 이름)
-    ("thread", "같은 스레드", "같은 스레드(회신)"), ("subject_id", "제목에 ", "제목의 과제 · 접수 번호"),
-    ("sender", "지난번 이 보낸 사람", "지난번 같은 보낸 사람"), ("subject_words", "제목에 과제 이름 낱말", "제목의 과제 이름 낱말"),
-    ("body_words", "본문에 과제 이름 낱말", "본문의 과제 이름 낱말"), ("tag", "태그 ", "태그"), ("owner", "담당 ", "담당자가 메일에"),
-    ("partner", "유관부서 ", "유관부서 사람이 메일에"), ("requester", "요청자 ", "접수 요청자가 메일에")]
+    ("thread", "같은 스레드", "같은 메일 스레드(회신)"), ("subject_id", "제목에 ", "제목의 과제 · 접수 번호"),
+    ("sender", "지난번 이 보낸 사람", "같은 보낸 사람의 이전 메일"), ("subject_words", "제목에 과제 이름 낱말", "제목의 과제명 키워드"),
+    ("body_words", "본문에 과제 이름 낱말", "본문의 과제명 키워드"), ("tag", "태그 ", "태그"), ("owner", "담당 ", "담당자가 수신 · 참조에"),
+    ("partner", "유관부서 ", "유관부서 사람이 수신 · 참조에"), ("requester", "요청자 ", "접수 요청자가 수신 · 참조에")]
+# 512 — 근거 글을 바꾼 뒤(키워드 · 이전 메일)의 앞머리. 499 이후 기록은 parts 가 있어 이것을 쓰지 않지만, 혹시 몰라 함께 본다
+REASON_PREFIX_NEW = {"sender": "이 보낸 사람의 이전 메일", "subject_words": "제목에 과제명 키워드", "body_words": "본문에 과제명 키워드"}
 RULE_VARIANTS: list[dict[str, Any]] = [
     {"key": "current", "label": "지금 규칙"},
     {"key": "people_low", "label": "담당 · 유관부서 가중치 낮춤(15 · 12 → 5 · 4)", "weights": {"owner": 5, "partner": 4}},
-    {"key": "body_low", "label": "본문 낱말 덜 세게(6 → 3)", "weights": {"body_words": 3}},
-    {"key": "threshold", "label": "점수 문턱 30 — 약하면 후보 없음", "threshold": 30},
-    {"key": "all", "label": "셋 모두", "weights": {"owner": 5, "partner": 4, "body_words": 3}, "threshold": 30},
+    {"key": "body_low", "label": "본문 키워드 가중치 낮춤(6 → 3)", "weights": {"body_words": 3}},
+    {"key": "threshold", "label": "최소 점수 30 — 못 미치면 추천하지 않음", "threshold": 30},
+    {"key": "all", "label": "위 세 가지 모두", "weights": {"owner": 5, "partner": 4, "body_words": 3}, "threshold": 30},
 ]
 
 
@@ -520,7 +522,7 @@ def candidates(conn: sqlite3.Connection, parsed: dict[str, Any], state: dict[str
         add(iid, W["subject_id"], f"제목에 접수 번호 {iid}", "subject_id")
     sender = parsed.get("from", {}).get("address", "")
     if sender and sender in state["senders"]:
-        add(state["senders"][sender], W["sender"], "지난번 이 보낸 사람의 메일을 넣은 과제", "sender")
+        add(state["senders"][sender], W["sender"], "이 보낸 사람의 이전 메일을 넣은 과제", "sender")
     words_subject = {w.lower() for w in _WORD.findall(clean_subject(subject))} - _STOP
     words_body = {w.lower() for w in _WORD.findall(parsed.get("text", "")[:4000])} - _STOP
     tags: dict[str, list[str]] = {}
@@ -531,9 +533,9 @@ def candidates(conn: sqlite3.Connection, parsed: dict[str, Any], state: dict[str
         hit_subject = title_words & words_subject
         hit_body = (title_words & words_body) - hit_subject
         if hit_subject:
-            add(pid, W["subject_words"] * len(hit_subject), "제목에 과제 이름 낱말 " + " · ".join(sorted(hit_subject))[:60], "subject_words", len(hit_subject))
+            add(pid, W["subject_words"] * len(hit_subject), "제목에 과제명 키워드 " + " · ".join(sorted(hit_subject))[:60], "subject_words", len(hit_subject))
         if len(hit_body) >= 2:
-            add(pid, W["body_words"] * len(hit_body), "본문에 과제 이름 낱말 " + " · ".join(sorted(hit_body))[:60], "body_words", len(hit_body))
+            add(pid, W["body_words"] * len(hit_body), "본문에 과제명 키워드 " + " · ".join(sorted(hit_body))[:60], "body_words", len(hit_body))
         hit_tags = {t for t in tags.get(pid, []) if t and (t in words_subject or t in words_body)}
         if hit_tags:
             add(pid, W["tag"] * len(hit_tags), "태그 " + " · ".join(sorted(hit_tags))[:60], "tag", len(hit_tags))
@@ -626,6 +628,13 @@ def make_draft(conn: sqlite3.Connection | None, raw: bytes, key: str, state: dic
         "attachments": attachments, "candidates": found, "project_id": found[0]["project_id"] if found else "",
         "status": "new", "decided_at": None, "entry_id": None, "features": _features(parsed),
     }
+    sender = parsed["from"]["address"]
+    if sender and sender in state.get("muted", {}):
+        # 511 — 막은 보낸 사람: 가져오되 바로 '관련 없음'(관련 없음 칸에서 보고 되살릴 수 있다). 사람의 결정이 아니므로 분류 기록에는 넣지 않는다
+        draft.update(status="ignored", decided_at=clock.now().isoformat(timespec="seconds"), muted=True)
+        fresh = _state()
+        fresh["seen"][key] = {"status": "ignored", "at": draft["decided_at"], "muted": True}
+        _save_state(fresh)
     _save(draft)
     return draft
 
@@ -960,7 +969,7 @@ def summary(draft: dict[str, Any]) -> dict[str, Any]:
             "status": draft["status"], "status_label": STATUS_LABELS.get(draft["status"], draft["status"]),
             "project_id": draft.get("project_id") or "", "suggested": first,
             "attachments": sum(1 for a in draft["attachments"] if not a["inline"]),
-            "entry_id": draft.get("entry_id"), "decided_at": draft.get("decided_at")}
+            "entry_id": draft.get("entry_id"), "decided_at": draft.get("decided_at"), "muted": bool(draft.get("muted"))}
 
 
 def public(draft: dict[str, Any]) -> dict[str, Any]:
@@ -991,7 +1000,8 @@ def list_drafts(status: str = "", q: str = "", project: str = "") -> dict[str, A
         items = [d for d in items if d.get("project_id") == project or any(c["project_id"] == project for c in d.get("candidates", []))]
     items.sort(key=lambda d: d["date"], reverse=True)
     state = _state()
-    return {"items": [summary(d) for d in items], "counts": counts, "last_fetch": state.get("last_fetch")}
+    muted = [{"address": address, **info} for address, info in sorted(state["muted"].items())]
+    return {"items": [summary(d) for d in items], "counts": counts, "last_fetch": state.get("last_fetch"), "muted": muted}
 
 
 def get(draft_id: str) -> dict[str, Any]:
@@ -1045,6 +1055,52 @@ def decide(draft_id: str, status: str, who: str) -> dict[str, Any]:
         _save_state(state)
     _log_decision(draft, {"later": "나중에", "ignored": "관련 없음", "new": "다시 새로"}[status], who)
     return public(draft)
+
+
+def decide_many(ids: list[str], status: str, who: str) -> dict[str, Any]:
+    """511 — 고른 여러 건을 한 번에 나중에 · 관련 없음 · 다시 새로. 이미 저장한 것은 건너뛴다."""
+    if status not in ("new", "later", "ignored"):
+        raise MailDraftError("상태가 올바르지 않습니다.")
+    changed: list[str] = []
+    skipped = 0
+    for draft_id in dict.fromkeys(ids):
+        try:
+            draft = _load(draft_id)
+        except MailDraftError:
+            skipped += 1
+            continue
+        if draft["status"] in ("saved", "already") or draft["status"] == status:
+            skipped += 1
+            continue
+        decide(draft_id, status, who)
+        changed.append(draft_id)
+    return {"changed": len(changed), "ids": changed, "skipped": skipped}
+
+
+def mute(addresses: list[str], on: bool, who: str) -> dict[str, Any]:
+    """511 — 보낸 사람 막기 · 풀기. 막으면 그 주소의 새로 · 나중에 초안도 관련 없음으로(사람의 결정이므로 분류 기록에)."""
+    wanted = sorted({a.strip().lower() for a in addresses if a and "@" in a})
+    if not wanted:
+        raise MailDraftError("막을 보낸 사람 주소가 없습니다.")
+    with _lock:
+        state = _state()
+        for address in wanted:
+            if on:
+                state["muted"][address] = {"at": clock.now().isoformat(timespec="seconds"), "who": who}
+            else:
+                state["muted"].pop(address, None)
+        _save_state(state)
+    ignored: list[str] = []
+    if on:
+        base = root()
+        for child in (base.iterdir() if base.exists() else []):
+            data = _read_json(child / "draft.json", None) if child.is_dir() else None
+            if isinstance(data, dict) and data.get("status") in ("new", "later") and data["from"]["address"] in wanted:
+                ignored.append(data["id"])
+        if ignored:
+            decide_many(ignored, "ignored", who)
+    _log({"event": "mute" if on else "unmute", "count": len(wanted)})
+    return {"muted": [{"address": a, **i} for a, i in sorted(_state()["muted"].items())], "ignored": len(ignored), "ids": ignored}
 
 
 def _finish_saved(draft: dict[str, Any], target_id: str, entry_id: Any, links: int) -> int:
@@ -1374,7 +1430,8 @@ def _units(candidate: dict[str, Any]) -> dict[str, float]:
         return {k: float(v) for k, v in candidate["parts"].items()}
     out: dict[str, float] = {}
     for reason in candidate.get("reasons") or []:
-        for kind, prefix, _ in sorted(REASON_KINDS, key=lambda x: -len(x[1])):
+        prefixes = [(k, p) for k, p, _ in REASON_KINDS] + list(REASON_PREFIX_NEW.items())
+        for kind, prefix in sorted(prefixes, key=lambda x: -len(x[1])):
             if reason.startswith(prefix):
                 n = 1
                 if kind in ("subject_words", "body_words", "tag"):

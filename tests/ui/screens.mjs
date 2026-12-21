@@ -8350,7 +8350,7 @@ async function main() {
     // 484-1 — 과제 후보 맞힘률
     await go("#/mail");
     const hitText = await page.locator("[data-testid=mail-hit] summary").innerText();
-    expect(hitText.includes("1순위") && hitText.includes("3개 안") && hitText.includes("후보 밖"), `맞힘률: ${hitText}`);
+    expect(hitText.includes("적중률") && hitText.includes("1순위") && hitText.includes("3순위 안") && hitText.includes("추천에 없음"), `적중률: ${hitText}`);
   });
 
   await check("509 — 메일 초안이 원문 모양대로: 표 · 본문 속 그림 · 전달 내용, [보기 | 고치기], 저장한 일지에도 그림", async () => {
@@ -8434,6 +8434,73 @@ async function main() {
     expect(entry.body.includes("| 수율 | 91% | 93% |") && !entry.body.includes("**첨부**"), "표는 그대로, 그림은 첨부 목록에 또 적지 않음");
     await go(`#/projects/${saved509.project_id}?entry=${entry.id}`);
     await page.waitForFunction(() => [...document.querySelectorAll(".markdown img")].some((img) => img.alt === "shot509.png" && img.complete && img.naturalWidth > 0), null, { timeout: 8000 });
+  });
+
+  await check("511 — 메일 초안함: 고른 메일을 한 번에 관련 없음으로 지우기 · 되돌리기 · 모두 선택 · 보낸 사람 차단 · 표현(추천 · 적중률)", async () => {
+    const b64 = (text) => Buffer.from(text, "utf-8").toString("base64");
+    const mk = (subject, sender, id) => [
+      `From: ${sender}`, "To: leader@example.com", `Subject: =?UTF-8?B?${b64(subject)}?=`,
+      `Date: ${new Date(Date.now() - 3600000).toUTCString()}`, `Message-ID: <${id}@example.com>`, "MIME-Version: 1.0",
+      "Content-Type: text/plain; charset=utf-8", "Content-Transfer-Encoding: base64", "", b64("광고 본문"), ""].join("\r\n");
+    for (const [subject, sender, id] of [["511 연말 특가", "promo@ads511.example.com", "a511"], ["511 신상품 안내", "promo@ads511.example.com", "b511"], ["511 회원 혜택", "news@other511.example.com", "c511"]]) {
+      const form = new FormData();
+      form.append("file", new Blob([mk(subject, sender, id)]), `${id}.eml`);
+      await fetch(`${BASE}/api/mail-drafts/import`, { method: "POST", body: form });
+    }
+    await go("#/mail");
+    const row = (text) => page.locator("[data-testid=mail-item]", { hasText: text });
+    await row("511 연말 특가").waitFor({ timeout: 8000 });
+    // 하나 고르고 [⋯] › 같은 보낸 사람 메일도 선택 → 둘
+    await row("511 연말 특가").locator("input[type=checkbox]").check();
+    await page.locator("[data-testid=mail-bulk-more]").click();
+    await page.locator("[data-testid=mail-bulk-same-sender]").click();
+    expect((await page.locator("[data-testid=mail-bulk]").innerText()).includes("선택한 2건"), "같은 보낸 사람 메일도 선택");
+    expect(await row("511 신상품 안내").locator("input[type=checkbox]").isChecked(), "같은 보낸 사람 두 번째 메일");
+    // 관련 없음으로 지우기 → 목록에서 빠짐 → 되돌리기
+    await page.locator("[data-testid=mail-bulk-ignore]").click();
+    await page.locator("[data-testid=mail-bulk-done]").waitFor({ timeout: 8000 });
+    await page.waitForFunction(() => ![...document.querySelectorAll("[data-testid=mail-item]")].some((li) => li.innerText.includes("511 연말 특가")), null, { timeout: 8000 });
+    equal(await row("511 신상품 안내").count(), 0, "둘 다 할 일에서 빠짐");
+    await page.locator("[data-testid=mail-bulk-undo]").click();
+    await row("511 연말 특가").waitFor({ timeout: 8000 });
+    equal(await row("511 신상품 안내").count(), 1, "되돌리기로 다시 할 일에");
+    // 보낸 사람 차단 — 지금 메일은 관련 없음으로, 차단 목록에서 해제
+    await row("511 연말 특가").locator("input[type=checkbox]").check();
+    await page.locator("[data-testid=mail-bulk-more]").click();
+    await page.locator("[data-testid=mail-bulk-mute]").click();   // 확인창은 시험 틀이 받아 준다
+    await page.locator("[data-testid=mail-muted]").waitFor({ timeout: 8000 });
+    expect((await page.locator("[data-testid=mail-muted] summary").innerText()).includes("차단한 보낸 사람 1"), "차단 목록");
+    equal(await row("511 신상품 안내").count(), 0, "차단한 사람의 다른 메일도 관련 없음으로");
+    await page.locator("[data-testid=mail-muted] summary").click();
+    await page.locator("[data-testid=mail-unmute]").click();
+    await page.waitForFunction(() => !document.querySelector("[data-testid=mail-muted]"), null, { timeout: 8000 });
+    // 모두 선택 → 남은 광고 메일 지우기(다른 시험의 초안도 보이는 만큼 함께 — 되돌리기로 원래대로)
+    await page.locator("[data-testid=mail-pick-all] input").check();
+    const n = Number((await page.locator("[data-testid=mail-bulk] b").innerText()).replace(/[^0-9]/g, ""));
+    expect(n >= 1, `모두 선택 ${n}건`);
+    await page.locator("[data-testid=mail-bulk-ignore]").click();
+    await page.locator("[data-testid=mail-bulk-done]").waitFor({ timeout: 8000 });
+    await page.locator("[data-testid=mail-bulk-undo]").click();
+    await row("511 회원 혜택").waitFor({ timeout: 8000 });
+    // 관련 없음 칸에서 여러 건을 [새 메일로 되돌리기]
+    await page.locator(".edit-kinds button", { hasText: "관련 없음" }).click();
+    await row("511 연말 특가").waitFor({ timeout: 8000 });
+    await page.locator("[data-testid=mail-pick-all] input").check();
+    await page.locator("[data-testid=mail-bulk-restore]").click();
+    await page.waitForFunction(() => !document.querySelector("[data-testid=mail-item]"), null, { timeout: 8000 });
+    // 표현 — 추천 · 적중률 · 사용법
+    await page.locator(".edit-kinds button", { hasText: "할 일" }).click();
+    await page.locator("[data-testid=mail-hit] summary").click();
+    const rule = await page.locator("[data-testid=mail-rule-check]").innerText();
+    expect(rule.includes("원인별 적중률") && rule.includes("추천 과제") && rule.includes("이 규칙 적용") && !rule.includes("맞힘") && !rule.includes("까닭"), `표현: ${rule.slice(0, 200)}`);
+    expect((await page.locator("[data-testid=mail-rule-how]").innerText()).includes("다음 가져오기부터"), "사용법 설명");
+    for (const id of ["a511", "b511", "c511"]) {
+      const list = await api.get("/api/mail-drafts?status=all");
+      const it = list.items.find((i) => i.subject.startsWith("511") && i.id);
+      if (!it) break;
+      await api.post("/api/mail-drafts/decide-many", { ids: list.items.filter((i) => i.subject.startsWith("511")).map((i) => i.id), status: "ignored" });
+      break;
+    }
   });
 
   await check("편집기 [미리보기 접기]가 듣고(493), 머리는 주 단추 + [⋯] 메뉴 · 일지 카드는 올리면 아이콘 단추(494)", async () => {

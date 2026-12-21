@@ -13,6 +13,7 @@ import { projectLink } from "../nav";
 import { renderMarkdown } from "../markdown";
 import type { MailDraft, MailDraftListing, MailFetchJob, MailHitStats, MailRuleCheck, Project, StatusInfo } from "../types";
 import IconTitle from "./IconTitle";
+import MoreMenu from "./MoreMenu";
 
 /**
  * 메일 초안함 (TODO 477 · 474 ①) — 받은편지함 메일을 진행일지 **초안**으로 모아 두고, 과제를 골라 저장한다.
@@ -20,8 +21,8 @@ import IconTitle from "./IconTitle";
  * 사람의 결정(저장 · 관련 없음 · 나중에)은 분류 기록에 남아 필터 · 매핑 규칙을 키운다.
  */
 const STATUS_CHIPS: { key: string; label: string }[] = [
-  { key: "", label: "할 일(새로 · 나중에)" },
-  { key: "new", label: "새로" },
+  { key: "", label: "할 일(새 메일 · 나중에)" },
+  { key: "new", label: "새 메일" },
   { key: "later", label: "나중에" },
   { key: "saved", label: "저장됨" },
   { key: "already", label: "이미 반영" },
@@ -47,6 +48,8 @@ export default function MailDrafts({ query }: { query: string }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [bulkProject, setBulkProject] = useState("");
+  // 511 — 방금 한꺼번에 지운 것(되돌리기용) — 지우기 전 상태별로
+  const [undoable, setUndoable] = useState<{ label: string; back: Record<"new" | "later", string[]> } | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [intakes, setIntakes] = useState<PickItem[]>([]);
   const [statuses, setStatuses] = useState<StatusInfo[]>([]);
@@ -162,6 +165,83 @@ export default function MailDrafts({ query }: { query: string }) {
     }
   };
 
+  // 511 — 여러 건 한 번에: 관련 없음(초안함에서 지우기) · 나중에 · 같은 보낸 사람 · 보낸 사람 막기
+  const items = listing?.items ?? [];
+  const canPick = (i: MailDraftListing["items"][number]) => i.status === "new" || i.status === "later" || (status === "ignored" && i.status === "ignored");
+  const pickable = items.filter(canPick);
+  const viewingIgnored = status === "ignored";
+  const allPicked = pickable.length > 0 && pickable.every((i) => checked.has(i.id));
+  const pickMany = (ids: string[], on: boolean) => setChecked((now) => {
+    const next = new Set(now);
+    for (const id of ids) { if (on) next.add(id); else next.delete(id); }
+    return next;
+  });
+  const backOf = (ids: string[]) => {
+    const back: Record<"new" | "later", string[]> = { new: [], later: [] };
+    for (const id of ids) {
+      const item = items.find((i) => i.id === id);
+      if (item && (item.status === "new" || item.status === "later")) back[item.status].push(id);
+    }
+    return back;
+  };
+  const bulkDecide = async (target: "new" | "later" | "ignored") => {
+    const ids = [...checked];
+    if (ids.length === 0) return;
+    const back = backOf(ids);
+    try {
+      const res = await api.decideMailDrafts(ids, target);
+      const label = target === "ignored" ? `${res.changed}건을 관련 없음으로 지웠습니다` : target === "later" ? `${res.changed}건을 나중에로 미뤘습니다` : "";
+      if (label) setUndoable({ label, back }); else notifyInfo(`${res.changed}건을 새 메일로 되돌렸습니다.`);
+      if (selected && ids.includes(selected)) setSelected(null);
+      setChecked(new Set());
+      load();
+    } catch (err) {
+      notifyError((err as Error).message);
+    }
+  };
+  const undoBulk = async () => {
+    if (!undoable) return;
+    try {
+      for (const key of ["new", "later"] as const) {
+        if (undoable.back[key].length) await api.decideMailDrafts(undoable.back[key], key);
+      }
+      notifyInfo("되돌렸습니다.");
+      setUndoable(null);
+      load();
+    } catch (err) {
+      notifyError((err as Error).message);
+    }
+  };
+  const pickedSenders = () => [...new Set(items.filter((i) => checked.has(i.id)).map((i) => i.from.address).filter(Boolean))];
+  const pickSameSender = () => {
+    const senders = new Set(pickedSenders());
+    pickMany(pickable.filter((i) => senders.has(i.from.address)).map((i) => i.id), true);
+  };
+  const muteSenders = async () => {
+    const senders = pickedSenders();
+    if (senders.length === 0) return;
+    if (!window.confirm(`이 보낸 사람 ${senders.length}곳을 차단합니다:\n${senders.join("\n")}\n\n지금 초안함의 이 사람들 메일은 관련 없음으로 지우고, 앞으로 가져오는 메일도 바로 관련 없음 칸으로 넣습니다(메일 서버의 메일은 그대로). 계속할까요?`)) return;
+    try {
+      const back = backOf(pickable.filter((i) => senders.includes(i.from.address)).map((i) => i.id));
+      const res = await api.muteMailSenders(senders, true);
+      setUndoable({ label: `보낸 사람 ${senders.length}곳을 차단하고 ${res.ignored}건을 관련 없음으로 지웠습니다(차단 해제는 위 [차단한 보낸 사람]에서)`, back });
+      if (selected && res.ids.includes(selected)) setSelected(null);
+      setChecked(new Set());
+      load();
+    } catch (err) {
+      notifyError((err as Error).message);
+    }
+  };
+  const unmute = async (address: string) => {
+    try {
+      await api.muteMailSenders([address], false);
+      notifyInfo(`${address} 차단을 해제했습니다 — 앞으로 오는 메일은 새 메일로 들어옵니다.`);
+      load();
+    } catch (err) {
+      notifyError((err as Error).message);
+    }
+  };
+
   const last = listing?.last_fetch;
   return (
     <section className="mail-drafts" data-testid="mail-drafts">
@@ -206,6 +286,18 @@ export default function MailDrafts({ query }: { query: string }) {
         </p>
         {job?.running && <FetchProgress job={job} onCancel={() => void api.cancelMailFetch().then(setJob)} />}
         {hit && <HitRate hit={hit} titles={titles} />}
+        {(listing?.muted?.length ?? 0) > 0 && (
+          <details className="mail-muted" data-testid="mail-muted">
+            <summary>차단한 보낸 사람 {listing!.muted!.length}</summary>
+            <p className="muted">이 주소의 메일은 가져올 때 바로 관련 없음 칸으로 들어갑니다(메일 서버의 메일은 그대로).</p>
+            <ul>
+              {listing!.muted!.map((m) => (
+                <li key={m.address}><code>{m.address}</code> <span className="muted">{m.at.slice(0, 10)}</span>{" "}
+                  <button type="button" className="link-button" data-testid="mail-unmute" onClick={() => void unmute(m.address)}>차단 해제</button></li>
+              ))}
+            </ul>
+          </details>
+        )}
         {listing && (
           <span className="hint" data-testid="mail-mode-line">
             가져오기 — {listing.options.fetch_mode === "auto"
@@ -223,16 +315,51 @@ export default function MailDrafts({ query }: { query: string }) {
         <div className="card mail-list" data-testid="mail-list">
           {checked.size > 0 && (
             <div className="mail-bulk" data-testid="mail-bulk">
-              <span>고른 {checked.size}건 →</span>
-              <ProjectPicker projects={targets} statuses={statuses} value={bulkProject} onPick={setBulkProject} testId="mail-bulk-project" />
-              <button type="button" className="primary small" disabled={!bulkProject} onClick={() => void assign()}>이 과제로 한꺼번에</button>
-              <button type="button" className="ghost small" onClick={() => setChecked(new Set())}>고르기 풀기</button>
+              <div className="mail-bulk-row">
+                <b>선택한 {checked.size}건</b>
+                <span className="grow" />
+                {viewingIgnored ? (
+                  <button type="button" className="ghost small" data-testid="mail-bulk-restore" onClick={() => void bulkDecide("new")}>새 메일로 되돌리기</button>
+                ) : (<>
+                <button type="button" className="ghost small danger" data-testid="mail-bulk-ignore" title="필요 없는 메일 — 관련 없음 칸으로 옮깁니다(분류 기록에 남고 30일 뒤 정리, 그동안 되살릴 수 있음). 메일 서버의 메일은 그대로"
+                  onClick={() => void bulkDecide("ignored")}>관련 없음으로 지우기</button>
+                <button type="button" className="ghost small" data-testid="mail-bulk-later" onClick={() => void bulkDecide("later")}>나중에</button>
+                </>)}
+                <MoreMenu label="선택한 메일 더 보기" testId="mail-bulk-more">
+                  <button type="button" className="ghost" data-testid="mail-bulk-same-sender" onClick={pickSameSender}>같은 보낸 사람 메일도 선택</button>
+                  <button type="button" className="ghost" data-testid="mail-bulk-mute" onClick={() => void muteSenders()}>보낸 사람 차단(앞으로 바로 관련 없음)</button>
+                  <button type="button" className="ghost" onClick={() => setChecked(new Set())}>선택 해제</button>
+                </MoreMenu>
+              </div>
+              {!viewingIgnored && <div className="mail-bulk-row">
+                <ProjectPicker projects={targets} statuses={statuses} value={bulkProject} onPick={setBulkProject} testId="mail-bulk-project" />
+                <button type="button" className="primary small" disabled={!bulkProject} onClick={() => void assign()}>이 과제로 한꺼번에</button>
+              </div>}
             </div>
+          )}
+          {undoable && checked.size === 0 && (
+            <p className="hint mail-undo-line" role="status" data-testid="mail-bulk-done">
+              {undoable.label} · <button type="button" className="link-button" data-testid="mail-bulk-undo" onClick={() => void undoBulk()}>되돌리기</button>
+              {" "}<button type="button" className="link-button muted" aria-label="알림 닫기" onClick={() => setUndoable(null)}>닫기</button>
+            </p>
+          )}
+          {pickable.length > 0 && (
+            <label className="check-label mail-pick-all" data-testid="mail-pick-all">
+              <input type="checkbox" checked={allPicked} onChange={(e) => pickMany(pickable.map((i) => i.id), e.target.checked)} />
+              {allPicked ? "모두 선택됨" : `보이는 ${pickable.length}건 모두 선택`}
+            </label>
           )}
           {(listing?.items.length ?? 0) === 0 && <EmptyState icon={Inbox} testId="mail-empty">초안이 없습니다{status === "" ? " — [새 메일 가져오기]를 누르세요" : ""}.</EmptyState>}
           {groups.map(([pid, items]) => (
             <div key={pid || "none"} className="mail-group">
-              <h4 className="mail-group-head">{pid ? <>{pid} {titles.get(pid) ?? ""}</> : "과제 미정"} <span className="muted">{items.length}</span></h4>
+              <h4 className="mail-group-head">
+                {items.some(canPick) && (
+                  <input type="checkbox" aria-label="이 묶음 모두 고르기" data-testid="mail-group-pick"
+                    checked={items.filter(canPick).every((i) => checked.has(i.id))}
+                    onChange={(e) => pickMany(items.filter(canPick).map((i) => i.id), e.target.checked)} />
+                )}
+                {pid ? <>{pid} {titles.get(pid) ?? ""}</> : "과제 미정"} <span className="muted">{items.length}</span>
+              </h4>
               <ul className="mail-items">
                 {items.map((item) => (
                   <li key={item.id} className={[selected === item.id ? "on" : "", `mail-${item.status}`].join(" ")} data-testid="mail-item">
@@ -242,7 +369,7 @@ export default function MailDrafts({ query }: { query: string }) {
                       <span className="mail-item-head">
                         <span className="muted">{item.date.slice(5, 16).replace("T", " ")}</span>
                         <b>{item.from.name || item.from.address}</b>
-                        {item.status !== "new" && <span className="tag">{item.status_label}</span>}
+                        {item.status !== "new" && <span className="tag">{item.muted ? "차단한 보낸 사람" : item.status_label}</span>}
                         {item.attachments > 0 && <span className="muted"><Ico i={Paperclip} />{item.attachments}</span>}
                       </span>
                       <span className="mail-item-subject">{item.subject}</span>
@@ -269,27 +396,27 @@ function HitRate({ hit, titles }: { hit: MailHitStats; titles: Map<string, strin
   return (
     <details className="mail-options" data-testid="mail-hit">
       <summary>
-        과제 후보 맞힘률 — {hit.mapped === 0 ? "아직 과제를 고른 메일이 없습니다"
-          : <>1순위 <b>{pct(hit.top1_rate)}</b> · 3개 안 {pct(hit.top3_rate)} · 후보 밖 {pct(hit.outside_rate)} <span className="muted">({hit.mapped}건)</span></>}
+        과제 추천 적중률 — {hit.mapped === 0 ? "아직 과제를 정한 메일이 없습니다"
+          : <>1순위 <b>{pct(hit.top1_rate)}</b> · 3순위 안 {pct(hit.top3_rate)} · 추천에 없음 {pct(hit.outside_rate)} <span className="muted">({hit.mapped}건)</span></>}
       </summary>
-      {hit.misses.length === 0 ? <p className="hint">틀린 예가 없습니다.</p> : (
+      {hit.misses.length === 0 ? <p className="hint">빗나간 추천이 없습니다.</p> : (
         <div className="mail-miss-wrap">
           <table className="mail-miss-table">
-            <thead><tr><th>메일 날짜</th><th>제목</th><th>1순위였던 과제 · 까닭</th><th>고른 과제</th></tr></thead>
+            <thead><tr><th>메일 날짜</th><th>제목</th><th>1순위 추천 과제 · 근거</th><th>실제로 정한 과제</th></tr></thead>
             <tbody>
               {hit.misses.map((m) => (
                 <tr key={`${m.at}-${m.subject}`}>
                   <td className="nowrap">{m.mail_date.slice(0, 10)}</td>
                   <td>{m.subject}<div className="muted">{m.from_address}</div></td>
-                  <td>{m.top_project ? <>{m.top_project} {titles.get(m.top_project) ?? ""}<div className="muted">{m.top_reasons.join(" · ")}</div></> : <span className="muted">후보 없음</span>}</td>
-                  <td>{m.chosen_project} {titles.get(m.chosen_project) ?? ""} <span className="muted">{m.chosen_rank ? `(${m.chosen_rank}순위)` : "(후보 밖)"}</span></td>
+                  <td>{m.top_project ? <>{m.top_project} {titles.get(m.top_project) ?? ""}<div className="muted">{m.top_reasons.join(" · ")}</div></> : <span className="muted">추천 없음</span>}</td>
+                  <td>{m.chosen_project} {titles.get(m.chosen_project) ?? ""} <span className="muted">{m.chosen_rank ? `(${m.chosen_rank}순위 추천)` : "(추천에 없음)"}</span></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      <p className="hint">과제를 고른 메일(진행일지로 저장 · 이미 반영)만 셉니다. 틀린 예는 최근 10건 — 후보 규칙을 고칠 자료입니다(484).</p>
+      <p className="hint">과제를 정한 메일(진행일지로 저장 · 이미 반영)만 셉니다. 빗나간 추천은 최근 10건 — 추천 규칙을 고칠 자료입니다.</p>
       <RuleCheck />
     </details>
   );
@@ -352,22 +479,22 @@ function RuleCheck() {
   if (!data) return null;
   const apply = async (key: string) => {
     setBusy(true);
-    try { setData(await api.applyMailRule(key)); notifyInfo(key === "default" ? "처음 규칙으로 되돌렸습니다." : "이 규칙으로 후보를 매깁니다 — 다음 가져오기부터."); }
+    try { setData(await api.applyMailRule(key)); notifyInfo(key === "default" ? "기본 규칙으로 되돌렸습니다." : "이 규칙으로 추천합니다 — 다음 가져오기부터."); }
     catch (err) { notifyError((err as Error).message); } finally { setBusy(false); }
   };
   return (
     <div className="rule-check" data-testid="mail-rule-check">
-      <h4>후보 규칙 점검 <span className="muted">— 분류 기록 {data.decisions}건(과제를 고른 것 {data.mapped} · 관련 없음 {data.ignored}) · 기록은 이 PC 밖으로 나가지 않습니다</span></h4>
+      <h4>추천 규칙 점검 <span className="muted">— 분류 기록 {data.decisions}건(과제를 정한 것 {data.mapped} · 관련 없음 {data.ignored}) · 기록은 이 PC 밖으로 나가지 않습니다</span></h4>
       <div className="rule-check-grid">
         <div>
-          <b>까닭별 맞힘률</b> <span className="muted">— 1순위 후보의 까닭이 그것일 때</span>
+          <b>원인별 적중률</b> <span className="muted">— 1순위 추천의 근거가 이것이었을 때 맞은 비율</span>
           <table className="grid rule-table"><tbody>
             {data.by_reason.map((r) => <tr key={r.kind}><td>{r.label}</td><td className="num">{r.hit}/{r.seen}</td><td className="num"><b>{pct(r.rate)}</b></td></tr>)}
             {data.by_reason.length === 0 && <tr><td className="muted">아직 기록이 없습니다.</td></tr>}
           </tbody></table>
         </div>
         <div>
-          <b>자주 헷갈리는 짝</b> <span className="muted">— 권한 과제 → 고른 과제</span>
+          <b>자주 빗나간 추천</b> <span className="muted">— 추천 과제 → 실제로 정한 과제</span>
           <table className="grid rule-table"><tbody>
             {data.confusions.map((c) => <tr key={`${c.suggested}-${c.chosen}`}><td>{c.suggested} → {c.chosen}</td><td className="num">{c.count}번</td></tr>)}
             {data.confusions.length === 0 && <tr><td className="muted">없음</td></tr>}
@@ -377,19 +504,24 @@ function RuleCheck() {
             {data.ignored_domains.length > 0 && <> · 보낸 곳 {data.ignored_domains.map((d) => `${d.domain} ${d.count}`).join(" · ")}</>}</p>
         </div>
       </div>
-      <b>규칙 후보 다시 매기기</b> <span className="muted">— 쌓인 기록에 규칙마다 다시 적용한 1순위 맞힘률. "후보 없음"은 점수가 약해 후보를 내지 않은 것(그중 원래 틀렸던 것)</span>
+      <b>추천 규칙 비교</b>
+      <p className="hint rule-how" data-testid="mail-rule-how">
+        지금까지 정한 메일에 규칙을 하나씩 다시 적용해 보면 1순위 적중률이 얼마였을지 보여 줍니다(메일 · 초안은 바뀌지 않습니다).
+        ① 맨 위 "지금 규칙"보다 적중률이 <b>높은 줄</b>을 찾고 → ② [이 규칙 적용]을 누르면 → ③ <b>다음 가져오기부터</b> 그 규칙으로 추천합니다.
+        기록이 30건쯤 쌓인 뒤에 보는 것이 좋고, 차이가 몇 %p 안 되면 그대로 두세요. "추천 없음"은 점수가 낮아 추천을 내지 않은 건수(괄호는 그중 원래 빗나갔던 것)입니다.
+      </p>
       <table className="grid rule-table" data-testid="mail-rule-variants"><tbody>
         {data.variants.map((v) => (
           <tr key={v.key} className={v.applied && v.key !== "current" ? "on" : ""}>
-            <td>{v.label}{v.key === "current" && <span className="muted"> ({data.rule.variant === "default" ? "처음 규칙" : "고른 규칙"})</span>}</td>
+            <td>{v.label}{v.key === "current" && <span className="muted"> ({data.rule.variant === "default" ? "기본 규칙" : "적용한 규칙"})</span>}</td>
             <td className="num"><b>{pct(v.top1_rate)}</b> <span className="muted">{v.top1}/{v.mapped}</span></td>
-            <td className="num muted">후보 없음 {v.none}{v.none ? ` (틀렸던 것 ${v.none_was_wrong})` : ""}</td>
+            <td className="num muted">추천 없음 {v.none}{v.none ? ` (원래 빗나간 것 ${v.none_was_wrong})` : ""}</td>
             <td>{v.key !== "current" && <button type="button" className="ghost small" disabled={busy || data.rule.variant === v.key} data-testid={`mail-rule-apply-${v.key}`} onClick={() => void apply(v.key)}>
-              {data.rule.variant === v.key ? "쓰는 중" : "이 규칙 쓰기"}</button>}</td>
+              {data.rule.variant === v.key ? "적용 중" : "이 규칙 적용"}</button>}</td>
           </tr>
         ))}
       </tbody></table>
-      {data.rule.variant !== "default" && <button type="button" className="link-button" disabled={busy} onClick={() => void apply("default")}>처음 규칙으로 되돌리기</button>}
+      {data.rule.variant !== "default" && <button type="button" className="link-button" disabled={busy} onClick={() => void apply("default")}>기본 규칙으로 되돌리기</button>}
     </div>
   );
 }
@@ -434,7 +566,7 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged, o
     setBusy(true);
     try {
       setDraft(await api.alreadyMailDraft(id, form.project_id));
-      notifyInfo(`${form.project_id} 에 이미 반영된 메일로 넘겼습니다 — 맞힌 과제로 기록했습니다.`);
+      notifyInfo(`${form.project_id} 에 이미 반영된 메일로 넘겼습니다 — 정한 과제로 기록했습니다.`);
       onDecided();
     } catch (err) {
       notifyError((err as Error).message);
@@ -492,7 +624,7 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged, o
         {" "}· <span className="tag">{draft.status_label}</span>
       </p>
       <details className="mail-original">
-        <summary>원문 보기{draft.cut.quote || draft.cut.signature ? " (회신 인용 · 서명을 걷어 낸 초안입니다)" : draft.cut.forward ? " (전달 메일 — 전달된 내용까지 초안에 넣었습니다)" : ""}</summary>
+        <summary>원문 보기{draft.cut.quote || draft.cut.signature ? " (회신 인용 · 서명을 뺀 초안입니다)" : draft.cut.forward ? " (전달 메일 — 전달된 내용까지 초안에 넣었습니다)" : ""}</summary>
         {draft.format === 2
           ? <div className="markdown mail-rendered" data-testid="mail-original-view" dangerouslySetInnerHTML={{ __html: renderMarkdown(draft.original) }} />
           : <pre>{draft.original}</pre>}
@@ -511,10 +643,10 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged, o
         </p>
       ) : draft.status === "already" ? (
         <p className="hint llm-ok" data-testid="mail-already-done">
-          <Ico i={Check} />{draft.project_id} {titles.get(draft.project_id) ?? ""} 의 진행일지에 이미 반영된 메일로 넘겼습니다(맞힌 과제로 기록) —{" "}
+          <Ico i={Check} />{draft.project_id} {titles.get(draft.project_id) ?? ""} 의 진행일지에 이미 반영된 메일로 넘겼습니다(정한 과제로 기록) —{" "}
           <a href={targetLink(draft.project_id)}>{isIntake(draft.project_id) ? "접수 열기" : "과제 열기"}</a>
           {" · "}<button type="button" className="link-button" data-testid="mail-undo" disabled={busy}
-            title="잘못된 과제로 넘겼으면 — 다시 새로 돌려 바른 과제를 고릅니다(진행일지는 만들지 않았으므로 지울 것 없음)"
+            title="잘못된 과제로 넘겼으면 — 새 메일로 되돌려 맞는 과제를 고릅니다(진행일지는 만들지 않았으므로 지울 것 없음)"
             onClick={() => void undo()}>되돌리기</button>
         </p>
       ) : draft.status === "ignored" ? null : (
@@ -524,10 +656,10 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged, o
             {draft.candidates.map((c, index) => (
               <label key={c.project_id} className="check-label mail-candidate">
                 <input type="radio" name={`project-${id}`} checked={form.project_id === c.project_id} onChange={() => setForm({ ...form, project_id: c.project_id })} />
-                <span><b>{c.project_id}</b> {c.kind === "intake" && <span className="tag intake-tag">접수</span>} {c.title} <span className="muted">— {index === 0 ? "가장 가까움 · " : ""}{c.reasons.join(" · ")}</span></span>
+                <span><b>{c.project_id}</b> {c.kind === "intake" && <span className="tag intake-tag">접수</span>} {c.title} <span className="muted">— {index === 0 ? "가장 유력 · " : ""}{c.reasons.join(" · ")}</span></span>
               </label>
             ))}
-            {draft.candidates.length === 0 && <span className="muted">권할 과제를 찾지 못했습니다 — 아래에서 고르세요.</span>}
+            {draft.candidates.length === 0 && <span className="muted">추천할 과제를 찾지 못했습니다 — 아래에서 고르세요.</span>}
             <div className="inline-label mail-other-project">다른 과제
               <ProjectPicker projects={projects} statuses={statuses} value={draft.candidates.some((c) => c.project_id === form.project_id) ? "" : form.project_id}
                 testId="mail-project-input" onPick={(pid) => setForm({ ...form, project_id: pid })} />
@@ -570,7 +702,7 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged, o
           <div className="form-actions">
             <button type="button" className="ghost" disabled={busy} data-testid="mail-ignore" onClick={() => void decide("ignored")}>관련 없음</button>
             {draft.status === "later"
-              ? <button type="button" className="ghost" disabled={busy} onClick={() => void decide("new")}>다시 새로</button>
+              ? <button type="button" className="ghost" disabled={busy} onClick={() => void decide("new")}>새 메일로 되돌리기</button>
               : <button type="button" className="ghost" disabled={busy} data-testid="mail-later" onClick={() => void decide("later")}>나중에</button>}
             <button type="button" className="ghost" disabled={busy || !form.project_id} data-testid="mail-already"
               title="이 메일은 이미 고른 과제의 진행일지에 넣었습니다 — 일지는 만들지 않고 넘깁니다" onClick={() => void already()}>이미 진행일지 반영 완료</button>
@@ -581,7 +713,7 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged, o
         </>
       )}
       {draft.status === "ignored" && (
-        <p className="hint">관련 없음으로 넘긴 메일입니다. <button type="button" className="link-button" onClick={() => void decide("new")}>다시 새로</button></p>
+        <p className="hint">관련 없음으로 넘긴 메일입니다. <button type="button" className="link-button" onClick={() => void decide("new")}>새 메일로 되돌리기</button></p>
       )}
     </div>
   );
@@ -615,10 +747,10 @@ function FetchProgress({ job, onCancel }: { job: MailFetchJob; onCancel: () => v
         <b className="loading-line">{job.stage ?? "준비 중"}</b>
         <span className="muted">
           {job.total != null && ` · 받은편지함 ${job.total.toLocaleString()}통`}
-          {` · 훑음 ${(job.scanned ?? 0).toLocaleString()}`}
+          {` · 확인 ${(job.scanned ?? 0).toLocaleString()}`}
           {` · 새 메일 ${(job.found ?? 0).toLocaleString()}`}{job.fetched ? ` (받음 ${job.fetched})` : ""}
           {job.made ? ` · 초안 ${job.made}/${job.found}` : ""}
-          {job.already ? ` · 이미 본 ${job.already}` : ""}
+          {job.already ? ` · 이미 가져온 ${job.already}` : ""}
           {` · ${Math.round(job.elapsed_s ?? 0)}초`}
         </span>
         <span className="grow" />

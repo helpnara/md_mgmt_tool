@@ -2322,6 +2322,8 @@ export interface MailDraftSummary {
   attachments: number;
   entry_id: number | null;
   decided_at: string | null;
+  /** 511 — 막은 보낸 사람이라 가져올 때 바로 관련 없음으로 */
+  muted?: boolean;
 }
 export interface MailDraft extends Omit<MailDraftSummary, "attachments" | "suggested"> {
   to: MailPerson[];
@@ -2389,6 +2391,8 @@ export interface MailDraftListing {
   counts: Record<"new" | "later" | "saved" | "already" | "ignored", number>;
   last_fetch: { at: string; days: number; new: number; already: number; scanned: number; more: boolean; errors: number } | null;
   options: MailFetchOptions;
+  /** 511 — 막은 보낸 사람(앞으로 가져오면 바로 관련 없음) */
+  muted?: { address: string; at: string; who?: string }[];
   /** 498 — 사내 LLM 연동이 켜져 있으면 초안에 [사내 LLM 요약] */
   llm?: boolean;
 }

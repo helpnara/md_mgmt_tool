@@ -570,6 +570,10 @@ export const api = {
   mailDraftStats: () => request<{ decisions: number; saved: number; ignored: number; hit: MailHitStats }>("/api/mail-drafts/stats"),
   /** 492 — [이미 반영]을 되돌림(다시 새로) */
   undoMailDraft: (id: string) => request<MailDraft>(`/api/mail-drafts/${id}/undo`, { method: "POST" }),
+  decideMailDrafts: (ids: string[], status: "new" | "later" | "ignored") =>
+    request<{ changed: number; ids: string[]; skipped: number }>("/api/mail-drafts/decide-many", { method: "POST", body: JSON.stringify({ ids, status }) }),
+  muteMailSenders: (addresses: string[], mute = true) =>
+    request<{ muted: { address: string; at: string }[]; ignored: number; ids: string[] }>("/api/mail-drafts/mute", { method: "POST", body: JSON.stringify({ addresses, mute }) }),
   assignMailDrafts: (ids: string[], projectId: string) =>
     request<{ assigned: number }>("/api/mail-drafts/assign", { method: "POST", body: JSON.stringify({ ids, project_id: projectId }) }),
   saveMailDraft: (id: string, body: { project_id: string; title: string; body: string; include: string[] }) =>

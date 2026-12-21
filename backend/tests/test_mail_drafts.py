@@ -642,3 +642,52 @@ def test_510_source_record_has_no_content(env):
     assert src["part"] == "html" and src["tables"] == 1 and src["cid_refs"] == 2 and src["images"] == 1 and not src["error"]
     assert src["mime"].startswith("multipart/mixed[multipart/alternative[text/plain,multipart/related[text/html")
     assert "91%" not in json.dumps(src, ensure_ascii=False) and "수율" not in json.dumps(src, ensure_ascii=False)
+
+
+# ── 511 — 여러 건 한 번에 지우기 · 나중에 · 같은 보낸 사람 · 보낸 사람 막기 ─────────────────────
+
+def test_511_bulk_ignore_later_and_undo(env):
+    owner, box, p1 = env["owner"], env["box"], env["p1"]
+    ad = ("광고", "promo@ads.example.com")
+    box.extend([_mail("연말 특가 안내", 1, sender=ad), _mail("신제품 출시", 1, sender=ad), _mail(f"[{p1}] 측정", 1)])
+    _fetch(owner)
+    items = owner.get("/api/mail-drafts").json()["items"]
+    ads = [i["id"] for i in items if i["from"]["address"] == ad[1]]
+    keep = next(i["id"] for i in items if i["from"]["address"] != ad[1])
+    out = owner.post("/api/mail-drafts/decide-many", json={"ids": ads, "status": "ignored"}).json()
+    assert out["changed"] == 2 and sorted(out["ids"]) == sorted(ads)
+    listing = owner.get("/api/mail-drafts").json()
+    assert [i["id"] for i in listing["items"]] == [keep] and listing["counts"]["ignored"] == 2       # 할 일에서 빠짐
+    csv_text = owner.get("/api/mail-drafts/log.csv").text
+    assert csv_text.count("관련 없음") >= 2                                                           # 사람의 결정 — 분류 기록에
+    back = owner.post("/api/mail-drafts/decide-many", json={"ids": ads, "status": "new"}).json()       # 되돌리기
+    assert back["changed"] == 2 and len(owner.get("/api/mail-drafts").json()["items"]) == 3
+    later = owner.post("/api/mail-drafts/decide-many", json={"ids": [*ads, "없는초안"], "status": "later"}).json()
+    assert later["changed"] == 2 and later["skipped"] == 1
+    owner.post(f"/api/mail-drafts/{keep}/save", json={"project_id": p1})
+    saved = owner.post("/api/mail-drafts/decide-many", json={"ids": [keep], "status": "ignored"}).json()
+    assert saved["changed"] == 0 and saved["skipped"] == 1                                            # 저장한 것은 건너뜀
+    assert owner.post("/api/mail-drafts/decide-many", json={"ids": ads, "status": "saved"}).status_code == 400
+
+
+def test_511_mute_sender(env):
+    owner, box, state = env["owner"], env["box"], env["state"]
+    ad = ("광고", "Promo@Ads.example.com")
+    box.extend([_mail("연말 특가 안내", 2, sender=ad), _mail("일반 메일", 2)])
+    _fetch(owner)
+    out = owner.post("/api/mail-drafts/mute", json={"addresses": ["promo@ads.example.com"]}).json()
+    assert out["ignored"] == 1 and out["muted"][0]["address"] == "promo@ads.example.com"            # 이미 받은 것도 관련 없음으로
+    listing = owner.get("/api/mail-drafts").json()
+    assert len(listing["items"]) == 1 and listing["muted"][0]["address"] == "promo@ads.example.com"
+    before = owner.get("/api/mail-drafts/log.csv").text.count("\n")
+    box.append(_mail("새해 특가", 1, sender=ad))                                                       # 막은 뒤 새로 온 광고
+    assert _fetch(owner)["result"]["new"] == 1
+    listing = owner.get("/api/mail-drafts").json()
+    assert len(listing["items"]) == 1 and listing["counts"]["ignored"] == 2                           # 바로 관련 없음 칸으로
+    muted = next(i for i in owner.get("/api/mail-drafts?status=ignored").json()["items"] if i["subject"] == "새해 특가")
+    assert muted["muted"] is True
+    assert owner.get("/api/mail-drafts/log.csv").text.count("\n") == before                            # 자동 처리는 분류 기록에 넣지 않음
+    assert _fetch(owner)["result"]["new"] == 0                                                         # 다시 가져오지 않음
+    out = owner.post("/api/mail-drafts/mute", json={"addresses": ["promo@ads.example.com"], "mute": False}).json()
+    assert out["muted"] == [] and owner.get("/api/mail-drafts").json()["muted"] == []
+    assert owner.post("/api/mail-drafts/mute", json={"addresses": ["주소아님"]}).status_code == 400
