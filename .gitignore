@@ -36,3 +36,4 @@ __pycache__/
 
 # 홍보 영상 글꼴 — render.mjs 가 받아 온다 (TODO 188)
 /docs/promo/fonts/
+.claude/worktrees/
