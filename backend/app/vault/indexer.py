@@ -280,6 +280,14 @@ def _as_partners(value: object) -> list[dict]:
     return out
 
 
+def _likes_json(meta: dict) -> str | None:
+    """514 B4 — 머리 정보의 👍(likes · memo_likes)를 색인에 JSON 으로. 아무도 안 눌렀으면 비운다."""
+    from ..services import entry_likes
+
+    likes = entry_likes.read(meta)
+    return json.dumps(likes, ensure_ascii=False) if likes["entry"] or likes["memos"] else None
+
+
 def _index_entries(
     conn: sqlite3.Connection,
     project_id: str,
@@ -306,12 +314,12 @@ def _index_entries(
         conn.execute(
             """
             INSERT INTO entry(project_id, rel_path, date, title, author, body,
-                              created_at, updated_at, file_mtime)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                              created_at, updated_at, file_mtime, likes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(project_id, rel_path) DO UPDATE SET
               date=excluded.date, title=excluded.title, author=excluded.author, body=excluded.body,
               created_at=excluded.created_at, updated_at=excluded.updated_at,
-              file_mtime=excluded.file_mtime
+              file_mtime=excluded.file_mtime, likes=excluded.likes
             """,
             (
                 project_id,
@@ -323,6 +331,7 @@ def _index_entries(
                 _as_str(doc.meta.get("created_at")),
                 updated_at,
                 path.stat().st_mtime,
+                _likes_json(doc.meta),   # 514 B4
             ),
         )
         row = conn.execute(

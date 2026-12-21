@@ -8586,6 +8586,71 @@ async function main() {
     equal((await api.get(`/api/projects/${b.id}`)).status, "planned", "상태는 그대로 예정");
   });
 
+  await check("514 B3 · B4 — 메모마다 [답하기](그 메모 바로 아래 · Enter 로 올림 · Esc 로 닫음) · 답 기다림 · 일지 · 메모 👍 · 답 달린 메모 지우기", async () => {
+    const made = await api.post("/api/projects", { title: "514 메모 답글 시험", status: "in_progress" });
+    const entry = await api.post(`/api/projects/${made.id}/entries`, { date: "2026-10-19", title: "514 두 메모 일지", body: "측정함" });
+    await api.post(`/api/entries/${entry.id}/memo`, { text: "514 첫 질문" });
+    await api.post(`/api/entries/${entry.id}/memo`, { text: "514 둘째 질문" });
+    try {
+      await go(`#/projects/${made.id}`);
+      const item = page.locator("li.entry", { hasText: "514 두 메모 일지" });
+      const thread = item.locator("[data-testid=memo-thread]");
+      await thread.waitFor({ timeout: 8000 });
+      equal(await thread.locator("[data-testid=memo-group]").count(), 2, "메모마다 한 묶음");
+      equal(await thread.locator("[data-testid=memo-wait]").count(), 2, "두 메모 모두 답 기다림");
+      equal(await thread.locator("[data-testid=memo-reply]").count(), 2, "답이 없는 메모마다 [답하기]");
+      // 앞 메모에 답한다 — Esc 로 닫히고, Enter 로 올린다
+      const first = thread.locator("[data-testid=memo-group]").first();
+      await first.locator("[data-testid=memo-reply]").click();
+      const input = first.locator("[data-testid=memo-reply-form] input");
+      await input.waitFor({ timeout: 4000 });
+      await input.press("Escape");
+      equal(await first.locator("[data-testid=memo-reply-form]").count(), 0, "Esc 로 닫힘");
+      await first.locator("[data-testid=memo-reply]").click();
+      await input.fill("514 첫 답");
+      await input.press("Enter");
+      await first.getByText("514 첫 답").waitFor({ timeout: 8000 });
+      const body = (await api.get(`/api/entries/${entry.id}`)).body;
+      const order = body.split("\n").filter((l) => l.startsWith("> ")).map((l) => l.split(") ").slice(1).join(") "));
+      equal(order.join(" / "), "514 첫 질문 / 514 첫 답 / 514 둘째 질문", "답은 그 메모 바로 아래(파일의 줄 차례)");
+      equal(await thread.locator("[data-testid=memo-wait]").count(), 1, "답한 메모는 답 기다림이 빠짐");
+      equal(await first.locator("[data-testid=memo-reply]").count(), 0, "답이 달린 메모에는 [답하기]가 없다");
+      // 👍 — 본문 아래 왼쪽, 눌러도 수정 시각은 그대로, 숫자에 올리면 누른 사람
+      const before = (await api.get(`/api/entries/${entry.id}`)).updated_at;
+      const like = item.locator(".entry-like-row [data-testid=entry-like]");
+      await like.locator("[data-testid=entry-like-toggle]").click();
+      await like.locator("[data-testid=entry-like-count]").waitFor({ timeout: 8000 });
+      equal(await like.locator("[data-testid=entry-like-count]").innerText(), "1", "👍 1");
+      expect(await like.evaluate((el) => el.classList.contains("mine")), "내가 누르면 채운 모양");
+      const after = await api.get(`/api/entries/${entry.id}`);
+      equal(after.updated_at, before, "👍 는 고침이 아니다");
+      equal(after.likes.length, 1, "서버에 👍 한 명");
+      await like.locator("[data-testid=entry-like-count]").hover();
+      await like.locator("[data-testid=entry-like-names]").waitFor({ timeout: 4000 });
+      expect((await like.locator("[data-testid=entry-like-names]").innerText()).includes(after.likes[0].name), "올리면 누른 사람");
+      // 메모 👍 — 왼쪽, 단추는 오른쪽
+      const second = thread.locator("[data-testid=memo-group]").nth(1);
+      await second.locator("[data-testid=memo-like-toggle]").click();
+      await second.locator("[data-testid=memo-like-count]").waitFor({ timeout: 8000 });
+      const lx = await second.locator("[data-testid=memo-like]").evaluate((el) => el.getBoundingClientRect().left);
+      const rx = await second.locator("[data-testid=memo-reply]").evaluate((el) => el.getBoundingClientRect().left);
+      expect(lx < rx, `👍 는 왼쪽(${lx}) · [답하기]는 오른쪽(${rx})`);
+      // 답이 달린 메모를 지우면 답도 함께 — 확인 창이 알린다
+      let asked = "";
+      page.removeAllListeners("dialog");
+      page.once("dialog", (dialog) => { asked = dialog.message(); dialog.accept(); });
+      await first.locator("[data-testid=memo-delete]").first().click();
+      await page.waitForFunction(() => !document.body.innerText.includes("514 첫 답"), null, { timeout: 8000 });
+      expect(asked.includes("달린 답 1건도 함께"), `확인 창: ${asked}`);
+      const left = (await api.get(`/api/entries/${entry.id}`)).body;
+      expect(!left.includes("514 첫 질문") && !left.includes("514 첫 답") && left.includes("514 둘째 질문"), `남은 본문: ${left}`);
+    } finally {
+      page.removeAllListeners("dialog");
+      page.on("dialog", (dialog) => dialog.accept());
+      await api.patch(`/api/projects/${made.id}`, { status: "dropped" });
+    }
+  });
+
   await check("편집기 [미리보기 접기]가 듣고(493), 머리는 주 단추 + [⋯] 메뉴 · 일지 카드는 올리면 아이콘 단추(494)", async () => {
     await go(`#/projects/${seeded.projectA}`);
     // 494 — 과제 머리: [⋯]를 열어야 [이 과제로 새 과제] · [삭제](맨 아래 빨간 글)

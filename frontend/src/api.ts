@@ -532,6 +532,12 @@ export const api = {
     request<Entry>(`/api/entries/${entryId}/memo`, { method: "POST", body: JSON.stringify({ text }) }),
   answerEntryMemo: (entryId: number, text: string) =>
     request<Entry>(`/api/entries/${entryId}/memo/answer`, { method: "POST", body: JSON.stringify({ text }) }),
+  /** 514 B3 — 메모 하나에 답한다(그 메모 바로 아래에). index: 메모 · 답 줄 가운데 몇 번째, expect: 화면이 본 메모 글 */
+  answerEntryMemoAt: (entryId: number, index: number, text: string, expect: string) =>
+    request<Entry>(`/api/entries/${entryId}/memo/${index}/answer`, { method: "POST", body: JSON.stringify({ text, expect }) }),
+  /** 514 B4 — 일지 · 메모에 👍 넣기(on) · 거두기. memo 는 메모(답) 열쇠 — 날짜|쓴 사람|글 */
+  likeEntry: (entryId: number, on: boolean, memo?: string) =>
+    request<Entry>(`/api/entries/${entryId}/like`, { method: "POST", body: JSON.stringify({ on, ...(memo ? { memo } : {}) }) }),
   /** 383 — 메모 · 답 한 줄 고치기 · 지우기(index: 일지의 메모 · 답 줄 가운데 몇 번째, expect: 화면이 본 글) */
   editEntryMemo: (entryId: number, index: number, text: string, expect: string) =>
     request<Entry>(`/api/entries/${entryId}/memo/${index}`, { method: "PATCH", body: JSON.stringify({ text, expect }) }),

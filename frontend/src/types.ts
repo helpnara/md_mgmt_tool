@@ -380,6 +380,8 @@ export interface Me {
   ip?: string;
   /** 공유를 켰나 — 켰을 때만 서버 PC 머리에 "관리자" 를 보인다 */
   share?: boolean;
+  /** 514 B4 — 이 사람의 메모 · 👍 가 남는 이름(팀원은 그 사람, 팀장 쪽은 명부의 팀장 · 설정의 작성자). 읽기는 빈 값 */
+  author?: string;
 }
 
 /** 오늘 바깥에서 접속한 주소 (TODO 233) — 설정 → 명부 */
@@ -1352,6 +1354,10 @@ export interface Meta {
 export interface Entry {
   /** 저장은 했지만 알릴 것 — 과제 기간 밖 날짜 등 (D5) */
   warnings?: string[];
+  /** 514 B4 — 이 일지에 👍 를 누른 사람 */
+  likes?: { name: string; at?: string }[];
+  /** 514 B4 — 메모(답)마다 👍 를 누른 사람. 열쇠 = 날짜|쓴 사람|글 */
+  memo_likes?: Record<string, { name: string; at?: string }[]>;
 }
 
 // ── TODO 214 · 216 사람 · 면담 · 설정 (화면 2) — 서버가 새로 주는 칸, 아직 안 올 수도 있다 ─────────────
@@ -1593,6 +1599,8 @@ export interface EntryMemoItem {
   project_title: string;
   entry_title: string;
   entry_date: string;
+  /** 514 B3 — 일지의 메모 · 답 줄 가운데 몇 번째(메모마다 한 줄) */
+  index?: number;
   memo: string;
   memo_date: string;
   memo_by: string;
@@ -2229,6 +2237,8 @@ export interface MyWork {
     changes?: { project_id: string; project_title: string; action: string; date: string; by: string; detail: string; count: number;
       /** 435 — "개요 수정" 의 바뀐 줄 보기 열쇠 */
       diff?: Record<string, string> }[];
+    /** 514 B4 — 내 일지 · 메모 · 답에 남이 누른 👍(같은 일지 · 메모는 한 줄, 누른 사람을 모아) */
+    likes?: { entry_id: number; project_id: string; project_title: string; entry_title: string; memo: string | null; names: string[]; date: string }[];
   };
 }
 export interface MyGrowth {

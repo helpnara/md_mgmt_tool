@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from .. import clock
@@ -167,9 +167,10 @@ def my_tasks(conn: sqlite3.Connection, name: str, project_ids: list[str], today:
 
 
 def reactions(conn: sqlite3.Connection, name: str, project_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
-    """426 — 내 과제에 최근(`REACTION_DAYS`) 생긴 일: 확정된 보고 · 남(팀장 · 다른 담당)이 쓴 진행일지."""
+    """426 — 내 과제에 최근(`REACTION_DAYS`) 생긴 일: 확정된 보고 · 남(팀장 · 다른 담당)이 쓴 진행일지.
+    514 B4 — 내가 쓴 일지 · 메모 · 답에 남이 누른 👍(`likes` — 어느 과제든)."""
     if not project_ids:
-        return {"frozen": [], "entries": [], "changes": []}
+        return {"frozen": [], "entries": [], "changes": [], "likes": likes_received(conn, name)}
     marks = ",".join("?" * len(project_ids))
     frozen = [dict(row) for row in conn.execute(
         f"SELECT r.id, r.project_id, p.title AS project_title, r.report_date, SUBSTR(r.frozen_at, 1, 10) AS frozen_at"
@@ -181,7 +182,25 @@ def reactions(conn: sqlite3.Connection, name: str, project_ids: list[str]) -> di
         f" WHERE e.project_id IN ({marks}) AND {NOT_SYSTEM_ENTRY} AND COALESCE(e.author, '') NOT IN ('', ?)"
         f" AND e.date >= DATE(app_today(), '-{REACTION_DAYS} day')"
         f" ORDER BY e.date DESC, e.id DESC LIMIT {REACTION_LIMIT}", [*project_ids, name])]
-    return {"frozen": frozen, "entries": entries, "changes": changes(conn, name, project_ids)}
+    return {"frozen": frozen, "entries": entries, "changes": changes(conn, name, project_ids), "likes": likes_received(conn, name)}
+
+
+def likes_received(conn: sqlite3.Connection, name: str) -> list[dict[str, Any]]:
+    """514 B4 — 최근(`REACTION_DAYS`) 내 일지 · 메모 · 답에 남이 누른 👍. 같은 일지(같은 메모)는 한 줄로 묶어 누른 사람을 모은다. 새 것부터."""
+    from .entry_likes import received
+
+    since = (clock.today() - timedelta(days=REACTION_DAYS)).isoformat()
+    grouped: dict[tuple[int, str], dict[str, Any]] = {}
+    for item in received(conn, name, since):
+        key = (item["entry_id"], item["memo"] or "")
+        row = grouped.get(key)
+        if row is None:
+            grouped[key] = {"entry_id": item["entry_id"], "project_id": item["project_id"], "project_title": item["project_title"],
+                            "entry_title": item["entry"]["title"], "memo": item["memo"], "names": [item["name"]],
+                            "date": str(item["at"])[:10]}
+        elif item["name"] not in row["names"]:
+            row["names"].append(item["name"])
+    return list(grouped.values())[:REACTION_LIMIT]
 
 
 CHANGE_ACTIONS = {"개요 수정", "일정 변경"}

@@ -3834,6 +3834,41 @@ input.task-box:disabled { cursor: default; }
 .memo-line .muted { font-size: var(--fs-xs); white-space: nowrap; }
 .memo-text { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
 .memo-actions { display: inline-flex; gap: 4px; margin-left: auto; }
+/* 514 B3 — 메모 하나와 그 답들이 한 묶음(게시판 댓글처럼). 묶음 사이에 가는 선, 답은 안쪽으로 들여 왼쪽에 이음선 */
+.memo-thread { gap: 0; }
+.memo-group { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; }
+.memo-group + .memo-group { border-top: 1px solid var(--warning-200); }
+.memo-group:first-child { padding-top: 0; }
+.memo-group:last-child { padding-bottom: 0; }
+.memo-line { align-items: center; min-height: var(--control-h-sm); }
+.memo-line.memo-answer { margin-left: 8px; padding-left: 10px; border-left: 2px solid var(--warning-300); }
+.memo-wait { padding: 1px 8px; border-radius: var(--radius-pill); background: var(--warning-100); color: var(--warning-700);
+  font-size: var(--fs-2xs); font-weight: 600; white-space: nowrap; }
+.memo-form { flex: 1 1 280px; display: flex; align-items: center; gap: 4px; min-width: 0; margin: 0; }
+.memo-form input[type="text"] { flex: 1 1 auto; min-width: 0; }
+/* 514 B4 — 👍(봤어요). 팀즈 채팅의 반응처럼 틀 없이 "👍 2": 누른 사람이 있으면 옅은 알약, 내가 눌렀으면 테두리 알약,
+   아무도 안 눌렀으면 흐린 👍 만. 👍 를 누르면 넣고 거두고, 숫자를 누르면(PC 는 올리면) 누른 사람 말풍선 */
+.like { position: relative; display: inline-flex; align-items: center; gap: 0; vertical-align: middle;
+  border: 1px solid transparent; border-radius: var(--radius-pill); }
+.like.has { background: var(--neutral-100); }
+.like.mine { background: var(--accent-soft); border-color: var(--accent); }
+button.like-button, button.like-count, span.like-button { box-sizing: border-box; height: auto; min-height: var(--control-h-sm); border: 0;
+  border-radius: var(--radius-pill); background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-xs); line-height: 1;
+  cursor: pointer; box-shadow: none; display: inline-flex; align-items: center; }
+span.like-button { cursor: default; }
+.like-button { padding: 0 4px 0 8px; min-width: 30px; }
+.like:not(.has) .like-button { padding: 0 6px; opacity: 0.55; }
+button.like-button:hover:not(:disabled), .like:not(.has) button.like-button:hover:not(:disabled) { opacity: 1; background: transparent; }
+button.like-count { padding: 0 8px 0 2px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.like.mine button.like-count { color: var(--accent-strong); }
+button.like-count:hover, button.like-count.on { color: var(--accent-strong); text-decoration: underline; text-underline-offset: 3px; }
+.entry-like-row { margin: 6px 0 0; }
+.like-peek { margin-left: 4px; font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; vertical-align: middle; }
+.like-pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: var(--z-tip); max-width: min(280px, 80vw); width: max-content;
+  padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-3);
+  font-size: var(--fs-xs); font-weight: 400; color: var(--text); white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
+/* 메모 · 답의 아래 한 줄 — [👍] 는 왼쪽, [답하기][수정][삭제] 는 오른쪽 */
+.memo-foot { flex: 1 1 100%; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 
 /* 386 — 팀원역량 기록의 첨부 */
 .activity-files { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 6px 0 0; font-size: var(--fs-xs); }

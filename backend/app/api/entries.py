@@ -37,6 +37,13 @@ def _reported_on(conn: sqlite3.Connection, entry_id: int) -> str | None:
     return row["report_date"] if row else None
 
 
+def _likes_of(row: sqlite3.Row) -> dict:
+    from ..services.entry_likes import from_index
+
+    likes = from_index(row["likes"] if "likes" in row.keys() else None)
+    return {"likes": likes["entry"], "memo_likes": likes["memos"]}
+
+
 def _serialize(conn: sqlite3.Connection, row: sqlite3.Row, with_body: bool = True,
                batch: tuple[dict[int, list[str]], dict[int, str]] | None = None) -> dict:
     tags_of, reported_of = batch if batch is not None else (None, None)
@@ -50,6 +57,8 @@ def _serialize(conn: sqlite3.Connection, row: sqlite3.Row, with_body: bool = Tru
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
         "tags": tags_of.get(row["id"], []) if tags_of is not None else _tags(conn, row["id"]),
+        # 514 B4 — 👍: 일지에 누른 사람 · 메모(열쇠 = 날짜|쓴 사람|글)마다 누른 사람
+        **_likes_of(row),
         # 이 기록이 어느 보고에 담겼는지. 타임라인에 "여기까지 보고함" 선을 긋는 데 쓴다.
         # 확정된 보고만 센다 — 작성 중인 초안은 아직 보고한 것이 아니다.
         "reported_on": reported_of.get(row["id"]) if reported_of is not None else _reported_on(conn, row["id"]),
@@ -202,6 +211,68 @@ def answer_memo(entry_id: RowId, payload: MemoText, request: Request, conn: sqli
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except ExternalChangeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return _serialize(conn, conn.execute("SELECT * FROM entry WHERE id = ?", (entry_id,)).fetchone())
+
+
+class MemoAnswer(BaseModel):
+    text: str = ""
+    expect: str | None = None     # 화면이 본 그 메모의 글 — 그 사이 바뀌었으면 답하지 않고 알린다
+
+
+@router.post("/api/entries/{entry_id}/memo/{index}/answer")
+def answer_one_memo(entry_id: RowId, index: int, payload: MemoAnswer, request: Request,
+                    conn: sqlite3.Connection = Depends(get_db)) -> dict:
+    """514 B3 — 메모 **하나**에 답한다(게시판 댓글처럼, 그 메모 바로 아래에 붙는다). `index` 는 메모 · 답 줄 가운데 몇 번째.
+    팀원 PC 면 작성자는 그 사람."""
+    from ..services import entry_memos
+    from ..services import settings as settings_service
+
+    user = who.of(request)
+    author = user.name if user.role == who.MEMBER else settings_service.current_author(None)
+    try:
+        entry_memos.answer(conn, entry_id, payload.text, author, index=index, expect=payload.expect)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="진행일지를 찾을 수 없습니다.") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ExternalChangeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return _serialize(conn, conn.execute("SELECT * FROM entry WHERE id = ?", (entry_id,)).fetchone())
+
+
+class LikeToggle(BaseModel):
+    on: bool = True
+    memo: str | None = None   # 메모(답) 열쇠 — 날짜|쓴 사람|글. 없으면 일지에
+
+
+@router.post("/api/entries/{entry_id}/like")
+def toggle_like(entry_id: RowId, payload: LikeToggle, request: Request, conn: sqlite3.Connection = Depends(get_db)) -> dict:
+    """514 B4 — 일지 · 메모에 👍(봤어요). 팀원은 그 사람 이름, 팀장 쪽(관리자 · 팀장)은 메모와 같은 이름(명부의 팀장 · 설정의 작성자).
+    고침이 아니다 — 일지의 수정 시각 · 쓰기 기록에 들지 않는다. 읽기 전용은 길목(main.readonly_share)에서 막힌다."""
+    from ..services import entry_likes
+    from ..services import settings as settings_service
+
+    user = who.of(request)
+    if user.role == who.MEMBER:
+        name = user.name
+    elif user.manages:
+        name = settings_service.current_author(None) or "팀장"   # entry_memos.add_memo 와 같은 이름
+    else:
+        raise HTTPException(status_code=403, detail="읽기 전용입니다 — 👍 는 팀장 · 팀원만 누릅니다.")
+    try:
+        entry_likes.toggle(conn, entry_id, name, payload.on, payload.memo)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="진행일지를 찾을 수 없습니다.") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ExternalChangeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except FileInUseError as exc:
+        raise HTTPException(status_code=423, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return _serialize(conn, conn.execute("SELECT * FROM entry WHERE id = ?", (entry_id,)).fetchone())
 
 

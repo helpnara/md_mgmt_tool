@@ -101,6 +101,7 @@ CREATE TABLE IF NOT EXISTS entry (
   created_at TEXT,
   updated_at TEXT,
   file_mtime REAL,
+  likes      TEXT,          -- 514 B4 — 👍 (파일 머리 정보 likes · memo_likes 를 JSON 으로: {"entry": [...], "memos": {열쇠: [...]}})
   UNIQUE(project_id, rel_path)
 );
 

@@ -56,8 +56,10 @@ def test_ip_rules_in_the_roster(team):
 
 def test_who_am_i(team):
     me = team["member"].get("/api/me").json()
-    assert me == {"role": "member", "name": "가팀원", "projects": [team["mine"]], "joined": [], "intakes": [], "ip": MEMBER_IP, "share": True}
+    assert me == {"role": "member", "name": "가팀원", "projects": [team["mine"]], "joined": [], "intakes": [], "ip": MEMBER_IP, "share": True,
+                  "author": "가팀원"}   # 514 B4 — 메모 · 👍 가 남는 이름
     assert team["viewer"].get("/api/me").json()["role"] == "viewer"
+    assert team["viewer"].get("/api/me").json()["author"] == ""
     assert team["owner"].get("/api/me").json()["role"] == "owner"
     # 팀원도 화면 전체로는 읽기 전용이다 — 담당 과제에서만 단추가 선다
     assert team["member"].get("/api/meta").json()["readonly"] is True
