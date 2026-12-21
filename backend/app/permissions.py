@@ -48,6 +48,8 @@ _RULES: list[tuple[str, re.Pattern[str], str]] = [
     ("PATCH", re.compile(r"^/api/projects/(?P<project>[^/]+)$"), "개요 수정"),
     # 370 — 팀장 메모에 답하기 — 담당 과제의 일지면(남이 쓴 일지여도) 답할 수 있다
     ("POST", re.compile(r"^/api/entries/(?P<memo_entry>\d+)/memo/answer$"), "메모에 답"),
+    # 514 B3 — 메모 하나에 답하기(메모마다 답글) — 같은 규칙
+    ("POST", re.compile(r"^/api/entries/(?P<memo_entry>\d+)/memo/\d+/answer$"), "메모에 답"),
     # 383 — 자기 답 고치기 · 지우기(자기 것인지는 끝점이 본다 — 팀장 메모는 403)
     ("PATCH", re.compile(r"^/api/entries/(?P<memo_entry>\d+)/memo/\d+$"), "답 고치기"),
     ("DELETE", re.compile(r"^/api/entries/(?P<memo_entry>\d+)/memo/\d+$"), "답 지우기"),
@@ -78,6 +80,8 @@ _RULES: list[tuple[str, re.Pattern[str], str]] = [
     ("PUT", re.compile(r"^/api/intakes/(?P<intake>[^/]+)/precheck$"), "접수 사전점검"),
     ("PATCH", re.compile(r"^/api/intakes/(?P<intake>[^/]+)$"), "접수 요청 내용 수정"),
 ]
+# 514 B4 — 👍 — 어느 과제의 일지 · 메모에나(담당이 아니어도). 고침이 아니라 쓰기 기록에 남기지 않는다(_RULES 밖 — 팀장의 👍 도 안 남는다)
+LIKE_PATH = re.compile(r"^/api/entries/\d+/like$")
 # 쓰다 만 글 — 사람마다 따로 둔다(drafts 가 사람 폴더로 나눈다). 쓰기 기록에는 남기지 않는다
 _DRAFTS = re.compile(r"^/api/drafts(/[^/]+)?$")
 # 지금 고치는 중 알림 (TODO 317) — 메모리에만 두는 알림이라 쓰기 기록에 남기지 않는다
@@ -153,6 +157,8 @@ def check(conn: sqlite3.Connection, user: User, method: str, path: str) -> Decis
     """팀원의 쓰기 하나를 판정한다. 팀장 · 읽기는 여기 오지 않는다(미들웨어가 가른다)."""
     if user.role != MEMBER:
         return Decision(False, DENIED)
+    if method == "POST" and LIKE_PATH.match(path):
+        return Decision(True, record=False)
     if _DRAFTS.match(path) or _PRESENCE.match(path) or path in SELF_OPEN_PATHS or path.startswith("/api/mail-drafts"):
         # 501 — 자기 메일 계정 · 502 — 자기 메일 초안함(넣을 곳은 끝점이 담당 · 검토 담당인지 다시 본다)
         return Decision(True, record=False)

@@ -226,8 +226,12 @@ def me(request: Request, conn: sqlite3.Connection = Depends(get_db)) -> dict:
     intakes = permissions.member_intakes(conn, user.name) if user.role == who.MEMBER else []
     # 팀장 · 팀원 PC 는 머리에 "팀장 · 10.x.x.x" 를 보인다 (TODO 247) — 어느 PC 로 알아봤는지
     ip = request.client.host if request.client and user.role in (who.LEADER, who.MEMBER) else ""
+    # 514 B4 — 이 사람의 메모 · 👍 가 남는 이름(화면이 "내 👍" 를 알아본다). 팀장 쪽은 메모와 같은 이름(entry_memos.add_memo)
+    from ..services import settings as settings_service
+
+    author = user.name if user.role == who.MEMBER else (settings_service.current_author(None) or "팀장") if user.manages else ""
     return {"role": user.role, "name": user.name, "projects": projects, "joined": joined, "intakes": intakes, "ip": ip,
-            "share": share.enabled()}
+            "share": share.enabled(), "author": author}
 
 
 @router.post("/reindex")

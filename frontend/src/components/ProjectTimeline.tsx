@@ -15,7 +15,9 @@ import EntryEditor from "./EntryEditor";
 import MoveEntryDialog from "./MoveEntryDialog";
 import { projectLink } from "../nav";
 import { DiffLines } from "./EditChanges";
-import { MarkdownBody, hasWaitingMemo, splitMemos } from "./ProjectDetailParts";
+import { MarkdownBody, splitMemos } from "./ProjectDetailParts";
+import MemoThread, { openMemos } from "./MemoThread";
+import LikeButton from "./LikeButton";
 
 import type { DetailView } from "./ProjectDetailState";
 
@@ -43,7 +45,17 @@ export default function ProjectTimeline({ v }: { v: DetailView }) {
     });
   }
 
+  // 514 B4 — 나의 메모 · 👍 가 남는 이름(팀원은 그 사람, 팀장 쪽은 명부의 팀장 · 설정의 작성자). 누르는 것은 팀장 쪽 · 팀원
+  const myName = getMe().author || getMe().name;
+  const canLike = isManager() || getMe().role === "member";
+  const likeButton = (entry: Entry) => (
+    <LikeButton people={entry.likes} me={myName} testid="entry-like" what="이 일지" canPress={canLike}
+      onToggle={(on) => api.likeEntry(entry.id, on).then(() => load(["entries"]))} />
+  );
+
   function renderEntry(entry: Entry, index: number) {
+    // 514 B3 — 답할 메모: 답이 없는 메모(쓴 사람 말고 누가 👍 를 눌렀으면 끝난 것). 담당 과제(팀원) · 팀장 쪽만
+    const toAnswer = canEditProject(projectId) && !isReadonly() ? openMemos(splitMemos(entry.body).marks, entry.memo_likes) : [];
     return (
         editingEntryId === entry.id ? (
             <li key={entry.id}>
@@ -117,6 +129,10 @@ export default function ProjectTimeline({ v }: { v: DetailView }) {
                       {tag}
                     </span>
                   ))}
+                  {/* 514 B4 — 접힌 일지는 본문이 안 보여 👍 도 못 누른다: 제목 줄 끝에 "👍 N" 만 읽기로(펼치면 본문 아래에서 누른다) */}
+                  {!isOpen(entry, index) && (entry.likes?.length ?? 0) > 0 && (
+                    <span className="like-peek" data-testid="entry-like-peek" title={`👍 ${entry.likes!.map((person) => person.name).join(" · ")}`}>👍 {entry.likes!.length}</span>
+                  )}
                 </div>
                 <div className="entry-actions">
                   <button data-write
@@ -148,14 +164,23 @@ export default function ProjectTimeline({ v }: { v: DetailView }) {
                       <MessageSquare size={15} aria-hidden="true" className="btn-ico" />메모
                     </button>
                   )}
-                  {hasWaitingMemo(entry.body) && canEditProject(projectId) && !isReadonly() && (
+                  {/* 514 B3 — 답할 메모가 하나면 그 메모에 바로 답하고, 여럿이면 일지를 펼쳐 첫 메모로(메모마다 [답하기]) */}
+                  {toAnswer.length > 0 && (
                     <button className="ghost" data-testid="entry-memo-answer"
-                      onClick={async () => {
-                        const text = window.prompt("메모에 답하기 — 한 줄로 적어 주세요(일지 끝에 남습니다).", "");
+                      title={toAnswer.length > 1 ? "답이 달리지 않은 메모가 여럿입니다 — 펼쳐서 메모마다 [답하기]로 답합니다" : `“${toAnswer[0].memo.text}” 에 답합니다`}
+                      onClick={async (event) => {
+                        event.stopPropagation();
+                        if (toAnswer.length > 1) {
+                          if (!isOpen(entry, index)) toggleEntry(entry.id);
+                          window.setTimeout(() => document.querySelector(`#entry-${entry.id} .memo-group.open`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 60);
+                          return;
+                        }
+                        const target = toAnswer[0].memo;
+                        const text = window.prompt(`메모에 답하기 — 한 줄로 적어 주세요(그 메모 바로 아래에 남습니다).\n“${target.text}”`, "");
                         if (!text) return;
-                        if (await attempt(() => api.answerEntryMemo(entry.id, text))) load(["entries"]);
+                        if (await attempt(() => api.answerEntryMemoAt(entry.id, target.index, text, target.text))) load(["entries"]);
                       }}>
-                      <Reply size={15} aria-hidden="true" className="btn-ico" />답하기
+                      <Reply size={15} aria-hidden="true" className="btn-ico" />{toAnswer.length > 1 ? `답할 메모 ${toAnswer.length}` : "답하기"}
                     </button>
                   )}
                   {/* 팀원은 본인이 쓴 기록만 고치고 지운다 (TODO 233 ③) */}
@@ -194,37 +219,11 @@ export default function ProjectTimeline({ v }: { v: DetailView }) {
                         api.updateEntry(entry.id, { body: memo.tail ? `${next.replace(/\s+$/, "")}\n\n${memo.tail}` : next, ...(entry.updated_at ? { base_updated_at: entry.updated_at } : {}) })
                           .then(() => load(["entries"])).catch((err: Error) => { notifyError(err.message); return load(["entries"]); })
                       : undefined} />
-                    {memo.marks.length > 0 && (
-                      <ul className="memo-thread" data-testid="memo-thread">
-                        {memo.marks.map((mark) => {
-                          const mine = mark.kind === "memo"
-                            ? isManager()
-                            : isManager() || (canEditProject(projectId) && mark.by === getMe().name);
-                          return (
-                            <li key={mark.index} className={`memo-line memo-${mark.kind}`}>
-                              <span className="memo-kind">{mark.kind === "memo" ? <><Ico i={MessageSquare} />팀장 메모</> : "↳ 답"}</span>
-                              <span className="muted">{mark.date} · {mark.by}</span>
-                              <span className="memo-text">{mark.text}</span>
-                              {mine && !isReadonly() && (
-                                <span className="memo-actions">
-                                  <button type="button" className="ghost small" data-testid="memo-edit"
-                                    onClick={async () => {
-                                      const text = window.prompt(mark.kind === "memo" ? "메모 고치기" : "답 고치기", mark.text);
-                                      if (text === null || text.trim() === mark.text) return;
-                                      if (await attempt(() => api.editEntryMemo(entry.id, mark.index, text, mark.text))) load(["entries"]);
-                                    }}>수정</button>
-                                  <button type="button" className="ghost small danger" data-testid="memo-delete"
-                                    onClick={async () => {
-                                      if (!window.confirm(`이 ${mark.kind === "memo" ? "메모" : "답"}을 지울까요?\n"${mark.text}"`)) return;
-                                      if (await attempt(() => api.deleteEntryMemo(entry.id, mark.index, mark.text))) load(["entries"]);
-                                    }}>삭제</button>
-                                </span>
-                              )}
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
+                    {/* 514 B4 — 👍 는 본문을 다 읽은 뒤: 본문 바로 아래 왼쪽. 메모 줄의 👍 와 같은 자리 · 모양 */}
+                    {(canLike || (entry.likes?.length ?? 0) > 0) && <div className="entry-like-row">{likeButton(entry)}</div>}
+                    {/* 514 B3 — 메모마다 답글(게시판 댓글처럼) · 답 기다림 */}
+                    <MemoThread entryId={entry.id} projectId={projectId} marks={memo.marks} likes={entry.memo_likes} me={myName} canLike={canLike}
+                      onChanged={() => void load(["entries"])} />
                   </div>
                 );
               })()}

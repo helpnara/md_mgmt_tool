@@ -43,6 +43,8 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
   const frozen = work.reactions?.frozen ?? [];
   const othersEntries = work.reactions?.entries ?? [];
   const leaderChanges = work.reactions?.changes ?? [];
+  // 514 B4 — 내 일지 · 메모 · 답에 남이 누른 👍
+  const likesGot = work.reactions?.likes ?? [];
   // 보고 준비 — "보고 불필요" 가 아닌 진행중 · 검토중 과제. 마지막 보고 뒤 일지가 있으면 준비됨
   const reportable = work.projects.filter((item) => item.report && ACTIVE.includes(item.status));
   const unready = reportable.filter((item) => (item.report?.unreported_entries ?? 0) === 0);
@@ -52,7 +54,7 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
   const nextReportDays = work.next_report_date ? daysUntil(work.next_report_date) : null;
   const dueText = (days: number | null) =>
     days === null ? null : days < 0 ? `마감 ${-days}일 지남` : days === 0 ? "오늘 마감" : `D-${days}`;
-  const reactionCount = work.praises.filter((item) => item.new).length + memos.length + feedbackTotal + frozen.length + othersEntries.length + leaderChanges.length;
+  const reactionCount = work.praises.filter((item) => item.new).length + memos.length + feedbackTotal + frozen.length + othersEntries.length + leaderChanges.length + likesGot.length;
 
   async function markDue(task: MyTask, action: "confirm" | "none") {
     if (!task.project_id) return;
@@ -266,7 +268,7 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
           {/* 426 C — 내 일에 온 반응: 인정 한 줄 · 메모 · 지시 · 확정된 보고 · 남이 쓴 일지 */}
           <section className="card my-box" data-testid="my-box-reactions">
             <h3><TitleIcon icon={MessageSquare} />내 일에 온 반응</h3>
-            <p className="hint">최근 2주 — 팀장의 한 줄 · 질문 · 지시, 확정된 보고, 팀장이 내 과제를 고친 것(상태 · 일정 · 개요 · 내 역할), 다른 사람이 쓴 일지. 인정 한 줄은 나와 팀장에게만 보입니다.</p>
+            <p className="hint">최근 2주 — 팀장의 한 줄 · 질문 · 지시, 확정된 보고, 팀장이 내 과제를 고친 것(상태 · 일정 · 개요 · 내 역할), 다른 사람이 쓴 일지, 내 일지 · 답에 받은 👍. 인정 한 줄은 나와 팀장에게만 보입니다.</p>
             {reactionCount === 0 && work.praises.length === 0 && <p className="muted">새 반응이 없습니다.</p>}
             {work.praises.length > 0 && (
               <div className="my-praise">
@@ -286,10 +288,10 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
             {/* 370 — 내 과제 일지에 팀장이 남긴 메모(질문). 일지의 [답하기]로 답하면 내려간다 */}
             {memos.length > 0 && (
               <>
-                <p className="hint"><b>답할 메모 {memos.length}건</b> — 그 일지의 <b>[답하기]</b>로 답해 주세요.</p>
+                <p className="hint"><b>답할 메모 {memos.length}건</b> — 그 메모의 <b>[답하기]</b>로 답해 주세요(메모마다 따로 답합니다).</p>
                 <ul className="home-stale my-memos" data-testid="my-memos">
                   {memos.map((item) => (
-                    <li key={item.entry_id}>
+                    <li key={`${item.entry_id}-${item.index ?? 0}`}>
                       <span className="due">{item.memo_date}</span>
                       <a href={projectLink(item.project_id, { entry: item.entry_id })}>{item.project_title} · {item.entry_title}</a>
                       <span className="muted feedback-text">“{item.memo}”</span>
@@ -313,7 +315,7 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
                 </ul>
               </>
             )}
-            {(frozen.length > 0 || othersEntries.length > 0 || leaderChanges.length > 0) && (
+            {(frozen.length > 0 || othersEntries.length > 0 || leaderChanges.length > 0 || likesGot.length > 0) && (
               <ul className="home-stale my-reactions" data-testid="my-reactions">
                 {frozen.map((item) => (
                   <li key={`r${item.id}`}>
@@ -332,6 +334,16 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
                     </span>
                     {/* 435 — 개요 수정은 바뀐 줄을 그 자리에서 */}
                     {item.diff && <ChangeDiff params={item.diff} />}
+                  </li>
+                ))}
+                {/* 514 B4 — 내 일지 · 메모 · 답에 남이 누른 👍(같은 일지 · 메모는 한 줄) */}
+                {likesGot.map((item) => (
+                  <li key={`l${item.entry_id}-${item.memo ?? ""}`} data-testid="my-like">
+                    <span className="tag">👍</span>
+                    <a href={projectLink(item.project_id, { entry: item.entry_id })}>{item.project_title} · {item.entry_title}</a>
+                    <span className="muted">
+                      {item.memo ? `“${item.memo}” · ` : ""}{item.names.join(" · ")} · {item.date}
+                    </span>
                   </li>
                 ))}
                 {othersEntries.map((item) => (
