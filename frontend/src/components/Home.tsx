@@ -28,6 +28,7 @@ import { getMe, isManager, isMember } from "../me";
 import { isReadonly } from "../readonly";
 import LeftTag from "./LeftTag";
 import QuickEntry from "./QuickEntry";
+import StartDueBox from "./StartDueBox";
 
 /** 기준 연도 옆의 기간 (TODO 110). 서버 home.py 의 PERIODS 와 같은 열쇠다. */
 const PERIODS: [string, string][] = [
@@ -554,7 +555,7 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
   const scheduleSide = teamEvents.length > 0 || (week.team_upcoming?.items.length ?? 0) > 0 || (week.team_missed?.length ?? 0) > 0 || teamEdits.length > 0
     || Boolean(teamReminders && (teamReminders.snapshot_due || teamReminders.overdue.length > 0));
   const mailSide = Boolean(mailBox && (mailBox.configured || mailBox.new + mailBox.later > 0));
-  const reportSide = mailSide || retroDue.length > 0 || drafts.length > 0 || week.drafts > 0 || week.stale.length > 0 || week.owner_gaps_total > 0 || week.plans.length > 0 || (week.feedback_open?.total ?? 0) > 0 || (week.open_tasks?.total ?? 0) > 0 || (week.hold_review?.total ?? 0) > 0 || (week.member_requests?.length ?? 0) > 0;
+  const reportSide = mailSide || retroDue.length > 0 || drafts.length > 0 || week.drafts > 0 || week.stale.length > 0 || week.owner_gaps_total > 0 || week.plans.length > 0 || (week.feedback_open?.total ?? 0) > 0 || (week.open_tasks?.total ?? 0) > 0 || (week.hold_review?.total ?? 0) > 0 || (week.start_due?.total ?? 0) > 0 || (week.member_requests?.length ?? 0) > 0;
   const todo = (
     <div className="card home-week">
       <IconTitle icon={ListChecks}>
@@ -1052,6 +1053,8 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
           </ul>
         </section>
       )}
+      {/* 513 — 시작일이 지난 예정 과제(자동으로 바꾸지 않음) */}
+      {(week.start_due?.total ?? 0) > 0 && <StartDueBox data={week.start_due!} onChanged={load} />}
       {/* 347 — 재검토일이 지난 보류 과제 */}
       {(week.hold_review?.total ?? 0) > 0 && (
         <section className="wk-box wk-urgent" data-tone={"urgent"}>

@@ -62,6 +62,9 @@ def my_work(conn: sqlite3.Connection, name: str) -> dict[str, Any]:
             "due_date": row["due_date"], "days_left": due,
             "last_entry": row["last_entry"], "days_since_entry": quiet,
             "stale": row["status"] in ACTIVE and started and quiet is not None and quiet > STALE_DAYS,
+            # 513 — 시작일이 지났는데 아직 예정(상태는 팀장이 바꾼다 — 팀원 홈은 알리기만)
+            "start_overdue": row["status"] == "planned" and bool(row["start_date"]) and row["start_date"] < today.isoformat(),
+            "start_date": row["start_date"],
         })
     # 일지가 필요한 것 → 마감이 가까운 것 → 번호 순
     projects.sort(key=lambda item: (not item["stale"], item["days_left"] if item["days_left"] is not None else 99999, item["id"]))

@@ -853,6 +853,8 @@ export interface Home {
     open_tasks?: { total: number; projects: number; items: OpenTask[] };
     /** 347 — 재검토일이 지난 보류 과제 */
     hold_review?: { total: number; items: { id: string; title: string; review_on: string; hold_reason: string }[] };
+    /** 513 — 시작일이 지난 예정 과제(팀장이 [진행 중으로] · [시작일 미루기]) */
+    start_due?: { total: number; items: { id: string; title: string; start_date: string; days: number; owners: string[] }[] };
     /** 앞으로 days 일 안의 팀원 역량 예정 · 그 뒤 건수 (TODO 221) */
     team_upcoming?: { days: number; items: ActivityBrief[]; later: number };
     /** 예정으로 적었는데 날짜가 지나고 손대지 않은 것 — 2주 동안 (TODO 221) */
@@ -2149,6 +2151,9 @@ export interface OpenTask {
 export interface MyWorkProject {
   /** 345 — 이 과제의 남은 할 일 수 */
   open_tasks?: number;
+  /** 513 — 시작일이 지났는데 아직 예정(상태는 팀장이 바꾼다) */
+  start_overdue?: boolean;
+  start_date?: string | null;
 }
 export interface SuccessionPlan {
   /** 348 — 연 때의 지문 */

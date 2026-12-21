@@ -119,6 +119,13 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
                 <> 다음 보고일은 <b data-testid="my-next-report">{nextReportText(work.next_report_date)}</b>입니다.</>
               )}
             </p>
+            {/* 513 — 시작일이 지났는데 아직 예정인 내 과제. 상태는 팀장이 바꾼다 — 알리기만 */}
+            {work.projects.some((item) => item.start_overdue) && (
+              <p className="hint warn-text" data-testid="my-start-overdue">
+                시작일이 지났는데 아직 <b>예정</b>인 과제: {work.projects.filter((item) => item.start_overdue).map((item) => `${item.title}(${item.start_date})`).join(", ")}
+                {" "}— 시작했으면 팀장에게 알려 주세요(상태는 팀장이 바꿉니다).
+              </p>
+            )}
             {work.projects.length === 0 ? (
               <p className="muted">지금 맡은 진행 과제가 없습니다 — <a href={listLink({ owner: work.name, year: "all" })}>지난 과제까지 보기 →</a></p>
             ) : (

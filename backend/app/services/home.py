@@ -496,6 +496,20 @@ def _hold_review(conn: sqlite3.Connection, limit: int = 5) -> dict[str, Any]:
         for row in rows[:limit]]}
 
 
+def _start_due(conn: sqlite3.Connection, limit: int = 30) -> dict[str, Any]:
+    """513 — 시작일이 지났는데 아직 '예정'인 과제(시작일 다음 날부터). 상태는 자동으로 바꾸지 않는다 — 팀장이 확인하고
+    [진행 중으로] 또는 [시작일 미루기]. 연도를 따르지 않는다(지난해 과제라도 아직 예정이면 오늘 정할 일). 오래 지난 것 먼저."""
+    rows = conn.execute(
+        "SELECT id, title, start_date, CAST(julianday(app_today()) - julianday(start_date) AS INTEGER) AS days FROM project"
+        " WHERE status = 'planned' AND start_date IS NOT NULL AND start_date <> '' AND start_date < app_today()"
+        " ORDER BY start_date, id").fetchall()
+    items = []
+    for row in rows[:limit]:
+        owners = [o["name"] for o in conn.execute("SELECT name FROM project_owner WHERE project_id = ? ORDER BY position, name", (row["id"],))]
+        items.append({"id": row["id"], "title": row["title"], "start_date": row["start_date"], "days": row["days"], "owners": owners})
+    return {"total": len(rows), "items": items}
+
+
 def _owner_gaps(conn: sqlite3.Connection) -> tuple[list[dict], int]:
     """떠난 담당자가 그대로 남아 있는 **끝나지 않은** 과제 (TODO 122).
 
@@ -627,6 +641,8 @@ def summary(conn: sqlite3.Connection, year: str | None = None, period: str | Non
             "open_tasks": _open_tasks(conn),
             # 347 — 재검토일이 지난 보류 과제
             "hold_review": _hold_review(conn),
+            # 513 — 시작일이 지난 예정 과제(자동으로 바꾸지 않고 팀장이 [진행 중으로] · [시작일 미루기])
+            "start_due": _start_due(conn),
             # 365 — 답하지 않은 팀원의 완료 · 보류 요청
             "member_requests": _member_requests(conn),
             # 다가오는 팀원 일정 · 지난 예정 확인 (TODO 221) — 역량 기록의 예정

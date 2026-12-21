@@ -8503,6 +8503,31 @@ async function main() {
     }
   });
 
+  await check("513 — 시작일이 지난 예정 과제: 홈에 알림, 골라서 [진행 중으로](진행일지에 상태 줄) · [시작일 미루기]", async () => {
+    const a = await api.post("/api/projects", { title: "513 시작일 지난 예정 가", status: "planned", start_date: "2026-10-05", owners: ["김서연"] });
+    const b = await api.post("/api/projects", { title: "513 시작일 지난 예정 나", status: "planned", start_date: "2026-10-12" });
+    await go("#/");
+    const box = page.locator("[data-testid=home-start-due]");
+    await box.waitFor({ timeout: 8000 });
+    const text = await box.innerText();
+    expect(text.includes("513 시작일 지난 예정 가") && text.includes("15일 지남") && text.includes("김서연"), `상자: ${text.slice(0, 200)}`);
+    equal((await api.get(`/api/projects/${a.id}`)).status, "planned", "저절로 바뀌지 않는다");
+    await box.locator("li", { hasText: "513 시작일 지난 예정 가" }).locator("input[type=checkbox]").check();
+    await box.locator("[data-testid=start-due-go]").click();
+    await page.waitForFunction(() => !document.querySelector("[data-testid=home-start-due]")?.innerText.includes("513 시작일 지난 예정 가"), null, { timeout: 8000 });
+    equal((await api.get(`/api/projects/${a.id}`)).status, "in_progress", "진행 중으로");
+    const rows = await api.get(`/api/projects/${a.id}/entries`);
+    expect((rows.items ?? rows).some((e) => e.title.startsWith("(상태) 예정 →")), "진행일지에 상태 줄");
+    // [시작일 미루기]
+    const line = box.locator("li", { hasText: "513 시작일 지난 예정 나" });
+    await line.locator("[data-testid=start-due-move]").click();
+    await line.locator("[data-testid=start-due-date]").fill("2026-11-09");
+    await line.locator("[data-testid=start-due-save]").click();
+    await page.waitForFunction(() => !(document.querySelector("[data-testid=home-start-due]")?.innerText ?? "").includes("513 시작일 지난 예정 나"), null, { timeout: 8000 });
+    equal((await api.get(`/api/projects/${b.id}`)).start_date, "2026-11-09", "시작일을 미룸");
+    equal((await api.get(`/api/projects/${b.id}`)).status, "planned", "상태는 그대로 예정");
+  });
+
   await check("편집기 [미리보기 접기]가 듣고(493), 머리는 주 단추 + [⋯] 메뉴 · 일지 카드는 올리면 아이콘 단추(494)", async () => {
     await go(`#/projects/${seeded.projectA}`);
     // 494 — 과제 머리: [⋯]를 열어야 [이 과제로 새 과제] · [삭제](맨 아래 빨간 글)

@@ -4720,3 +4720,9 @@ li.entry .entry-date { word-break: keep-all; }
 /* 504 — 고르는 목록을 1.5배로(이름이 줄바꿈되지 않게). 머리 오른쪽에 있으므로 오른쪽 끝에 맞춰 왼쪽으로 펼친다 */
 .home-head .quick-entry .project-picker-list { left: auto; right: 0; width: min(690px, 92vw); max-height: 480px; }
 .quick-entry-label { font-size: var(--fs-sm); color: var(--muted); }
+/* 513 — 시작일이 지난 예정 과제 */
+.start-due-actions { display: flex; align-items: center; gap: 10px; margin: 4px 0; flex-wrap: wrap; }
+.home-start-due li { flex-wrap: wrap; }
+.home-start-due input[type="checkbox"] { width: auto; flex: none; }
+.start-due-move { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.start-due-move input[type="date"] { width: auto; }
