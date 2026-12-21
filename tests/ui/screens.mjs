@@ -8503,6 +8503,31 @@ async function main() {
     }
   });
 
+  await check("514 B2 · B5 — 지운 일지 주소는 안내 한 줄, 옮긴 일지 주소는 옮겨 간 과제로 · 담당과 역할 줄 [지우기]", async () => {
+    // B2 — 옛 링크: 지운 일지
+    const made = await api.post(`/api/projects/${seeded.projectA}/entries`, { title: "514 지울 일지", body: "본문" });
+    await api.delete(`/api/entries/${made.id}`);
+    await go(`#/projects/${seeded.projectA}?entry=${made.id}`);
+    await page.locator("[data-testid=entry-missing]").waitFor({ timeout: 8000 });
+    expect((await page.locator("[data-testid=entry-missing]").innerText()).includes("지운 일지"), "지운 일지 안내");
+    // B2 — 옛 링크: 다른 과제로 옮긴 일지(같은 번호가 다른 과제에 있으면 그리로)
+    const moving = await api.post(`/api/projects/${seeded.projectA}/entries`, { title: "514 옮길 일지", body: "본문" });
+    const moved = await api.post(`/api/entries/${moving.id}/move`, { project_id: seeded.projectB });
+    await go(`#/projects/${seeded.projectA}?entry=${moved.id}`);
+    await page.waitForFunction((pid) => location.hash.startsWith(`#/projects/${pid}`), seeded.projectB, { timeout: 8000 });
+    // B5 — 담당과 역할 줄 지우기(확인창은 시험 틀이 받는다)
+    const p = await api.post("/api/projects", { title: "514 담당 빼기", status: "in_progress", owners: ["김서연", "박도윤"] });
+    await go(`#/projects/${p.id}`);
+    const rows = page.locator("[data-contributions] [data-testid=contrib-remove]");
+    await rows.first().waitFor({ timeout: 8000 });
+    equal(await rows.count(), 2, "줄마다 [지우기]");
+    await rows.nth(1).click();
+    await page.waitForFunction(async (id) => (await (await fetch(`/api/projects/${id}`)).json()).owners.length === 1, p.id, { timeout: 8000 });
+    const after = await api.get(`/api/projects/${p.id}`);
+    equal(after.owners.join(","), "김서연", "담당자에서도 빠짐");
+    equal(after.contributions.map((r) => r.name).join(","), "김서연", "예전 담당으로도 남지 않음");
+  });
+
   await check("514 B1 — 인쇄는 문서 모양: 머리글 · 걸러 본 조건 한 줄 · 메뉴 · 거르기 칸 · 단추 없음 · 넓은 표는 가로 용지 · 쪽 여백", async () => {
     await go("#/projects?year=all");
     await page.locator(".project-table, table").first().waitFor({ timeout: 8000 });
