@@ -882,7 +882,7 @@ function BulkBar({ meta, ids, onDone, onClear }: { meta: Meta; ids: string[]; on
       <button disabled={busy || !ready} onClick={() => void apply()} className={action === "archive" ? "danger" : undefined}>
         {busy ? "바꾸는 중…" : "적용"}
       </button>
-      <button className="ghost small" onClick={onClear}>고름 풀기</button>
+      <button className="ghost" onClick={onClear}>선택 해제</button>
       {action === "status" && <span className="hint">상태를 바꾸면 과제마다 진행일지에 한 줄이 남습니다</span>}
     </div>
   );

@@ -127,29 +127,34 @@ export default function ContributionsCard({
                 <span className={hasRetro(row) ? "retro-state retro-written" : "retro-state retro-missing"}>
                   {hasRetro(row) ? <><Ico i={Check} />회고 있음</> : "회고 비어 있음"}
                 </span>
-                {/* 463 — data-write 를 떼었다: 읽기 전용 화면(넘겨준 과제)에서도 내 줄의 [적기]가 서야 한다. 누가 보나는 canEdit 이 정한다 */}
-                {canEdit(row.name) && editing !== row.name && (
-                  <button className="ghost" onClick={() => setEditing(row.name)}>
-                    {hasRetro(row) || row.role || row.part || row.skills.length > 0 || (row.milestones?.length ?? 0) > 0 ? "고치기" : "적기"}
-                  </button>
-                )}
-                {/* 514 B5 — 잘못 넣은 사람 · 역할이 없던 사람을 흔적 없이(팀장 · 관리자만). 숨기는 것은 편의 — 막는 것은 서버 */}
-                {isManager(me) && !isReadonly() && editing !== row.name && (
-                  <button className="link-button contrib-remove" data-testid="contrib-remove"
-                    onClick={async () => {
-                      const written = hasRetro(row) || row.role || row.part || row.skills.length > 0;
-                      const msg = row.current
-                        ? `${row.name} 님을 담당자에서 빼고 이 줄을 지웁니다 — "예전 담당" 으로도 남지 않습니다.`
-                        : `${row.name} 님의 "예전 담당" 줄을 지웁니다.`;
-                      if (!window.confirm(msg + (written ? "\n적어 둔 역할 · 맡은 부분 · 회고도 함께 없어집니다." : "") + "\n\n계속할까요?")) return;
-                      try {
-                        const saved = await api.removeContribution(project.id, row.name, project.updated_at ?? undefined);
-                        notifyInfo(`${row.name} 님을 담당과 역할에서 뺐습니다.`);
-                        onSaved(saved);
-                      } catch (err) {
-                        notifyError((err as Error).message);
-                      }
-                    }}>지우기</button>
+                {/* 515 — [고치기] · [지우기]는 한 묶음으로 마지막 칸에([지우기]가 여섯째 칸이 되어 줄 아래로 밀리던 것) */}
+                {editing !== row.name && (canEdit(row.name) || (isManager(me) && !isReadonly())) && (
+                  <span className="contrib-actions">
+                    {/* 463 — data-write 를 떼었다: 읽기 전용 화면(넘겨준 과제)에서도 내 줄의 [적기]가 서야 한다. 누가 보나는 canEdit 이 정한다 */}
+                    {canEdit(row.name) && editing !== row.name && (
+                      <button className="ghost" onClick={() => setEditing(row.name)}>
+                        {hasRetro(row) || row.role || row.part || row.skills.length > 0 || (row.milestones?.length ?? 0) > 0 ? "고치기" : "적기"}
+                      </button>
+                    )}
+                    {/* 514 B5 — 잘못 넣은 사람 · 역할이 없던 사람을 흔적 없이(팀장 · 관리자만). 숨기는 것은 편의 — 막는 것은 서버 */}
+                    {isManager(me) && !isReadonly() && editing !== row.name && (
+                      <button className="ghost contrib-remove" data-testid="contrib-remove"
+                        onClick={async () => {
+                          const written = hasRetro(row) || row.role || row.part || row.skills.length > 0;
+                          const msg = row.current
+                            ? `${row.name} 님을 담당자에서 빼고 이 줄을 지웁니다 — "예전 담당" 으로도 남지 않습니다.`
+                            : `${row.name} 님의 "예전 담당" 줄을 지웁니다.`;
+                          if (!window.confirm(msg + (written ? "\n적어 둔 역할 · 맡은 부분 · 회고도 함께 없어집니다." : "") + "\n\n계속할까요?")) return;
+                          try {
+                            const saved = await api.removeContribution(project.id, row.name, project.updated_at ?? undefined);
+                            notifyInfo(`${row.name} 님을 담당과 역할에서 뺐습니다.`);
+                            onSaved(saved);
+                          } catch (err) {
+                            notifyError((err as Error).message);
+                          }
+                        }}>지우기</button>
+                    )}
+                  </span>
                 )}
               </div>
               {row.skills.length > 0 && editing !== row.name && (

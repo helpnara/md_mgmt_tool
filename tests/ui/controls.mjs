@@ -42,6 +42,14 @@ if (draft && draft.id) await call("POST", `/api/reports/${draft.id}/freeze`);
 const draft2 = await call("POST", `/api/projects/${ids[0]}/reports/draft`, { report_date: "2026-11-10", audience: "팀 주간회의" });
 for (let i = 0; i < 5; i++) await call("POST", "/api/intakes", { title: i === 0 ? "접수 — 생산 라인 비전 검사 불량 오검출 개선 요청 (품질팀 · 2공장 · 긴급)" : `접수 ${i + 1}` });
 const intakes = await call("GET", "/api/intakes");
+// 516 — 고른 상태를 열 자료: 메일 초안 둘 · 시작일 지난 예정 과제 하나
+for (const [i, subject] of ["메일 초안 높이 점검 — 측정 결과 공유", "메일 초안 높이 점검 — 회의 안내"].entries()) {
+  const eml = [`From: tester${i}@example.com`, "To: leader@example.com", `Subject: =?UTF-8?B?${Buffer.from(subject, "utf-8").toString("base64")}?=`,
+    `Date: ${new Date().toUTCString()}`, `Message-ID: <ctl-${i}-${Date.now()}@example.com>`, "MIME-Version: 1.0", "Content-Type: text/plain; charset=utf-8", "", "본문", ""].join("\r\n");
+  const form = new FormData(); form.append("file", new Blob([eml]), `ctl-${i}.eml`);
+  await fetch(`${BASE}/api/mail-drafts/import`, { method: "POST", body: form });
+}
+await call("POST", "/api/projects", { title: "시작일 지난 예정 과제(점검)", status: "planned", start_date: "2026-01-05", owners: [names[0]] });
 for (let i = 0; i < 4; i++) await call("POST", "/api/activities", { person: names[(i + 2) % 8], kind: "education", title: `다가오는 교육 ${i} — 품질 데이터 분석 실무`, date: `2026-11-${String(20 + i).padStart(2, "0")}` });
 for (let i = 0; i < 16; i++) await call("POST", "/api/activities", { person: names[i % 8], kind: i % 3 ? "education" : "seminar", title: i % 4 ? `교육 ${i}` : "스마트 팩토리 데이터 분석 실무 과정 (심화 · 3일)", date: i < 3 ? `2026-11-${String(15 + i).padStart(2, "0")}` : `2026-${String(1 + (i % 10)).padStart(2, "0")}-1${i % 9}`, hours: i % 2 ? 8 : null, host: "한국생산성본부" });
 await call("PUT", `/api/projects/${ids[0]}/contributions/${encodeURIComponent(names[0])}`, { role: "주관", part: "판정 기준 정리 — 고온 고압 설비의 장시간 운전 조건 비교", did: "- 불량 유형 재분류\n- 두 단계 판정 설계", result: "재검 월 30건 → 12건", skills: ["이미지 판정", "Python"] });
@@ -62,7 +70,7 @@ const AUDIT = () => {
   const modal = document.querySelector(".modal-backdrop");
   const scope = modal ? [modal] : [document.querySelector("main"), document.querySelector(".app-header")].filter(Boolean);
   const SMALL = ".dash-fold, .dash-mini, .precheck-choice, button.small, .button-like.small, .copy-table, .button-link, .chip, .stat-chip, .dash-chip, .search-chip, .people-pill, .gap-chip, .like-button, .like-count";   // 514 B4 — 👍 는 틀 없는 작은 반응 단추(작게 28)
-  const SKIP = ".report-open, .report-peek-row, .entry-fold, .ts-kpi, .dict-line, .star-toggle, [role=tab], .view-tab, .skills-tabs button, .tabs button, .sort-button, .linkish, .link-button, .textlink, .md-toolbar button, .ts-map *, .rm-track *, .month-hit, .tag-pick, .star, button.plain, .dict-row, summary, .nav a, .brand, .entry-toggle, .explain-toggle";
+  const SKIP = ".report-open, .report-peek-row, .entry-fold, .mail-item-open, .ts-kpi, .dict-line, .star-toggle, [role=tab], .view-tab, .skills-tabs button, .tabs button, .sort-button, .linkish, .link-button, .textlink, .md-toolbar button, .ts-map *, .rm-track *, .month-hit, .tag-pick, .star, button.plain, .dict-row, summary, .nav a, .brand, .entry-toggle, .explain-toggle";
   const CTRL = "button, select, input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]), a.button-like";
   const out = [];
   const seen = new Set();
@@ -153,6 +161,20 @@ for (const width of (process.env.WIDTHS || "1440").split(",").map(Number)) {
   for (const button of await page.getByRole("button", { name: "펼치기" }).all()) await button.click().catch(() => {});
   await page.waitForTimeout(300);
   for (const f of await page.evaluate(AUDIT)) all.push({ width, route: "experience-import+미리보기", ...f });
+  // 516 — 고른 상태 · 펼친 상태(전에는 열지 않아 고른 메일 막대의 [⋯] 높이를 놓쳤다)
+  const states = [
+    ["mail+메일 고름", "#/mail", async () => { await page.locator("[data-testid=mail-item] input[type=checkbox]").first().check(); }],
+    ["mail+고름+⋯", "#/mail", async () => { await page.locator("[data-testid=mail-item] input[type=checkbox]").first().check(); await page.locator("[data-testid=mail-bulk-more]").click(); }],
+    ["mail+초안 열기", "#/mail", async () => { await page.locator("[data-testid=mail-item] .mail-item-open").first().click(); }],
+    ["projects+과제 고름", "#/projects?year=all", async () => { await page.locator("input[aria-label$=\" 고르기\"]:not([data-testid=pick-all])").first().check(); }],
+    ["home+시작일 지난 예정", "#/", async () => { await page.locator("[data-testid=home-start-due] li input[type=checkbox]").first().check(); await page.locator("[data-testid=start-due-move]").first().click(); }],
+  ];
+  for (const [name, hash, act] of states) {
+    await page.goto(`${BASE}/${hash}`); await page.reload(); await page.waitForTimeout(1300);
+    try { await act(); } catch { all.push({ width, route: name, kind: "상태못엶", where: name }); continue; }
+    await page.waitForTimeout(500);
+    for (const f of await page.evaluate(AUDIT)) all.push({ width, route: name, ...f });
+  }
   await page.close();
 }
 const key = (f) => `${f.kind}|${f.route}|${f.where}|${f.text ?? ""}`;

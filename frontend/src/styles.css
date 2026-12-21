@@ -2454,12 +2454,13 @@ body.readonly .meeting-panel input[type="checkbox"] { pointer-events: none; }
 .contrib-row { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; }
 .contrib-row.former { background: var(--surface-alt, var(--neutral-0)); }
 /* 한 줄 — 이름 · 역할 · 맡은 부분(남는 폭) · 기간 · 회고 · 단추. 왼쪽 단(600px 남짓)에서도 줄이 접히지 않게 칸으로 */
-.contrib-main { display: grid; grid-template-columns: 96px 52px minmax(0, 1fr) 84px 60px; align-items: center; gap: 2px 12px; font-size: var(--fs-xs); }
+.contrib-main { display: grid; grid-template-columns: 96px 52px minmax(0, 1fr) 84px auto; align-items: center; gap: 2px 12px; font-size: var(--fs-xs); }
 /* 기간은 둘째 줄(역할 아래부터) — 끝난 과제는 "시작 ~ 끝" 이 길어 맡은 부분 칸을 눌렀다 (TODO 239) */
 .contrib-main .contrib-period { grid-column: 2 / 5; grid-row: 2; font-size: var(--fs-xs); }
 .contrib-name a { color: inherit; text-decoration: none; }
 .contrib-name a:hover { color: var(--accent-strong); text-decoration: underline; }
-.contrib-main > button { justify-self: end; }
+.contrib-main > button, .contrib-main > .contrib-actions { justify-self: end; }
+.contrib-actions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; }   /* 515 */
 .contrib-name { font-weight: 600; display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .contrib-part { min-width: 0; overflow-wrap: anywhere; }
 .contrib-period { color: var(--muted-strong); white-space: nowrap; }
@@ -2481,7 +2482,7 @@ body.readonly .meeting-panel input[type="checkbox"] { pointer-events: none; }
 .outcome-label { flex: 1 1 100%; }
 @media (max-width: 900px) {
   .contrib-retro, .contrib-retro-fields { grid-template-columns: 1fr; }
-  .contrib-main { grid-template-columns: minmax(70px, auto) 52px minmax(0, 1fr) 60px; }
+  .contrib-main { grid-template-columns: minmax(70px, auto) 52px minmax(0, 1fr) auto; }
   .contrib-main .retro-state { grid-column: 2 / 4; grid-row: 3; }
   .contrib-main .contrib-period { grid-column: 2 / 4; }
 }
@@ -4643,6 +4644,7 @@ main h1, main h2, main h3 { letter-spacing: -0.015em; }
 /* 494 — [⋯] 더 보기 메뉴(머리 · 편집기): 주 단추만 밖에, 나머지는 메뉴 — 삭제는 맨 아래 구분선 뒤 빨간 글 */
 .more-menu { position: relative; display: inline-flex; }
 .more-menu-button { min-width: var(--control-h); padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; }
+.more-menu-button.small { min-width: var(--control-h-sm); height: var(--control-h-sm); min-height: var(--control-h-sm); padding: 0 8px; }   /* 516 */
 .more-menu-panel { position: absolute; right: 0; top: calc(100% + 4px); z-index: var(--z-dropdown); min-width: 200px; padding: 4px;
   display: flex; flex-direction: column; gap: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-3); }
 .more-menu-panel button, .more-menu-panel .export-menu > button { justify-content: flex-start; text-align: left; width: 100%; border-color: transparent; background: transparent; white-space: nowrap; }
@@ -4728,8 +4730,9 @@ li.entry .entry-date { word-break: keep-all; }
 .home-start-due input[type="checkbox"] { width: auto; flex: none; }
 .start-due-move { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .start-due-move input[type="date"] { width: auto; }
-/* 514 B5 — 담당과 역할 줄 지우기: 조용한 붉은 글자 */
-.link-button.contrib-remove { color: var(--danger); margin-left: 6px; }
+/* 514 B5 · 515 — 담당과 역할 줄 [지우기]: [고치기]와 같은 단추, 글자만 붉게 */
+button.ghost.contrib-remove { color: var(--danger); }
+button.ghost.contrib-remove:hover:not(:disabled) { color: var(--danger); border-color: var(--danger); }
 
 /* ═════════════════════════════════════════════════════════════════════════════
    514 B1(느린 가족 36 벤치마킹) — 인쇄: 화면을 그대로 찍지 않고 **문서로** 다시 짠다.

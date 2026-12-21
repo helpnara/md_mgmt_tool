@@ -7,13 +7,15 @@ import { MoreHorizontal } from "lucide-react";
  * 삭제처럼 위험한 것은 맨 아래 구분선 뒤(`danger` 칸)에 둔다. 메뉴 안 단추를 누르면 메뉴가 닫힌다.
  * `writeOnly` — 안의 단추가 모두 쓰기용이면 [⋯]에도 같은 속성을 붙여 읽기 전용 화면에서 빈 메뉴가 서지 않게.
  */
-export default function MoreMenu({ children, danger, label = "더 보기", writeOnly = false, ownerOnly = false, testId = "more-menu" }: {
+export default function MoreMenu({ children, danger, label = "더 보기", writeOnly = false, ownerOnly = false, testId = "more-menu", small = false }: {
   children?: ReactNode;
   danger?: ReactNode;
   label?: string;
   writeOnly?: boolean;
   ownerOnly?: boolean;
   testId?: string;
+  /** 516 — 작은 단추 줄(28)에 놓일 때. 기본은 일반 높이(36) */
+  small?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -27,7 +29,7 @@ export default function MoreMenu({ children, danger, label = "더 보기", write
   }, [open]);
   return (
     <div className="more-menu" ref={box}>
-      <button type="button" className="ghost more-menu-button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open}
+      <button type="button" className={small ? "ghost small more-menu-button" : "ghost more-menu-button"} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open}
         data-testid={testId} {...(writeOnly ? { "data-write": true } : {})} {...(ownerOnly ? { "data-owner-only": true } : {})}
         onClick={() => setOpen((value) => !value)}>
         <MoreHorizontal size={18} aria-hidden="true" />

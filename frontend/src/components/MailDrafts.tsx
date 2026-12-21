@@ -325,7 +325,7 @@ export default function MailDrafts({ query }: { query: string }) {
                   onClick={() => void bulkDecide("ignored")}>관련 없음으로 지우기</button>
                 <button type="button" className="ghost small" data-testid="mail-bulk-later" onClick={() => void bulkDecide("later")}>나중에</button>
                 </>)}
-                <MoreMenu label="선택한 메일 더 보기" testId="mail-bulk-more">
+                <MoreMenu small label="선택한 메일 더 보기" testId="mail-bulk-more">
                   <button type="button" className="ghost" data-testid="mail-bulk-same-sender" onClick={pickSameSender}>같은 보낸 사람 메일도 선택</button>
                   <button type="button" className="ghost" data-testid="mail-bulk-mute" onClick={() => void muteSenders()}>보낸 사람 차단(앞으로 바로 관련 없음)</button>
                   <button type="button" className="ghost" onClick={() => setChecked(new Set())}>선택 해제</button>

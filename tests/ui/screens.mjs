@@ -8521,6 +8521,12 @@ async function main() {
     const rows = page.locator("[data-contributions] [data-testid=contrib-remove]");
     await rows.first().waitFor({ timeout: 8000 });
     equal(await rows.count(), 2, "줄마다 [지우기]");
+    // 515 — [지우기]는 [고치기] 바로 오른쪽, 같은 줄 · 같은 높이
+    const pos = await page.locator("[data-contributions] .contrib-actions").first().evaluate((box) => {
+      const [edit, del] = [...box.querySelectorAll("button")].map((b) => b.getBoundingClientRect());
+      return { sameRow: Math.abs(edit.top - del.top) < 2, right: del.left > edit.right, gap: Math.round(del.left - edit.right), h: [Math.round(edit.height), Math.round(del.height)] };
+    });
+    expect(pos.sameRow && pos.right && pos.gap <= 12 && pos.h[0] === pos.h[1], `[고치기] 옆 [지우기]: ${JSON.stringify(pos)}`);
     await rows.nth(1).click();
     await page.waitForFunction(async (id) => (await (await fetch(`/api/projects/${id}`)).json()).owners.length === 1, p.id, { timeout: 8000 });
     const after = await api.get(`/api/projects/${p.id}`);

@@ -81,7 +81,7 @@ export default function StartDueBox({ data, onChanged }: { data: StartDue; onCha
               <span className="start-due-move">
                 <input type="date" value={moving.date} min={tomorrow} aria-label="새 시작일" data-testid="start-due-date"
                   onChange={(e) => setMoving({ id: item.id, date: e.target.value })} />
-                <button type="button" className="ghost small" disabled={busy || !moving.date} data-testid="start-due-save" onClick={() => void postpone()}>미루기</button>
+                <button type="button" className="ghost" disabled={busy || !moving.date} data-testid="start-due-save" onClick={() => void postpone()}>미루기</button>
                 <button type="button" className="link-button" onClick={() => setMoving(null)}>그만두기</button>
               </span>
             ) : (
