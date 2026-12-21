@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -613,6 +614,62 @@ app.include_router(notices.router)  # 팀 전체 일정 · 공지 (TODO 432)
 app.include_router(llm.router)  # 사내 LLM 연동 시험 (TODO 471)
 app.include_router(mailbox.router)  # 메일 서버 연결 시험 (TODO 475)
 app.include_router(mail_drafts.router)  # 메일 초안함 (TODO 477)
+
+# ── 514 C2(느린 가족 48 벤치마킹) — 보안 머리글 ─────────────────────────────────────────────────────
+# 글(마크다운)에는 HTML 을 넣지 못하게 이미 막고 있지만(첫째 막), 그 막이 뚫려도 끼워 넣은 스크립트가 돌지 않게 하는 둘째 막(CSP).
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",          # 바깥 링크를 눌러도 이 주소(과제 번호 · 찾은 말)가 따라가지 않게
+    "Content-Security-Policy": "",             # _content_policy() 가 채운다
+}
+_POLICY: dict[str, str] = {}
+
+
+def _content_policy() -> str:
+    """무엇을 어디서 불러올 수 있나. 스크립트는 **이 서버의 파일**과 화면 파일(index.html)에 끼워 넣은 토막(해시)만 —
+    'unsafe-inline' · 'unsafe-eval' 없음. 화면이 요소마다 style 속성을 써서 style 은 'unsafe-inline'.
+    그림은 이 서버 · 붙여 넣은 그림(data · blob) · 글에 적힌 바깥 그림(https). 바깥으로 보내기 · 끼워 넣기는 이 서버뿐이거나 없음."""
+    index = FRONTEND_DIST / "index.html"
+    try:
+        stamp = str(index.stat().st_mtime_ns)
+    except OSError:
+        stamp = ""
+    if _POLICY.get("stamp") != stamp:
+        import base64
+        import hashlib
+
+        try:
+            page = index.read_text(encoding="utf-8")
+        except OSError:
+            page = ""
+        hashes = " ".join("'sha256-" + base64.b64encode(hashlib.sha256(body.encode("utf-8")).digest()).decode() + "'"
+                          for body in re.findall(r"<script>(.*?)</script>", page, flags=re.S))
+        _POLICY["stamp"] = stamp
+        _POLICY["value"] = "; ".join([
+            "default-src 'self'",
+            f"script-src 'self'{' ' + hashes if hashes else ''}",
+            "style-src 'self' 'unsafe-inline'",
+            "img-src 'self' data: blob: https:",
+            "font-src 'self' data:",
+            "connect-src 'self'",
+            "media-src 'self' blob:",
+            "object-src 'none'",
+            "frame-src 'none'",
+            "worker-src 'self' blob:",
+            "base-uri 'self'",
+            "form-action 'self'",
+            "frame-ancestors 'none'",
+        ])
+    return _POLICY["value"]
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    for key, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(key, value or _content_policy())   # 첨부의 sandbox CSP(204 ㉒)는 그대로 둔다
+    return response
+
 
 if FRONTEND_DIST.exists():
     @app.get("/assets/{name}")

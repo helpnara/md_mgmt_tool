@@ -1,4 +1,5 @@
 import TitleIcon from "./TitleIcon";
+import { formatDateTime } from "../util";
 import { CalendarClock, ClipboardCheck, Flag, FolderKanban, ListChecks, MessageSquare } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api } from "../api";
@@ -319,7 +320,7 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
                   <li key={`r${item.id}`}>
                     <span className="tag tag-ok">보고 확정</span>
                     <a href={projectLink(item.project_id, { report: item.id })}>{item.project_title}</a>
-                    <span className="muted">{item.report_date} 보고 · {item.frozen_at} 확정</span>
+                    <span className="muted">{item.report_date} 보고 · {formatDateTime(item.frozen_at)} 확정</span>
                   </li>
                 ))}
                 {/* 427 — 팀장 쪽이 내 과제를 고친 것 */}

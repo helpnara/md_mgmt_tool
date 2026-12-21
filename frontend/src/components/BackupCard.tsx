@@ -3,7 +3,7 @@ import { api } from "../api";
 import type { BackupStatus } from "../types";
 import { formatBytes } from "../upload";
 import FolderPicker from "./FolderPicker";
-import { useEditedUnsaved } from "../util";
+import { useEditedUnsaved, formatDateTime } from "../util";
 import { numberProblem } from "../inputRules";
 import { enterToSave } from "./enterSave";
 import CardIntro from "./CardIntro";
@@ -225,7 +225,7 @@ export default function BackupCard() {
 
       {status && status.last && (
         <p className="hint">
-          마지막 시도 {status.last.at}{" "}
+          마지막 시도 {formatDateTime(status.last.at)}{" "}
           {status.last.ok ? (
             <span className="backup-ok">
               성공 · {status.last.file}

@@ -10,7 +10,7 @@ import { hasDraft } from "../unsaved";
 import { PencilBadge } from "../presence";
 import type { Entry } from "../types";
 import { formatBytes } from "../upload";
-import { stampLine } from "../util";
+import { stampLine, formatDateTime } from "../util";
 import EntryEditor from "./EntryEditor";
 import MoveEntryDialog from "./MoveEntryDialog";
 import { projectLink } from "../nav";
@@ -300,7 +300,7 @@ export default function ProjectTimeline({ v }: { v: DetailView }) {
         <ul className="moved-trail" data-testid="moved-trail">
           {project!.moved_entries!.map((item, index) => (
             <li key={`${item.to}-${item.date}-${index}`}>
-              → {item.date} · {item.title} — 옮겨 간 과제: <a href={projectLink(item.to)}>{item.to} {item.to_title}</a> ({item.at} 옮김)
+              → {item.date} · {item.title} — 옮겨 간 과제: <a href={projectLink(item.to)}>{item.to} {item.to_title}</a> ({formatDateTime(item.at)} 옮김)
             </li>
           ))}
         </ul>

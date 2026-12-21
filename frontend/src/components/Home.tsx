@@ -11,7 +11,7 @@ import { api } from "../api";
 import { attempt, notifyError, notifyInfo } from "../notify";
 import type { TeamNotice, ActivityBrief, BackupStatus, EditDiff, EditItem, TeamReminders, Home as HomeData, RetroDue, HomeSlice, Meta, StatusInfo } from "../types";
 import { listLink, personLink, projectLink, screenLink, useAddressBar } from "../nav";
-import { cellEffect, DASH, effectNumber, sinceText, sumBy, useLatest } from "../util";
+import { cellEffect, DASH, effectNumber, sinceText, sumBy, useLatest, formatDateTime } from "../util";
 import LoadError from "./LoadError";
 import CopyTableButton from "./CopyTableButton";
 import TotalRow from "./TotalRow";
@@ -321,7 +321,7 @@ function SliceTable({
 function backupWarning(status: BackupStatus | null): string | null {
   if (!status || !status.enabled) return null;
   if (!status.reachable) return "폴더에 닿지 않습니다 — 네트워크 드라이브가 끊겼거나 폴더가 사라졌을 수 있습니다.";
-  if (status.last && !status.last.ok) return `마지막 시도가 실패했습니다 (${status.last.at.slice(0, 16)}).`;
+  if (status.last && !status.last.ok) return `마지막 시도가 실패했습니다 (${formatDateTime(status.last.at)}).`;
   if (status.last && status.last.ok) {
     const hours = (Date.now() - new Date(status.last.at).getTime()) / 36e5;
     if (hours > status.every_hours * 2) {
