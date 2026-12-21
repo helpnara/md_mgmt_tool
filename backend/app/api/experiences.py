@@ -26,7 +26,6 @@ class ExperienceIn(BaseModel):
     person: str | None = None
     title: str | None = None
     project: str | None = None
-    project_text: str | None = None
     affiliation: str | None = None
     start: str | None = None
     end: str | None = None
@@ -45,7 +44,6 @@ class ExperienceIn(BaseModel):
     tools: list[str] | None = None
     quants: list[dict[str, Any]] | None = None
     evidences: list[dict[str, Any]] | None = None
-    related: list[str] | None = None
     materials: list[str] | None = None
     base_updated_at: str | None = None
 

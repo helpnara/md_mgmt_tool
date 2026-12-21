@@ -13,6 +13,7 @@ import { getMe, isMember } from "../me";
 import LoadError from "./LoadError";
 import ActivityForm from "./ActivityForm";
 import ActivityFiles from "./ActivityFiles";
+import { renderMarkdown } from "../markdown";
 import type { ActivityFile } from "../types";
 import MeetingPanel from "./MeetingPanel";
 import TotalRow from "./TotalRow";
@@ -36,6 +37,8 @@ import LeftTag from "./LeftTag";
  */
 
 const ALL = "";
+/** 514 C1 — 이보다 짧은 메모는 펼쳐 둔다 */
+const BODY_SHORT = 200;
 const THIS_YEAR = String(new Date().getFullYear());
 const ALL_YEARS = "all";
 
@@ -368,6 +371,17 @@ export default function Skills({ meta, query }: { meta: Meta; query: string }) {
                 {shared && <b>{item.person} · </b>}
                 {item.takeaway}
               </p>
+            ),
+        )}
+        {/* 514 C1 — 메모(본문). 길면 접어 둔다 */}
+        {group.map(
+          (item) =>
+            Boolean(item.body?.trim()) && (
+              <details key={`b-${item.id}`} className="activity-body" open={(item.body ?? "").length <= BODY_SHORT && (item.body ?? "").split("\n").length <= 4}
+                data-testid="activity-body">
+                <summary>{shared ? `${item.person} · 메모` : "메모"}</summary>
+                <div className="markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(item.body ?? "") }} />
+              </details>
             ),
         )}
         {group.map(

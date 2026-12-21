@@ -176,6 +176,8 @@ export default function IntakeDetail({ intakeId, meta, back, onMetaChange, openD
                 {intake.leader_team && ` · ${intake.leader_team}`}
               </span>
               <span>접수 {intake.received_on ?? "—"}</span>
+              {/* 514 C1 — 등록자(색인에만 있던 값). 있을 때만 */}
+              {intake.created_by?.trim() && <span data-testid="intake-created-by">등록 {intake.created_by}</span>}
               {/* 465 — 검토 담당(팀장이 정함). 이 팀원은 팀원 PC 에서 검토기록 · 첨부 · 사전점검 · 요청 내용을 적는다 */}
               {(intake.reviewers ?? []).length > 0 && (
                 <span data-testid="intake-reviewers">

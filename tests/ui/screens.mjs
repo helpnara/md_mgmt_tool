@@ -10922,6 +10922,37 @@ async function main() {
     await api.delete("/api/errors");
   });
 
+  console.log("\n[514 C1] 입력값 정리 — 역량 기록 메모(본문) · 접수 등록자");
+  await check("514 C1 — 역량 기록의 메모(본문)가 카드에 보이고, 기록 창에 [메모(본문)] 칸이 있다", async () => {
+    const person = "권경락";
+    const made = await api.post("/api/activities", { person, date: "2026-05-12", title: "514 메모 기록", body: "**들은 것** 열처리" });
+    try {
+      await go(`#/skills?tab=records&person=${encodeURIComponent(person)}&year=all`);
+      const item = page.locator(".activity-list li", { hasText: "514 메모 기록" }).first();
+      await item.waitFor({ timeout: 8000 });
+      const body = item.locator('[data-testid="activity-body"]');
+      equal(await body.count(), 1, "메모 칸");
+      expect((await body.locator(".markdown strong").innerText()).includes("들은 것"), "마크다운으로 보임");
+      await item.getByRole("button", { name: "수정" }).first().click();
+      const field = page.locator('[data-testid="activity-body-field"] textarea');
+      await field.waitFor({ timeout: 8000 });
+      equal(await field.inputValue(), "**들은 것** 열처리", "기록 창의 메모");
+      await page.locator(".activity-form").getByRole("button", { name: "취소" }).click();
+    } finally {
+      await fetch(`${BASE}/api/activities/${made.id}`, { method: "DELETE" });
+    }
+  });
+
+  await check("514 C1 — 접수 상세 머리에 등록자가 있으면 '등록 ○○○'", async () => {
+    const intake = await api.post("/api/intakes", { title: "514 등록자 접수" });
+    const detail = await api.get(`/api/intakes/${encodeURIComponent(intake.id)}`);
+    await go(`#/intakes/${encodeURIComponent(intake.id)}`);
+    await page.locator(".detail-header h1").waitFor({ timeout: 8000 });
+    const shown = page.locator('[data-testid="intake-created-by"]');
+    if (detail.created_by) expect((await shown.innerText()).includes(`등록 ${detail.created_by}`), "등록자 줄");
+    else equal(await shown.count(), 0, "등록자가 없으면 줄도 없음");
+  });
+
   console.log("\n[4] 화면 오류가 하나도 없었는가");
   await check("전체를 도는 동안 화면 오류가 없다", () => {
     equal(pageErrors.length, 0, `화면 오류: ${JSON.stringify(pageErrors.slice(0, 5), null, 1)}`);
