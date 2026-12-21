@@ -718,7 +718,7 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
           const key = item.key ?? `${item.name}|${item.at}`;
           const seen = isSeen(item);
           const open = editOpen[key];
-          const canDiff = Boolean(item.project_id) && item.action !== "진행일지 삭제" && item.action !== "업무 이력 파일 내보내기";
+          const canDiff = Boolean(item.project_id) && !item.gone && item.action !== "진행일지 삭제" && item.action !== "업무 이력 파일 내보내기";
           const href = item.project_id ? projectLink(item.project_id, changeLinkParams(item)) : item.intake_id ? screenLink(`intakes/${item.intake_id}`) : null;
           return (
             <li key={`${item.at}-${index}`} className={seen ? "edit-seen edit-line" : "edit-line"} data-testid="edit-line">
@@ -730,6 +730,9 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
               ) : (
                 <span className="edit-action">{item.action}{item.count > 1 ? ` ${item.count}번` : ""}</span>
               )}
+              {/* 514 B2 — 지운 일지 · 다른 과제에서 옮겨 온 일지 */}
+              {item.gone && item.action !== "진행일지 삭제" && <span className="muted edit-gone" data-testid="edit-gone">(지금은 지운 일지)</span>}
+              {item.moved_from && <span className="muted edit-moved" data-testid="edit-moved" title={`${item.moved_from} 에서 이 과제로 옮긴 일지입니다`}>({item.moved_from} 에서 옮겨 옴)</span>}
               {canDiff && (
                 <button type="button" className="ghost small" aria-expanded={Boolean(open)} onClick={() => toggleEditPreview(item)}>
                   바뀐 곳 {open ? "▴" : "▾"}

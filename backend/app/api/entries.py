@@ -114,6 +114,14 @@ def get_entry(entry_id: RowId, conn: sqlite3.Connection = Depends(get_db)) -> di
     return _serialize(conn, row)
 
 
+@router.get("/api/entries/{entry_id}/place")
+def entry_place(entry_id: int, conn: sqlite3.Connection = Depends(get_db)) -> dict:
+    """514 B2 — 이 번호의 일지가 지금 어느 과제에 있나(옛 링크가 다른 과제의 일지를 따라가게). 없으면 빈 값 — 404 가 아니다
+    (화면은 "지운 일지입니다" 를 알릴 뿐이라 오류로 남길 것이 없다)."""
+    row = conn.execute("SELECT id, project_id FROM entry WHERE id = ?", (entry_id,)).fetchone()
+    return {"id": row["id"], "project_id": row["project_id"]} if row else {"id": None, "project_id": None}
+
+
 @router.patch("/api/entries/{entry_id}")
 def update_entry(
     entry_id: RowId, payload: EntryUpdate, request: Request, conn: sqlite3.Connection = Depends(get_db)

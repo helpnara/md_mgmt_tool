@@ -410,6 +410,10 @@ export interface EditItem {
   first_real?: string;
   first_base?: string;
   key?: string;
+  /** 514 B2 — 가리키던 일지가 지금은 없다(지웠다). 일지로 잇지 않고 과제만 연다 */
+  gone?: boolean;
+  /** 514 B2 — 그 일지가 다른 과제로 옮겨 왔다(옮기기 · 이어쓰기) — 옮기기 전 과제 번호 */
+  moved_from?: string | null;
 }
 
 /** 팀원이 고친 곳 (TODO 305) — 고치기 전 보관본 ↔ 지금 */

@@ -9,6 +9,8 @@ import type { EditDiff, EditDiffLine, EditItem } from "../types";
 
 /** 과제 화면 주소에 싣는 값 — App 이 읽어 ProjectDetail 의 `changed` 로 넘긴다 */
 export function changeLinkParams(item: EditItem): Record<string, string | number | undefined> {
+  // 514 B2 — 지운 일지: "바뀐 곳" 을 짚을 일지가 없다 — 과제만 연다
+  if (item.gone && !item.entry_id) return {};
   return {
     chg: item.name,
     what: item.action,

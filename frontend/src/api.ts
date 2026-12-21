@@ -252,6 +252,8 @@ export const api = {
     return projectOptionsCache;
   },
   getProject: (id: string) => request<Project>(`/api/projects/${id}`),
+  /** 514 B2 — 이 번호의 일지가 지금 어느 과제에 있나(없으면 id null — 404 가 아니다). 옛 링크가 옮긴 일지를 따라간다 */
+  entryPlace: (id: number) => request<{ id: number | null; project_id: string | null }>(`/api/entries/${id}/place`),
   /** 353 — 여러 과제 한꺼번에(상태 · 그룹 · 태그 · 보고 불필요 · 보관) */
   bulkProjects: (payload: Record<string, unknown>) =>
     invalidating(request<{ done: string[]; failed: { id: string; error: string }[] }>("/api/projects/bulk", { method: "POST", body: JSON.stringify(payload) })),

@@ -22,7 +22,7 @@ import type { DetailView } from "./ProjectDetailState";
 /** 381 — 과제 상세의 한 조각(예전 ProjectDetail 본체에서 옮김). 동작은 그대로 */
 export default function ProjectTimeline({ v }: { v: DetailView }) {
   const {
-    projectId, meta, onMetaChange, changed, project, change, changeOn, entries, creatingEntry, setCreatingEntry, entrySeed, setEntrySeed, setDraftEntryId, editingEntryId, setEditingEntryId, setExpandedIds, expandAll, setExpandAll, entryFind, setEntryFind, onlyUnreported, setOnlyUnreported, highlightEntryId, load, editingNow, editGate, current, entryBase, needle, visibleEntries, latestReportBoundary, AUTO_OPEN, isOpen, collapsedCount, filesByEntry,
+    projectId, meta, onMetaChange, changed, project, change, changeOn, entries, creatingEntry, setCreatingEntry, entrySeed, setEntrySeed, setDraftEntryId, editingEntryId, setEditingEntryId, setExpandedIds, expandAll, setExpandAll, entryFind, setEntryFind, onlyUnreported, setOnlyUnreported, highlightEntryId, missingEntry, setMissingEntry, load, editingNow, editGate, current, entryBase, needle, visibleEntries, latestReportBoundary, AUTO_OPEN, isOpen, collapsedCount, filesByEntry,
   } = v;
   // 390 — [옮기기] 창을 연 일지
   const [moving, setMoving] = useState<Entry | null>(null);
@@ -289,6 +289,13 @@ export default function ProjectTimeline({ v }: { v: DetailView }) {
       </div>
 
       {/* 390 — 다른 과제로 옮긴 일지의 흔적 */}
+      {/* 514 B2 — 주소의 일지가 없다(지웠다): 머리 줄 아래 따로 한 줄 */}
+      {missingEntry && (
+        <p className="hint entry-missing" role="status" data-testid="entry-missing">
+          찾는 일지가 없습니다 — 지운 일지입니다.{" "}
+          <button type="button" className="linkish" onClick={() => setMissingEntry(false)}>닫기</button>
+        </p>
+      )}
       {(project?.moved_entries?.length ?? 0) > 0 && (
         <ul className="moved-trail" data-testid="moved-trail">
           {project!.moved_entries!.map((item, index) => (

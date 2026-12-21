@@ -25,8 +25,55 @@ def _file(at: datetime) -> Path:
     return get_settings().logs_dir / f"edits-{at.strftime('%Y-%m')}.jsonl"
 
 
+def entry_ref(conn: sqlite3.Connection, entry_id: int | None) -> dict[str, str]:
+    """514 B2(느린 가족 76) — 일지의 **바뀌지 않는 표**: 만든 시각 · 쓴 사람(md 머리 정보에 있어 옮기기 · 이어쓰기 · 이름 바꾸기 ·
+    색인 다시 만들기에도 그대로). 일지 번호(`entry.id`)는 색인이 매기는 번호라 다른 과제로 옮기거나 색인을 통째로 다시 만들면 바뀌고,
+    지운 일지의 번호는 다음 일지가 다시 받기도 한다 — 그래서 "팀원이 고친 것" 이 엉뚱한 과제 · 없는 일지로 이어졌다.
+    만든 시각이 없는 옛 파일은 과제 · 파일 자리를 남긴다."""
+    if not entry_id:
+        return {}
+    try:
+        row = conn.execute("SELECT project_id, rel_path, created_at, author FROM entry WHERE id = ?", (entry_id,)).fetchone()
+    except sqlite3.Error:
+        return {}
+    if row is None:
+        return {}
+    place = {"project": row["project_id"], "path": row["rel_path"]}
+    return {"created": row["created_at"], "author": row["author"] or "", **place} if row["created_at"] else place
+
+
+def locate(conn: sqlite3.Connection, entry_id: int | None, ref: dict | None) -> tuple[int, str] | None:
+    """기록에 남은 일지가 **지금** 어디 있나 — (일지 번호, 과제 번호). 지웠으면 None.
+    * 표(만든 시각)가 있으면 그것으로 — 옮겼어도 · 번호가 바뀌었어도 찾고, 같은 번호를 받은 다른 일지로 새지 않는다.
+      같은 초에 만든 것이 둘 이상이면 쓴 사람 → 같은 자리 → 같은 번호 순으로 고른다.
+    * 자리(과제 · 파일)만 남은 옛 파일 — 그 자리, 없으면 같은 과제의 같은 번호
+    * 표가 없는 옛 기록(514 전) — 번호 그대로"""
+    try:
+        if ref and ref.get("created"):
+            rows = conn.execute("SELECT id, project_id, rel_path, author FROM entry WHERE created_at = ?", (ref["created"],)).fetchall()
+            if not rows:
+                return None
+            best = max(rows, key=lambda row: ((row["author"] or "") == (ref.get("author") or ""),
+                                              (row["project_id"], row["rel_path"]) == (ref.get("project"), ref.get("path")),
+                                              row["id"] == entry_id))
+            return int(best["id"]), best["project_id"]
+        if ref and ref.get("path"):
+            row = conn.execute("SELECT id, project_id FROM entry WHERE project_id = ? AND rel_path = ?",
+                               (ref.get("project"), ref["path"])).fetchone()
+            if row is None and entry_id:
+                row = conn.execute("SELECT id, project_id FROM entry WHERE id = ? AND project_id = ?",
+                                   (entry_id, ref.get("project"))).fetchone()
+            return (int(row["id"]), row["project_id"]) if row else None
+        if entry_id:
+            row = conn.execute("SELECT id, project_id FROM entry WHERE id = ?", (entry_id,)).fetchone()
+            return (int(row["id"]), row["project_id"]) if row else None
+    except sqlite3.Error:
+        return None
+    return None
+
+
 def record(name: str, role: str, action: str, project_id: str | None, entry_id: int | None = None, target: str | None = None,
-           intake_id: str | None = None) -> None:
+           intake_id: str | None = None, ref: dict | None = None) -> None:
     now = clock.now()
     base = ""
     if action in ("진행일지 수정", "개요 수정", "역할 · 회고 수정"):
@@ -41,7 +88,8 @@ def record(name: str, role: str, action: str, project_id: str | None, entry_id: 
                        "project_id": project_id, "entry_id": entry_id,
                        "real": datetime.now().strftime("%Y-%m-%d_%H%M%S"), "base": base,
                        **({"target": target} if target else {}),
-                       **({"intake_id": intake_id} if intake_id else {})}, ensure_ascii=False)   # 465 — 접수 검토
+                       **({"intake_id": intake_id} if intake_id else {}),   # 465 — 접수 검토
+                       **({"ref": ref} if ref else {})}, ensure_ascii=False)   # 514 B2 — 일지의 바뀌지 않는 표
     with _lock:
         try:
             path = _file(now)
@@ -110,6 +158,7 @@ def recent(conn: sqlite3.Connection, days: int = 7, role: str | None = "member")
     # 파일은 오래된 것부터 쌓인다 — 뒤집은 뒤 시각으로 정렬하면 같은 초에 남은 것도 나중 것이 먼저 선다
     items = [item for item in reversed(_lines(since)) if role is None or item.get("role") == role]
     items.sort(key=lambda item: item.get("at", ""), reverse=True)
+    items = [_resolve(conn, item) for item in items]   # 514 B2 — 옮긴 일지는 지금 자리로, 지운 일지는 gone
     titles: dict[str, str | None] = {}
     grouped: list[dict[str, Any]] = []
     from . import settings as settings_service
@@ -140,10 +189,33 @@ def recent(conn: sqlite3.Connection, days: int = 7, role: str | None = "member")
             **({"intake_id": item["intake_id"], "intake_title": _intake_title(conn, item["intake_id"])} if item.get("intake_id") else {}),
             # 305 — 이 줄의 첫 수정(그 직전 보관본 ↔ 지금) · 본 것 표시의 열쇠(새로 고치면 at 이 바뀌어 다시 "안 봄")
             "first_at": item.get("at", ""), "first_real": item.get("real") or "", "first_base": item.get("base") or "",
+            # 514 B2 — 가리키던 일지가 지금은 없다(지웠다) · 다른 과제로 옮겨 왔다. 화면은 지운 일지로 잇지 않고 과제만 연다
+            "gone": bool(item.get("gone")),
+            "moved_from": item["logged_project"] if item.get("logged_project") and item.get("logged_project") != project_id else None,
+            # 본 것 표시의 열쇠는 **기록에 남은 그대로** — 일지를 옮겨 지금 자리가 바뀌어도 다시 "안 봄" 이 되지 않게
+            "key_at": (item.get("logged_project"), item.get("logged_entry")),
         })
     for line in grouped:
-        line["key"] = "|".join(str(line.get(k) or "") for k in ("name", "project_id", "entry_id", "action", "at"))
+        logged_project, logged_entry = line.pop("key_at")
+        line["key"] = "|".join(str(v or "") for v in (line.get("name"), logged_project, logged_entry, line.get("action"), line.get("at")))
     return grouped
+
+
+def _resolve(conn: sqlite3.Connection, item: dict[str, Any]) -> dict[str, Any]:
+    """514 B2 — 기록 한 줄이 가리키는 일지를 **지금 자리**로 고쳐 쓴다(옮긴 일지는 새 과제 · 새 번호로, 지운 일지는 `gone`)."""
+    out = dict(item)
+    ref = item.get("ref") or {}
+    # 일지 주소(/api/entries/3)로 쓴 줄은 과제 번호 없이 남았다 — 쓰기 전에 잡아 둔 표의 과제로 채운다
+    if not out.get("project_id") and ref.get("project"):
+        out["project_id"] = ref["project"]
+    out["logged_project"], out["logged_entry"] = out.get("project_id"), item.get("entry_id")
+    if item.get("entry_id"):
+        found = locate(conn, item["entry_id"], item.get("ref"))
+        if found:
+            out["entry_id"], out["project_id"] = found
+        else:
+            out["entry_id"], out["gone"] = None, True
+    return out
 
 
 def _intake_title(conn: sqlite3.Connection, intake_id: str) -> str | None:

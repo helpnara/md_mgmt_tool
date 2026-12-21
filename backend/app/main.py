@@ -308,9 +308,10 @@ async def readonly_share(request: Request, call_next):
     if user.role != who.OWNER and path.startswith("/api/") and path not in DEMO_OPEN_PATHS and get_settings().mode == "demo":
         return JSONResponse({"detail": DEMO_DETAIL}, status_code=403)
     if user.role == who.OWNER:
+        ref = _entry_ref_before(request.method, path) if writing else {}
         response = await call_next(request)
         if writing and response.status_code < 400:
-            _record_edit(user, request.method, path, request)
+            _record_edit(user, request.method, path, request, ref)
         return response
     if user.role == who.LEADER:
         # 팀장 PC (TODO 247) — 서버 운영만 빼고 관리자와 같다. 바깥에서 왔으므로 접속 기록에도 남긴다
@@ -319,9 +320,10 @@ async def readonly_share(request: Request, call_next):
             response = JSONResponse({"detail": permissions.ADMIN_ONLY_DETAIL}, status_code=403)
             blocked = "admin"
         else:
+            ref = _entry_ref_before(request.method, path) if writing else {}
             response = await call_next(request)
             if writing and response.status_code < 400:
-                _record_edit(user, request.method, path, request)
+                _record_edit(user, request.method, path, request, ref)
         access(response.status_code, blocked)
         return response
     member = user.role == who.MEMBER
@@ -331,6 +333,8 @@ async def readonly_share(request: Request, call_next):
         conn = connect()
         try:
             decision = permissions.check(conn, user, request.method, path)
+            # 514 B2 — 요청 **전에** 일지의 바뀌지 않는 표를 잡아 둔다(지우면 못 찾는다)
+            member_ref = edits_service.entry_ref(conn, decision.entry_id) if decision.allowed and decision.record else {}
         finally:
             conn.close()
         response = await call_next(request) if decision.allowed else JSONResponse({"detail": decision.reason}, status_code=403)
@@ -344,13 +348,27 @@ async def readonly_share(request: Request, call_next):
     else:
         response = await call_next(request)
     if decision is not None and decision.allowed and decision.record and response.status_code < 400:
-        edits_service.record(user.name, user.role, decision.action, decision.project_id, decision.entry_id,
-                             intake_id=decision.intake_id)
+        edits_service.record(user.name, user.role, decision.action, decision.project_id or member_ref.get("project"), decision.entry_id,
+                             intake_id=decision.intake_id, ref=member_ref)
     access(response.status_code, blocked)
     return response
 
 
-def _record_edit(user: "who.User", method: str, path: str, request: Request | None = None) -> None:
+def _entry_ref_before(method: str, path: str) -> dict:
+    """514 B2 — 쓰기 **전에** 그 일지의 바뀌지 않는 표(만든 시각 · 쓴 사람)를 잡는다. 지우기 · 옮기기 뒤에는 못 찾는다."""
+    action = permissions.action_of(method, path)
+    if action is None or action[2] is None:
+        return {}
+    conn = connect()
+    try:
+        return edits_service.entry_ref(conn, action[2])
+    except Exception:  # noqa: BLE001 — 기록 때문에 쓰기를 막지 않는다
+        return {}
+    finally:
+        conn.close()
+
+
+def _record_edit(user: "who.User", method: str, path: str, request: Request | None = None, ref: dict | None = None) -> None:
     """팀장의 쓰기도 진행일지 · 첨부 · 개요라면 한 줄 — 409 의 "누가 먼저 고쳤나" 에 쓴다(홈의 "팀원이 고친 것" 에는 들지 않는다).
 
     427 — 과제 PATCH 는 끝점이 무엇이 바뀌었는지(`request.state.edit_actions` — 개요 수정 · 일정 변경 · 과제 정보 수정)를
@@ -369,7 +387,7 @@ def _record_edit(user: "who.User", method: str, path: str, request: Request | No
         from urllib.parse import unquote as _unquote
 
         target = _unquote(path.rstrip("/").rsplit("/", 1)[-1])
-    edits_service.record(name, user.role, action[0], action[1], action[2], target=target)
+    edits_service.record(name, user.role, action[0], action[1] or (ref or {}).get("project"), action[2], target=target, ref=ref or None)
 
 
 @app.middleware("http")

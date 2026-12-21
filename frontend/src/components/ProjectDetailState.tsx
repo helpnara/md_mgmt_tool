@@ -327,6 +327,31 @@ export function useProjectDetail({ projectId, meta, onMetaChange, openReportId, 
     api.projectTasks(project.id).then((data) => setOpenTasks(data.items)).catch(() => setOpenTasks([]));
   }, [project?.id, project?.body, entries]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 514 B2(느린 가족 76) — 주소의 일지가 이 과제에 없다. 다른 과제로 옮겼으면 그 과제로 바로 잇고(옛 링크), 지웠으면 안내 한 줄
+  const [missingEntry, setMissingEntry] = useState(false);
+  const shownEntry = useRef<number | null>(null);
+  useEffect(() => {
+    if (!openEntryId || !project || project.id !== projectId || entries.length === 0) return;
+    if (entries.some((entry) => entry.id === openEntryId)) {
+      setMissingEntry(false);
+      if (shownEntry.current !== openEntryId) {
+        shownEntry.current = openEntryId;
+        setEntryFind("");          // 찾기 · "보고 전 기록만" 이 그 일지를 가리지 않게(처음 한 번만)
+        setOnlyUnreported(false);
+      }
+      return;
+    }
+    let stop = false;
+    api.entryPlace(openEntryId)
+      .then((found) => {
+        if (stop) return;
+        if (found.id && found.project_id && found.project_id !== projectId) window.location.replace(projectLink(found.project_id, { entry: found.id }));
+        else setMissingEntry(true);
+      })
+      .catch(() => { if (!stop) setMissingEntry(true); });
+    return () => { stop = true; };
+  }, [openEntryId, project?.id, projectId, entries]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // 검색 결과에서 넘어왔다면 그 기록을 펼치고 화면에 보이게 한다.
   useEffect(() => {
     if (!openEntryId || entries.length === 0) return;
@@ -400,7 +425,7 @@ export function useProjectDetail({ projectId, meta, onMetaChange, openReportId, 
   }, [editingEntryId]);
 
   return {
-    projectId, meta, onMetaChange, openReportId, openEntryId, back, edit, openDraft, changed, project, setProject, change, setChange, changeOn, setChangeOn, showBefore, setShowBefore, memberEdit, entries, setEntries, editingProject, setEditingProject, retroFor, setRetroFor, justCompleted, setJustCompleted, editingOverview, setEditingOverview, showOverviewVersions, setShowOverviewVersions, preview, togglePreview, overviewRef, overviewFileRef, uploading, setUploading, overviewMeter, setUploadError, overviewDraft, setOverviewDraft, savingOverview, setSavingOverview, overviewRestored, setOverviewRestored, overviewLedger, overviewAreaRef, pasteOffer, setPasteOffer, closeOffer, creatingEntry, setCreatingEntry, entrySeed, setEntrySeed, draftEntryId, setDraftEntryId, editingEntryId, setEditingEntryId, lastEditedEntry, confirmingArchive, setConfirmingArchive, demotePlan, setDemotePlan, demoting, setDemoting, cloneDraft, setCloneDraft, error, setError, files, setFiles, showFiles, setShowFiles, cleaning, setCleaning, cleanNote, setCleanNote, reports, setReports, openReport, setOpenReport, draftDate, setDraftDate, setReportError, creatingDraft, setCreatingDraft, reportGuard, registerReportGuard, switchReport, expandedIds, setExpandedIds, expandAll, setExpandAll, openTasks, setOpenTasks, showTasks, setShowTasks, entryFind, setEntryFind, onlyUnreported, setOnlyUnreported, highlightEntryId, setHighlightEntryId, load, retroOpened, overviewKey, overviewOriginal, overviewDirty, editingNow, editGate, overviewBase, overviewRev, startOverviewEdit, draftOpened, saveOverview, attachToOverview,
+    projectId, meta, onMetaChange, openReportId, openEntryId, back, edit, openDraft, changed, project, setProject, change, setChange, changeOn, setChangeOn, showBefore, setShowBefore, memberEdit, entries, setEntries, editingProject, setEditingProject, retroFor, setRetroFor, justCompleted, setJustCompleted, editingOverview, setEditingOverview, showOverviewVersions, setShowOverviewVersions, preview, togglePreview, overviewRef, overviewFileRef, uploading, setUploading, overviewMeter, setUploadError, overviewDraft, setOverviewDraft, savingOverview, setSavingOverview, overviewRestored, setOverviewRestored, overviewLedger, overviewAreaRef, pasteOffer, setPasteOffer, closeOffer, creatingEntry, setCreatingEntry, entrySeed, setEntrySeed, draftEntryId, setDraftEntryId, editingEntryId, setEditingEntryId, lastEditedEntry, confirmingArchive, setConfirmingArchive, demotePlan, setDemotePlan, demoting, setDemoting, cloneDraft, setCloneDraft, error, setError, files, setFiles, showFiles, setShowFiles, cleaning, setCleaning, cleanNote, setCleanNote, reports, setReports, openReport, setOpenReport, draftDate, setDraftDate, setReportError, creatingDraft, setCreatingDraft, reportGuard, registerReportGuard, switchReport, expandedIds, setExpandedIds, expandAll, setExpandAll, openTasks, setOpenTasks, showTasks, setShowTasks, entryFind, setEntryFind, onlyUnreported, setOnlyUnreported, highlightEntryId, setHighlightEntryId, missingEntry, setMissingEntry, load, retroOpened, overviewKey, overviewOriginal, overviewDirty, editingNow, editGate, overviewBase, overviewRev, startOverviewEdit, draftOpened, saveOverview, attachToOverview,
   };
 }
 
