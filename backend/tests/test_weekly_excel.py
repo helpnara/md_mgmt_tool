@@ -63,6 +63,13 @@ def test_long_entry_becomes_needs_check_and_others_stay():
     assert wx.week_blocks(entries) == [("[1/6] 긴 글", None), ("[1/7] 짧은 글", "한 줄"), ("[1/8] 표만", None), ("[1/9] 빈 글", "")]
 
 
+def test_520_long_entry_with_a_summary_uses_it():
+    long = "가나다라마바사 " * 400
+    entry = {"date": "2026-01-06", "title": "긴 글", "body": f"## 내용\n\n{long}\n\n## 요약\n\n- 한 줄로"}
+    assert wx.week_blocks([entry]) == [("[1/6] 긴 글", "- 한 줄로")]
+    assert wx.week_blocks([{**entry, "body": "## 내용\n\n짧음\n\n## 요약\n\n- 한 줄로"}]) == [("[1/6] 긴 글", "짧음\n<요약>\n- 한 줄로")]   # 다 들어가면 그대로
+
+
 def test_file_has_the_asked_columns_and_rows(client):
     a = _project(client, "전극봉 원단위", owners=["김서연", "윤성민"], due_date="2026-12-31", type="smart",
                  partners=[{"team": "생산기술팀", "people": ["박도윤", "이수"]}, {"team": "품질팀", "people": []}])
@@ -137,8 +144,40 @@ def test_members_and_viewers_cannot_download(tmp_path, monkeypatch):
         owner.put("/api/people", json={"people": [{"name": "팀장님", "leader": True, "ips": ["10.0.0.7"]}, {"name": "가팀원", "ips": ["10.0.0.5"]}]})
         _entry(owner, _project(owner, "과제"), clock.today().isoformat(), "제목", "글")
         year = wx.thursday(clock.today()).year
-        for path in (f"/api/weekly-excel?year={year}", "/api/weekly-excel/years"):
+        for path in (f"/api/weekly-excel?year={year}", "/api/weekly-excel/years", f"/api/weekly-excel/weeks?year={year}"):
             assert owner.get(path).status_code == 200 and leader.get(path).status_code == 200
             assert member.get(path).status_code == 403 and viewer.get(path).status_code == 403
     who.forget()
     get_settings.cache_clear()
+
+
+def test_520_only_the_picked_weeks(client):
+    from urllib.parse import unquote
+
+    a, b = _project(client, "가"), _project(client, "나")
+    _entry(client, a, "2026-09-28", "9월 말", "글")          # 월요일 9/28 — 목요일이 10/1 이라 10월 1주차
+    _entry(client, a, "2026-10-06", "10월 2주", "글")
+    _entry(client, b, "2026-10-13", "10월 3주", "가나다라마바사 " * 500)
+    weeks = client.get("/api/weekly-excel/weeks?year=2026").json()["weeks"]
+    assert len(weeks) == 43 and weeks[-1]["monday"] == "2026-10-19"                    # 이번 주(시험의 오늘 2026-10-20)까지
+    by = {week["monday"]: week for week in weeks}
+    assert (by["2026-09-28"]["month"], by["2026-09-28"]["nth"], by["2026-09-28"]["entries"]) == (10, 1, 1)
+    assert [(c["project_id"], c["title"]) for c in by["2026-10-12"]["checks"]] == [(b, "10월 3주")] and by["2026-10-05"]["checks"] == []
+
+    def get(picked):
+        got = client.get(f"/api/weekly-excel?year=2026&weeks={picked}")
+        assert got.status_code == 200, got.text
+        name = unquote(got.headers["content-disposition"].split("UTF-8''")[1])
+        return name, *_table(load_workbook(io.BytesIO(got.content), rich_text=True).active)
+
+    name, head, rows = get("2026-10-05")
+    assert head == ["구분", "과제명", "주요이슈 (10월 2주차)\n10/5 ~ 10/11", "담당자", "유관부서/담당자", "일정"]
+    assert set(rows) == {"가"} and "2026년 10월 2주차 (" in name                          # 그 주에 일지가 없는 과제는 빠짐
+    # 띄엄띄엄 여러 주 — 고른 차례와 상관없이 날짜순, 사이의 주는 들어가지 않음
+    name, head, rows = get("2026-10-12,2026-09-28")
+    assert [text.split("\n")[0] for text in head[2:4]] == ["주요이슈 (10월 1주차)", "주요이슈 (10월 3주차)"] and len(head) == 7
+    assert set(rows) == {"가", "나"} and "10월 1주차 외 1주" in name
+    assert "10월 2주" not in "".join("".join(row) for row in rows.values())
+    assert client.get("/api/weekly-excel?year=2026&weeks=2026-10-19").status_code == 404   # 일지 없는 주만
+    for bad in ("2026-10-06", "엉터리", "", "2025-06-02", "2026-10-05,2026-10-06"):
+        assert client.get(f"/api/weekly-excel?year=2026&weeks={bad}").status_code == 400, bad

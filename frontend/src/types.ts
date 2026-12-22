@@ -2415,3 +2415,9 @@ export interface MailDraftListing {
   /** 498 — 사내 LLM 연동이 켜져 있으면 초안에 [사내 LLM 요약] */
   llm?: boolean;
 }
+
+/** 520 — 주차별 엑셀에서 고르는 주(월 ~ 일, 목요일이 든 달) */
+export interface ExcelWeek {
+  monday: string; sunday: string; month: number; nth: number; entries: number;
+  checks: { project_id: string; project_title: string; entry_id: number; date: string; title: string }[];
+}

@@ -4,6 +4,7 @@ import os
 import re
 import sqlite3
 import tempfile
+from datetime import date
 from pathlib import Path
 from urllib.parse import quote
 
@@ -50,16 +51,31 @@ def weekly_excel_years(conn: sqlite3.Connection = Depends(get_db)) -> dict:
     return {"years": weekly_excel.years(conn)}
 
 
+@router.get("/weekly-excel/weeks")
+def weekly_excel_weeks(year: int = Query(..., ge=2000, le=2100), conn: sqlite3.Connection = Depends(get_db)) -> dict:
+    """520 — 그 해의 주마다 일지 수와 "확인필요" 로 나올 일지."""
+    from ..services import weekly_excel
+
+    return {"weeks": weekly_excel.week_list(conn, year)}
+
+
 @router.get("/weekly-excel")
-def weekly_excel_file(year: int = Query(..., ge=2000, le=2100), conn: sqlite3.Connection = Depends(get_db)) -> Response:
-    """518 — 그 해 진행일지를 과제 × 주차 엑셀로. 팀 전체 일지가 한 파일에 모이므로 서버 · 팀장 PC 만(share.BLOCKED_PREFIXES)."""
+def weekly_excel_file(year: int = Query(..., ge=2000, le=2100), weeks: str | None = Query(None, max_length=800), conn: sqlite3.Connection = Depends(get_db)) -> Response:
+    """518 — 그 해 진행일지를 과제 × 주차 엑셀로. 팀 전체 일지가 한 파일에 모이므로 서버 · 팀장 PC 만(share.BLOCKED_PREFIXES).
+    `weeks` — 고른 주만(520): 그 주들의 월요일을 쉼표로."""
     from ..services import weekly_excel
 
     try:
-        content = weekly_excel.build(conn, year)
+        mondays = [date.fromisoformat(day) for day in weeks.split(",")] if weeks is not None else None
     except ValueError as exc:
+        raise HTTPException(status_code=400, detail="주를 읽을 수 없습니다 — 창을 닫았다 다시 열어 골라 주세요.") from exc
+    try:
+        content, label = weekly_excel.build(conn, year, mondays)
+    except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return _attachment(content, f"주차별 주요이슈 {year}년 ({clock.today().isoformat()}).xlsx",
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return _attachment(content, f"주차별 주요이슈 {label} ({clock.today().isoformat()}).xlsx",
                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 

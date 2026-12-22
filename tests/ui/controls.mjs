@@ -70,7 +70,7 @@ const AUDIT = () => {
   const modal = document.querySelector(".modal-backdrop");
   const scope = modal ? [modal] : [document.querySelector("main"), document.querySelector(".app-header")].filter(Boolean);
   const SMALL = ".dash-fold, .dash-mini, .precheck-choice, button.small, .button-like.small, .copy-table, .button-link, .chip, .stat-chip, .dash-chip, .search-chip, .people-pill, .gap-chip, .like-button, .like-count";   // 514 B4 — 👍 는 틀 없는 작은 반응 단추(작게 28)
-  const SKIP = ".report-open, .report-peek-row, .entry-fold, .mail-item-open, .ts-kpi, .dict-line, .star-toggle, [role=tab], .view-tab, .skills-tabs button, .tabs button, .sort-button, .linkish, .link-button, .textlink, .md-toolbar button, .ts-map *, .rm-track *, .month-hit, .tag-pick, .star, button.plain, .dict-row, summary, .nav a, .brand, .entry-toggle, .explain-toggle";
+  const SKIP = ".report-open, .report-peek-row, .entry-fold, .mail-item-open, .week-pick, .ts-kpi, .dict-line, .star-toggle, [role=tab], .view-tab, .skills-tabs button, .tabs button, .sort-button, .linkish, .link-button, .textlink, .md-toolbar button, .ts-map *, .rm-track *, .month-hit, .tag-pick, .star, button.plain, .dict-row, summary, .nav a, .brand, .entry-toggle, .explain-toggle";
   const CTRL = "button, select, input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]), a.button-like";
   const out = [];
   const seen = new Set();
@@ -167,6 +167,7 @@ for (const width of (process.env.WIDTHS || "1440").split(",").map(Number)) {
     ["mail+고름+⋯", "#/mail", async () => { await page.locator("[data-testid=mail-item] input[type=checkbox]").first().check(); await page.locator("[data-testid=mail-bulk-more]").click(); }],
     ["mail+초안 열기", "#/mail", async () => { await page.locator("[data-testid=mail-item] .mail-item-open").first().click(); }],
     ["projects+과제 고름", "#/projects?year=all", async () => { await page.locator("input[aria-label$=\" 고르기\"]:not([data-testid=pick-all])").first().check(); }],
+    ["projects+주차별 엑셀", "#/projects", async () => { await page.locator("[data-testid=weekly-excel]").click(); await page.locator("[data-week]").first().waitFor({ timeout: 5000 }); }],
     ["home+시작일 지난 예정", "#/", async () => { await page.locator("[data-testid=home-start-due] li input[type=checkbox]").first().check(); await page.locator("[data-testid=start-due-move]").first().click(); }],
   ];
   for (const [name, hash, act] of states) {

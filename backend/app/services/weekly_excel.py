@@ -77,9 +77,10 @@ def _inline(text: str) -> str:
     return re.sub(r"\\([\\`*_{}\[\]()#+.!|>-])", r"\1", text).strip()
 
 
-def cell_text(body: str | None) -> tuple[str, bool]:
+def cell_text(body: str | None, brief: bool = False) -> tuple[str, bool]:
     """본문에서 칸에 넣을 글과, 넣지 못한 것(표 · 그림)이 있었는지.
-    메일로 만든 일지에 "요약"이 있으면 메일 전문 대신 요약만 쓴다(전문은 길어 거의 늘 넘친다)."""
+    메일로 만든 일지에 "요약"이 있으면 메일 전문 대신 요약만 쓴다(전문은 길어 거의 늘 넘친다).
+    `brief` — 어떤 일지든 "요약" 구분만(없으면 빈 글). 520 — 너무 긴 일지에 요약을 적어 두면 그것으로 채운다."""
     sections: list[tuple[str, list[str]]] = [("", [])]
     skipping = fenced = table = False
     lost = mail = False
@@ -116,10 +117,10 @@ def cell_text(body: str | None) -> tuple[str, bool]:
         line = _inline(line)
         if line and not re.fullmatch(r"[-*_]{3,}|-", line):
             out.append(indent + line)
-    if mail:
-        brief = [lines for name, lines in sections if name.startswith("요약") and lines]
-        if brief:
-            return "\n".join(brief[0]), False
+    if mail or brief:
+        summary = next((lines for name, lines in sections if name.startswith("요약") and lines), None)
+        if summary or brief:
+            return "\n".join(summary or []), False
     parts = []
     for name, lines in sections:
         if lines:
@@ -153,12 +154,63 @@ def week_blocks(entries: list[dict[str, Any]]) -> list[tuple[str, str | None]]:
         if need <= room:
             keep.add(index)
             room -= need
+    for index, entry in enumerate(entries):          # 520 — 넘친 일지에 "요약" 이 있으면 요약으로
+        if index not in keep and (summary := cell_text(entry["body"], brief=True)[0]) and line_count(summary) <= room:
+            texts[index] = summary
+            keep.add(index)
+            room -= line_count(summary)
     return [(title, texts[i] if i in keep else None) for i, title in enumerate(titles)]
 
 
 # ── 엑셀 ──────────────────────────────────────────────────────────────
 
-def build(conn: sqlite3.Connection, year: int) -> bytes:
+def _year_weeks(year: int) -> list[dict[str, Any]]:
+    today = clock.today()
+    return weeks_of(year, until=today if thursday(today).year == year else None)
+
+
+def _entries_by_week(conn: sqlite3.Connection, first: date, last: date) -> dict[str, dict[date, list[dict[str, Any]]]]:
+    """과제 → 그 주의 월요일 → 일지(날짜순). 도구가 남긴 줄은 뺀다."""
+    out: dict[str, dict[date, list[dict[str, Any]]]] = {}
+    for row in conn.execute(
+        f"SELECT e.id, e.project_id, e.date, e.title, e.body FROM entry e WHERE e.date >= ? AND e.date <= ? AND {NOT_SYSTEM_ENTRY}"
+        " ORDER BY e.date, COALESCE(e.created_at, ''), e.id", (first.isoformat(), last.isoformat())):
+        day = _day(row["date"])
+        if day:
+            out.setdefault(row["project_id"], {}).setdefault(day - timedelta(days=day.weekday()), []).append(dict(row))
+    return out
+
+
+def week_list(conn: sqlite3.Connection, year: int) -> list[dict[str, Any]]:
+    """520 — 고를 수 있는 주와 그 주의 일지 수 · "확인필요" 로 나올 일지(내려받기 전에 열어 보완하게)."""
+    weeks = _year_weeks(year)
+    if not weeks:
+        return []
+    found = _entries_by_week(conn, weeks[0]["monday"], weeks[-1]["sunday"])
+    titles = {row["id"]: row["title"] for row in conn.execute("SELECT id, title FROM project")}
+    out = []
+    for week in weeks:
+        count, checks = 0, []
+        for pid in sorted(found):
+            entries = found[pid].get(week["monday"], [])
+            count += len(entries)
+            checks += [{"project_id": pid, "project_title": titles.get(pid, pid), "entry_id": entry["id"], "date": entry["date"], "title": entry["title"]}
+                       for entry, (_, text) in zip(entries, week_blocks(entries)) if text is None]
+        out.append({"monday": week["monday"].isoformat(), "sunday": week["sunday"].isoformat(), "month": week["month"], "nth": week["nth"],
+                    "entries": count, "checks": checks})
+    return out
+
+
+def pick_label(year: int, picked: list[dict[str, Any]], all_weeks: bool) -> str:
+    """파일 이름에 넣을 말 — "2026년" · "2026년 12월 3주차" · "2026년 12월 1주차 외 2주"."""
+    if all_weeks:
+        return f"{year}년"
+    first = f"{year}년 {picked[0]['month']}월 {picked[0]['nth']}주차"
+    return first if len(picked) == 1 else f"{first} 외 {len(picked) - 1}주"
+
+
+def build(conn: sqlite3.Connection, year: int, mondays: list[date] | None = None) -> tuple[bytes, str]:
+    """엑셀 파일과 파일 이름에 넣을 말. `mondays` 를 주면 그 주들만(520) — 줄도 그 주들에 일지가 있는 과제만."""
     from openpyxl import Workbook
     from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
     from openpyxl.cell.rich_text import CellRichText, TextBlock
@@ -168,20 +220,20 @@ def build(conn: sqlite3.Connection, year: int) -> bytes:
 
     from . import settings as settings_service
 
-    today = clock.today()
-    weeks = weeks_of(year, until=today if thursday(today).year == year else None)
+    weeks = _year_weeks(year)
     if not weeks:
-        raise ValueError(f"{year}년은 아직 시작하지 않았습니다.")
-    by_project: dict[str, dict[date, list[dict[str, Any]]]] = {}
-    for row in conn.execute(
-        f"SELECT e.project_id, e.date, e.title, e.body FROM entry e WHERE e.date >= ? AND e.date <= ? AND {NOT_SYSTEM_ENTRY}"
-        " ORDER BY e.date, COALESCE(e.created_at, ''), e.id",
-        (weeks[0]["monday"].isoformat(), weeks[-1]["sunday"].isoformat())):
-        day = _day(row["date"])
-        if day:
-            by_project.setdefault(row["project_id"], {}).setdefault(day - timedelta(days=day.weekday()), []).append(dict(row))
+        raise LookupError(f"{year}년은 아직 시작하지 않았습니다.")
+    every = weeks
+    if mondays is not None:
+        wanted = set(mondays)
+        weeks = [week for week in every if week["monday"] in wanted]
+        if not weeks or len(weeks) != len(wanted):
+            raise ValueError(f"{year}년에 없는 주가 들어 있습니다 — 창을 닫았다 다시 열어 골라 주세요.")
+    chosen = {week["monday"] for week in weeks}
+    by_project = {pid: kept for pid, found in _entries_by_week(conn, weeks[0]["monday"], weeks[-1]["sunday"]).items()
+                  if (kept := {monday: entries for monday, entries in found.items() if monday in chosen})}
     if not by_project:
-        raise ValueError(f"{year}년에 쓴 진행일지가 없습니다.")
+        raise LookupError("고른 주에 쓴 진행일지가 없습니다." if mondays is not None else f"{year}년에 쓴 진행일지가 없습니다.")
 
     labels = settings_service.type_labels()
     order = {key: index for index, key in enumerate(labels)}
@@ -271,4 +323,4 @@ def build(conn: sqlite3.Connection, year: int) -> bytes:
     sheet.print_title_rows, sheet.print_title_cols = "1:1", "A:B"
     out = io.BytesIO()
     book.save(out)
-    return out.getvalue()
+    return out.getvalue(), pick_label(year, weeks, len(weeks) == len(every))
