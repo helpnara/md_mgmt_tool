@@ -1,0 +1,144 @@
+"""518 — 한 해 진행일지를 주차별 엑셀로."""
+from __future__ import annotations
+
+import io
+from datetime import date
+
+import pytest
+from fastapi.testclient import TestClient
+from openpyxl import load_workbook
+
+from app import clock
+from app.config import get_settings
+from app.services import weekly_excel as wx
+
+
+def _book(client, year=2026):
+    got = client.get(f"/api/weekly-excel?year={year}")
+    assert got.status_code == 200, got.text
+    assert "xlsx" in got.headers["content-disposition"]
+    return load_workbook(io.BytesIO(got.content), rich_text=True).active
+
+
+def _table(sheet):
+    rows = [["" if v is None else str(v) for v in row] for row in sheet.iter_rows(values_only=True)]
+    return rows[0], {row[1]: row for row in rows[1:]}
+
+
+def _project(client, title, **more):
+    made = client.post("/api/projects", json={"title": title, "status": "in_progress", "start_date": "2026-01-05", **more})
+    assert made.status_code in (200, 201), made.text
+    return made.json()["id"]
+
+
+def _entry(client, pid, day, title, body):
+    made = client.post(f"/api/projects/{pid}/entries", json={"date": day, "title": title, "body": body})
+    assert made.status_code == 201, made.text
+
+
+def test_weeks_belong_to_the_month_of_their_thursday():
+    weeks = wx.weeks_of(2026)
+    assert len(weeks) == 53 and weeks[0]["monday"] == date(2025, 12, 29) and (weeks[0]["month"], weeks[0]["nth"]) == (1, 1)
+    assert weeks[-1]["sunday"] == date(2027, 1, 3) and (weeks[-1]["month"], weeks[-1]["nth"]) == (12, 5)
+    assert wx.weeks_of(2027)[0]["monday"] == date(2027, 1, 4)
+    assert wx.thursday(date(2027, 1, 1)).year == 2026                              # 1월 1일이어도 2026년 12월 5주차
+    for before, after in zip(weeks, weeks[1:]):
+        assert (after["monday"] - before["monday"]).days == 7
+    assert wx.weeks_of(2026, until=date(2026, 1, 8))[-1]["monday"] == date(2026, 1, 5)
+
+
+def test_cell_text_keeps_everything_but_the_plan():
+    body = ("## 내용\n\n- **원단위** 1.82 → 1.75\n- [ ] 재측정\n- [x] 회의\n\n## 진행\n\n[보고서](https://x.y/z) 갱신\n\n## 계획\n\n다음 주 측정\n\n"
+            "## 이슈\n\n센서 고장\n\n> 💬 **팀장 메모** (2026-01-06 · 팀장) 언제?\n> ↳ **답** (2026-01-07 · 김) 금요일\n\n**첨부**\n\n- [a.pdf](../assets/2026-01-06/a.pdf)\n")
+    assert wx.cell_text(body) == ("- 원단위 1.82 → 1.75\n- ☐ 재측정\n- ☑ 회의\n<진행>\n보고서 갱신\n<이슈>\n센서 고장", False)
+    text, lost = wx.cell_text("앞\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n![그림](../assets/x.png)\n뒤")
+    assert text == "앞\n(표 생략)\n(그림 생략)\n뒤" and lost
+    mail = "## 요약\n\n- 핵심 한 줄\n\n## 확인 필요사항\n\n- 일정\n\n**메일** 2026-01-06 09:00 · 보낸 사람 김\n\n" + "긴 메일 본문입니다.\n" * 80
+    assert wx.cell_text(mail) == ("- 핵심 한 줄", False)
+
+
+def test_long_entry_becomes_needs_check_and_others_stay():
+    entries = [{"date": "2026-01-06", "title": "긴 글", "body": "가나다라마바사 " * 400}, {"date": "2026-01-07", "title": "짧은 글", "body": "한 줄"},
+               {"date": "2026-01-08", "title": "표만", "body": "| a |\n| - |\n| 1 |"}, {"date": "2026-01-09", "title": "빈 글", "body": ""}]
+    assert wx.week_blocks(entries) == [("[1/6] 긴 글", None), ("[1/7] 짧은 글", "한 줄"), ("[1/8] 표만", None), ("[1/9] 빈 글", "")]
+
+
+def test_file_has_the_asked_columns_and_rows(client):
+    a = _project(client, "전극봉 원단위", owners=["김서연", "윤성민"], due_date="2026-12-31", type="smart",
+                 partners=[{"team": "생산기술팀", "people": ["박도윤", "이수"]}, {"team": "품질팀", "people": []}])
+    _project(client, "일지 없는 과제")
+    formula = _project(client, "=1+1")
+    _entry(client, a, "2026-01-06", "측정 결과", "## 내용\n\n- 원단위 1.75\n\n## 계획\n\n재측정")
+    _entry(client, a, "2026-01-08", "제어 수정", "파라미터 조정")
+    _entry(client, a, "2025-12-30", "해 넘긴 주", "2025년 날짜지만 1월 1주차")
+    _entry(client, a, "2026-02-03", "아주 긴 일지", "가나다라마바사 " * 500)
+    _entry(client, formula, "2026-01-06", "=HYPERLINK(1)", "=cmd()")
+    sheet = _book(client)
+    head, rows = _table(sheet)
+    assert head[:4] == ["구분", "과제명", "주요이슈 (1월 1주차)\n12/29 ~ 1/4", "주요이슈 (1월 2주차)\n1/5 ~ 1/11"]
+    assert head[-3:] == ["담당자", "유관부서/담당자", "일정"]
+    assert head[-4].startswith("주요이슈 (10월 4주차)")                             # 시험의 오늘 2026-10-20 — 이번 주까지만
+    assert set(rows) == {"전극봉 원단위", "=1+1"}                                   # 일지가 없는 과제는 넣지 않음
+    row = rows["전극봉 원단위"]
+    assert row[0] == client.get("/api/meta").json()["types"][[t["key"] for t in client.get("/api/meta").json()["types"]].index("smart")]["label"]
+    assert row[2] == "[12/30] 해 넘긴 주\n2025년 날짜지만 1월 1주차"
+    assert row[3] == "[1/6] 측정 결과\n- 원단위 1.75\n[1/8] 제어 수정\n파라미터 조정"
+    assert row[-3:] == ["김서연, 윤성민", "생산기술팀 / 박도윤, 이수\n품질팀", "2026-01-05 ~ 2026-12-31"]
+    # 긴 일지 — 제목은 남고 "확인필요"만 붉게
+    column = next(i for i, text in enumerate(head) if "2월 1주차" in text)
+    cell = next(r[column] for r in sheet.iter_rows(min_row=2) if r[1].value == "전극봉 원단위")
+    assert str(cell.value) == "[2/3] 아주 긴 일지 — 확인필요"
+    assert [part.text for part in cell.value if part.font.color and part.font.color.rgb == "FFFF0000"] == ["확인필요"]
+    # 수식처럼 보이는 글은 글자로
+    assert all(c.data_type != "f" for r in sheet.iter_rows() for c in r)
+    assert sheet.freeze_panes == "C2" and all((d.height or 0) <= 409 for d in sheet.row_dimensions.values())
+    # 상태 변경처럼 도구가 남긴 줄은 넣지 않음
+    client.patch(f"/api/projects/{a}", json={"status": "on_hold", "hold_reason": "대기"})
+    assert not any("(상태)" in text for r in _table(_book(client))[1].values() for text in r)
+
+
+def test_years_and_empty_year(client):
+    pid = _project(client, "과제")
+    assert client.get("/api/weekly-excel/years").json() == {"years": []}
+    _entry(client, pid, "2025-06-10", "지난해", "글")
+    _entry(client, pid, "2025-12-31", "2026년 1주차", "글")
+    assert client.get("/api/weekly-excel/years").json() == {"years": [2026, 2025]}
+    head, _ = _table(_book(client, 2025))
+    assert len(head) == 5 + 52                                                       # 지난해는 끝까지
+    missing = client.get("/api/weekly-excel?year=2019")
+    assert missing.status_code == 404 and "없습니다" in missing.json()["detail"]
+
+
+@pytest.mark.parametrize("bad", ["\x0b세로 탭", "\x00널"])
+def test_control_characters_do_not_break_the_file(client, bad):
+    from app.db import connect
+
+    pid = _project(client, "과제")
+    _entry(client, pid, "2026-01-06", "제목", "글")
+    conn = connect()
+    conn.execute("UPDATE entry SET body = ?", (bad,))
+    conn.commit()
+    conn.close()
+    assert bad[1:] in _table(_book(client))[1]["과제"][3]
+
+
+def test_members_and_viewers_cannot_download(tmp_path, monkeypatch):
+    monkeypatch.setenv("MD_MGMT_VAULT", str(tmp_path / "vault"))
+    monkeypatch.setenv("MD_MGMT_SHARE", "1")
+    get_settings.cache_clear()
+    from app import share, who
+    from app.main import app
+
+    monkeypatch.setattr(share, "_today", {"date": None, "ips": set(), "requests": 0})
+    monkeypatch.setattr(share, "_seen", {})
+    who.forget()
+    with TestClient(app, client=("127.0.0.1", 51501)) as owner, TestClient(app, client=("10.0.0.7", 51502)) as leader, \
+            TestClient(app, client=("10.0.0.5", 51503)) as member, TestClient(app, client=("10.0.0.99", 51504)) as viewer:
+        owner.put("/api/people", json={"people": [{"name": "팀장님", "leader": True, "ips": ["10.0.0.7"]}, {"name": "가팀원", "ips": ["10.0.0.5"]}]})
+        _entry(owner, _project(owner, "과제"), clock.today().isoformat(), "제목", "글")
+        year = wx.thursday(clock.today()).year
+        for path in (f"/api/weekly-excel?year={year}", "/api/weekly-excel/years"):
+            assert owner.get(path).status_code == 200 and leader.get(path).status_code == 200
+            assert member.get(path).status_code == 403 and viewer.get(path).status_code == 403
+    who.forget()
+    get_settings.cache_clear()

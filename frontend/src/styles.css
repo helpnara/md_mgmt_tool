@@ -3579,6 +3579,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--primary-500); 
 /* 화면 머리줄의 주 단추 — 제목 · 설명 오른쪽, 설명 줄 바닥에 맞춤(팀원역량 [기록 추가] 와 같은 자리, TODO 308) */
 .page-head.with-action { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .page-head.with-action > button { flex: none; }
+.page-head-buttons { display: flex; align-items: center; gap: 8px; flex: none; }   /* 518 */
 
 /* 309 필요 역량 고르기 — 한 줄 전체, 추천 · 적는 중 · 사전 전체(축별) */
 .form-row:has(> .need-field) { flex-wrap: wrap; }

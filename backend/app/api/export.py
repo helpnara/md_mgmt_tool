@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
-from .. import share
+from .. import clock, share
 from ..deps import get_db
 from ..services import export as svc
 
@@ -40,6 +40,27 @@ def team_summary(year: str = Query(..., pattern=r"^\d{4}$"), conn: sqlite3.Conne
         return team_summary_service.build(conn, year)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/weekly-excel/years")
+def weekly_excel_years(conn: sqlite3.Connection = Depends(get_db)) -> dict:
+    """518 — 주차별 엑셀을 만들 수 있는 해(진행일지가 있는 해)."""
+    from ..services import weekly_excel
+
+    return {"years": weekly_excel.years(conn)}
+
+
+@router.get("/weekly-excel")
+def weekly_excel_file(year: int = Query(..., ge=2000, le=2100), conn: sqlite3.Connection = Depends(get_db)) -> Response:
+    """518 — 그 해 진행일지를 과제 × 주차 엑셀로. 팀 전체 일지가 한 파일에 모이므로 서버 · 팀장 PC 만(share.BLOCKED_PREFIXES)."""
+    from ..services import weekly_excel
+
+    try:
+        content = weekly_excel.build(conn, year)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return _attachment(content, f"주차별 주요이슈 {year}년 ({clock.today().isoformat()}).xlsx",
+                       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 @router.get("/backup")

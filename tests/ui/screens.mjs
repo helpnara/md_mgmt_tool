@@ -8534,6 +8534,22 @@ async function main() {
     equal(after.contributions.map((r) => r.name).join(","), "김서연", "예전 담당으로도 남지 않음");
   });
 
+  await check("518 — 과제목록 [주차별 엑셀]: 해를 골라 내려받으면 과제 × 주차 엑셀", async () => {
+    await api.post(`/api/projects/${seeded.projectA}/entries`, { date: "2026-10-13", title: "518 주차 시험", body: "## 내용\n\n측정 끝\n\n## 계획\n\n재측정" });
+    await go("#/projects");
+    await page.locator("[data-testid=weekly-excel]").click();
+    await page.locator("[data-testid=weekly-excel-year]").waitFor({ timeout: 8000 });
+    equal(await page.locator("[data-testid=weekly-excel-year]").inputValue(), "2026", "가장 가까운 해가 골라져 있다");
+    const [file] = await Promise.all([page.waitForEvent("download"), page.locator("[data-testid=weekly-excel-download]").click()]);
+    // 이름은 서버가 보낸 것으로 — 언어 설정이 빈 시험 브라우저는 한글 이름을 "download" 로 읽는다
+    const name = decodeURIComponent((await fetch(file.url())).headers.get("content-disposition").split("filename*=UTF-8''")[1]);
+    expect(/^주차별 주요이슈 2026년 .*\.xlsx$/.test(name), `파일 이름: ${name}`);
+    const { execFileSync } = await import("node:child_process");
+    const text = execFileSync(join(REPO, ".venv/bin/python"), ["-c", "import sys, openpyxl; [print(*[str(c).replace(chr(10), ' / ') for c in r if c], sep=' | ') for r in openpyxl.load_workbook(open(sys.argv[1], 'rb')).active.iter_rows(values_only=True)]", await file.path()]).toString();
+    expect(text.includes("주요이슈 (10월 3주차)") && text.includes("[10/13] 518 주차 시험 / 측정 끝") && !text.includes("재측정"), `엑셀: ${text.slice(0, 300)}`);
+    equal(await page.locator("[data-testid=weekly-excel-year]").count(), 0, "내려받으면 창이 닫힌다");
+  });
+
   await check("514 B1 — 인쇄는 문서 모양: 머리글 · 걸러 본 조건 한 줄 · 메뉴 · 거르기 칸 · 단추 없음 · 넓은 표는 가로 용지 · 쪽 여백", async () => {
     await go("#/projects?year=all");
     await page.locator(".project-table, table").first().waitFor({ timeout: 8000 });

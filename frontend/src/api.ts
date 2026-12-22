@@ -621,6 +621,8 @@ export const api = {
       method: "POST", body: JSON.stringify({ note }),
     }),
   /** 366 — 연말 팀 성과 정리(한 장 md) */
+  /** 518 — 주차별 엑셀을 만들 수 있는 해 */
+  weeklyExcelYears: () => request<{ years: number[] }>("/api/weekly-excel/years"),
   teamSummary: (year: string) => request<{ year: string; markdown: string; done: number }>(`/api/team-summary?year=${year}`),
   /** 352 — 넘기기 창에 보일 끝나지 않은 과제(담당 · 유관부서 담당) */
   handoverTargets: (old: string) =>

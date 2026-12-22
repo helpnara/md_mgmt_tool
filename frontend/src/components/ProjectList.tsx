@@ -21,6 +21,7 @@ import { isLeader, leftLabel, withLeftMark } from "../people";
 import { TypeBadge, YearStatusBadge, shownStatus } from "./StatusBadge";
 import RunningLine from "./RunningLine";
 import StageBand from "./StageBand";
+import WeeklyExcelDialog from "./WeeklyExcelDialog";
 
 interface Props {
   meta: Meta;
@@ -136,6 +137,7 @@ export default function ProjectList({ meta, onMetaChange, query }: Props) {
   // 홈의 [첫 과제 만들기]가 `#/projects?new=1` 로 보낸다 (TODO 84).
   // 조건이 아니라 한 번 쓰고 마는 신호라 filters 에 넣지 않는다 — 주소에도 남기지 않는다.
   const [creating, setCreating] = useState(() => new URLSearchParams(query).get("new") === "1");
+  const [weeklyExcel, setWeeklyExcel] = useState(false);   // 518
   const [error, setError] = useState<string | null>(null);
   const [reindexing, setReindexing] = useState(false);
   // 과제가 늘거나 다시 읽었을 때 대시보드도 같이 갱신한다.
@@ -269,8 +271,15 @@ export default function ProjectList({ meta, onMetaChange, query }: Props) {
           <p className="hint page-desc">과제를 상태·속성·그룹·담당자·연도로 거르고 정렬합니다. 줄을 누르면 과제 상세로 갑니다.</p>
         </div>
         {/* 화면의 주 단추는 머리줄 오른쪽 (TODO 308) */}
-        <button onClick={() => setCreating(true)}>과제 추가</button>
+        <div className="page-head-buttons">
+          {/* 518 — 팀 전체 일지가 한 파일에 모이므로 서버 · 팀장 PC 만 */}
+          {isManager() && !isReadonly() && (
+            <button type="button" className="ghost" data-testid="weekly-excel" onClick={() => setWeeklyExcel(true)}>주차별 엑셀</button>
+          )}
+          <button onClick={() => setCreating(true)}>과제 추가</button>
+        </div>
       </div>
+      {weeklyExcel && <WeeklyExcelDialog onClose={() => setWeeklyExcel(false)} />}
       {/* 514 B1(느린 가족 36) — 인쇄에는 거르기 줄 대신 **걸러 본 조건 한 줄** */}
       <p className="print-only print-note" data-testid="print-note">
         <b>조건</b>{" "}

@@ -85,6 +85,7 @@ BLOCKED_PREFIXES = (
     "/api/edits",  # 누가 무엇을 고쳤나 — 팀장의 홈 (TODO 233)
     "/api/experiences",  # 팀원별 경험 (TODO 257) — 면담과 같은 결. 팀원 PC 는 자기 것만(MEMBER_OPEN_PREFIXES)
     "/api/yearcards", "/api/team-skills", "/api/update",
+    "/api/weekly-excel",  # 팀 전체 진행일지를 한 파일로 (TODO 518) — 서버 · 팀장 PC 만
     "/api/llm",  # 사내 LLM 연동 시험 (TODO 471) — 관리자만
     "/api/mailbox",  # 메일 서버 연결 시험 (TODO 475) — 관리자만
     "/api/mail-drafts",  # 메일 초안함 (TODO 477) — 서버 · 팀장 PC 만
