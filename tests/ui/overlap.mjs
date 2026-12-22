@@ -8,6 +8,7 @@
  * 실행:  node tests/ui/overlap.mjs [결과 폴더]     → 결과 폴더/audit.json, 화면에 갈래별 건수 ({} 이면 깨끗)
  * 화면 시험(screens.mjs)과 따로 둔다 — 한 번에 144 화면을 훑어 느리고, 디자인을 크게 바꾼 뒤에 돌리는 것이다.
  */
+import { BROKEN_WORDS } from "./wrapcheck.mjs";
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
@@ -129,6 +130,7 @@ const AUDIT = () => {
   }
   return out;
 };
+const audit = async (page) => [...await page.evaluate(AUDIT), ...await page.evaluate(BROKEN_WORDS)];   // 519 — 짧은 글 꺾임
 // 열고 닫는 것까지 — 폼 · 창 · 메뉴를 연 상태 (route, 누를 단추 이름)
 const actions = [
   ["projects+과제 추가", "#/projects", "과제 추가"], ["detail+기록 추가", `#/projects/${ids[0]}`, "기록 추가"], ["detail+개요 수정", `#/projects/${ids[0]}`, "수정"],
@@ -136,16 +138,18 @@ const actions = [
   ["skills+기록 추가", "#/skills", "기록 추가"], ["skills-meetings+면담 추가", `#/skills?tab=meetings&person=${encodeURIComponent(names[1])}`, "면담 추가"],
   ["intakes+접수 등록", "#/intakes", "접수 등록"], ["intake+체크리스트", `#/intakes/${intakeId}`, "체크리스트"], ["intake+승격", `#/intakes/${intakeId}`, "승격"],
   ["settings+사람 추가", "#/settings", "사람 추가"], ["home+나머지", "#/", "나머지"],
+  // 519 — 창(전에는 열지 않아 [주차별 엑셀] 창의 "연/도" 를 놓쳤다)
+  ["projects+주차별 엑셀", "#/projects", "주차별 엑셀"], ["home+공지 적기", "#/", "공지 · 일정 적기"], ["home+모든 공지", "#/", "모든 공지 · 일정"],
 ];
 const browser = await chromium.launch();
 const all = [];
-for (const width of [900, 1100, 1440, 1920]) {
+for (const width of (process.env.WIDTHS || "900,1100,1440,1920").split(",").map(Number)) {   // WIDTHS 로 나눠 동시에 돌릴 수 있다(UI_TEST_PORT 도 따로)
   const page = await browser.newPage({ viewport: { width, height: 900 } });
   page.on("dialog", (d) => d.accept().catch(() => {}));
   for (const [name, hash] of routes) {
     await page.goto(`${BASE}/${hash}`); await page.waitForTimeout(1300);
     // 숨은 설명 펼치기는 하지 않는다 — 기본 화면 그대로
-    const found = await page.evaluate(AUDIT);
+    const found = await audit(page);
     for (const f of found) all.push({ width, route: name, ...f });
   }
   for (const [name, hash, label] of actions) {
@@ -153,7 +157,7 @@ for (const width of [900, 1100, 1440, 1920]) {
     const btn = (label === "수정" ? page.locator(".detail-left .card-head button", { hasText: /^수정$/ }) : page.getByRole("button", { name: new RegExp(label) })).first();
     if (!(await btn.count())) { all.push({ width, route: name, kind: "단추없음", where: label }); continue; }
     await btn.click().catch(() => {}); await page.waitForTimeout(700);
-    for (const f of await page.evaluate(AUDIT)) all.push({ width, route: name, ...f });
+    for (const f of await audit(page)) all.push({ width, route: name, ...f });
   }
   // AI 로 정리 — 미리보기 · 칸 비교가 찬 상태 (TODO 258)
   await page.goto(`${BASE}/#/experience-import/${encodeURIComponent(names[0])}`); await page.reload(); await page.waitForTimeout(1300);
@@ -163,7 +167,7 @@ for (const width of [900, 1100, 1440, 1920]) {
   await first.getByRole("radio", { name: "기존 경험에 이어서" }).check().catch(() => {}); await page.waitForTimeout(300);
   for (const button of await page.getByRole("button", { name: "펼치기" }).all()) await button.click().catch(() => {});
   await page.waitForTimeout(300);
-  for (const f of await page.evaluate(AUDIT)) all.push({ width, route: "experience-import+미리보기", ...f });
+  for (const f of await audit(page)) all.push({ width, route: "experience-import+미리보기", ...f });
   await page.close();
 }
 const key = (f) => `${f.kind}|${f.route}|${f.where}|${f.text ?? ""}`;

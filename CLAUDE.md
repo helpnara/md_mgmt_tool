@@ -3,6 +3,7 @@
 - 답은 **한국어**로.
 - 요청마다 TODO 번호를 붙이고 `docs/TODO.md` 에 절을 만든다. 맨 위 "남은 것" 줄 · vNN 체크리스트 확인 현황 표 · `docs/DESIGN.md` 한 줄도 함께.
 - 시험 순서: `cd backend && ../.venv/bin/python -m pytest -q` → `node tests/ui/md-edit.mjs` → `node tests/ui/screens.mjs`(뒤에서, 약 30분 — 돌리는 동안 화면을 다시 빌드하거나 서버 코드를 고치지 않는다. 먼저 `pkill -f "uvicorn app.main:app --app-dir backend --port 876"`) → `node tests/ui/overlap.mjs <dir>` 가 `{}`.
+- **짧은 글이 단어 중간에서 꺾이지 않는지 늘 본다**("연 / 도" — 2026-12-22 사용자 지적, 519). 새 화면 · 창을 만들면 그림으로 띄워 보고, 창은 `tests/ui/overlap.mjs` 의 `actions` 에 더한다(`글꺾임` 이 0 이어야 `{}`).
 - 빌드: `.venv/bin/python tools/make_dist.py > log 2>&1` (이름은 날짜 기준 `느린나이테-YYYYMMDD-vN`). 커밋 · 푸시 뒤 zip 과 `.sha256` 을 보낸다.
 
 ## 체크리스트 (빌드를 넘길 때)

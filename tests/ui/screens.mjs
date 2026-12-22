@@ -19,6 +19,7 @@ import { createRequire } from "node:module";
 import { connect as connectRelay, createServer as createRelay } from "node:net";
 import { createServer as createHttp } from "node:http";
 import { spawn } from "node:child_process";
+import { BROKEN_WORDS } from "./wrapcheck.mjs";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -33,6 +34,7 @@ const BASE = `http://127.0.0.1:${PORT}`;
 // 보고 날짜 ±365일 · 확정은 1주 앞까지 같은 규칙이 '오늘' 에 기댄다. 실제 오늘을 쓰면 시험에 적은 2026년 날짜가
 // 해가 갈수록 규칙 밖으로 밀려 멀쩡한 시험이 깨진다. 서버(MD_MGMT_TODAY) · 브라우저 · 이 파일의 `Date` 가
 // 모두 같은 날을 오늘로 본다. 시각은 그날 09:00 에서 실제로 흐른 만큼 흐른다 — 기다림 · 타이머는 그대로.
+const brokenWords = new Set();   // 519
 const FIXED_TODAY = process.env.UI_TODAY || "2026-10-20";
 const RealDate = Date;
 const CLOCK_SHIFT = new RealDate(`${FIXED_TODAY}T09:00:00`).getTime() - RealDate.now();
@@ -262,6 +264,10 @@ async function main() {
   browser.newPage = async (options) => {
     const opened = await openPage(options);
     await opened.addInitScript(shiftClock, CLOCK_SHIFT);
+    // 519 — 시험이 여는 **모든 창 · 펼침 메뉴**에서 짧은 글이 단어 중간에서 꺾였나("연/도"). 모아 두었다가 맨 끝에 한 번에 말한다
+    await opened.exposeFunction("__brokenWords", (items) => items.forEach((item) => brokenWords.add(`${item.where} — ${item.text}`)));
+    await opened.addInitScript(`(() => { const find = ${BROKEN_WORDS}; let timer; const look = () => { const found = find(".modal, .more-menu-panel, .project-picker-list"); if (found.length) window.__brokenWords(found); };
+      new MutationObserver(() => { if (!document.querySelector(".modal, .more-menu-panel, .project-picker-list")) return; clearTimeout(timer); timer = setTimeout(look, 120); }).observe(document, { childList: true, subtree: true }); })();`);
     return opened;
   };
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -8540,6 +8546,7 @@ async function main() {
     await page.locator("[data-testid=weekly-excel]").click();
     await page.locator("[data-testid=weekly-excel-year]").waitFor({ timeout: 8000 });
     equal(await page.locator("[data-testid=weekly-excel-year]").inputValue(), "2026", "가장 가까운 해가 골라져 있다");
+    expect(await page.locator("[data-testid=weekly-excel-dialog] .inline-label").evaluate((el) => { const range = document.createRange(); range.selectNodeContents(el.firstChild); return range.getClientRects().length === 1; }), "519 — 이름표 '연도' 가 한 줄");
     const [file] = await Promise.all([page.waitForEvent("download"), page.locator("[data-testid=weekly-excel-download]").click()]);
     // 이름은 서버가 보낸 것으로 — 언어 설정이 빈 시험 브라우저는 한글 이름을 "download" 로 읽는다
     const name = decodeURIComponent((await fetch(file.url())).headers.get("content-disposition").split("filename*=UTF-8''")[1]);
@@ -10967,6 +10974,10 @@ async function main() {
     const shown = page.locator('[data-testid="intake-created-by"]');
     if (detail.created_by) expect((await shown.innerText()).includes(`등록 ${detail.created_by}`), "등록자 줄");
     else equal(await shown.count(), 0, "등록자가 없으면 줄도 없음");
+  });
+
+  await check("519 — 시험이 연 모든 창 · 펼침 메뉴에서 짧은 글이 단어 중간에서 꺾이지 않는다", async () => {
+    equal(brokenWords.size, 0, `꺾인 글: ${[...brokenWords].slice(0, 10).join(" | ")}`);
   });
 
   console.log("\n[4] 화면 오류가 하나도 없었는가");
