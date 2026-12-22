@@ -8534,7 +8534,8 @@ async function main() {
     });
     expect(pos.sameRow && pos.right && pos.gap <= 12 && pos.h[0] === pos.h[1], `[고치기] 옆 [지우기]: ${JSON.stringify(pos)}`);
     await rows.nth(1).click();
-    await page.waitForFunction(async (id) => (await (await fetch(`/api/projects/${id}`)).json()).owners.length === 1, p.id, { timeout: 8000 });
+    // waitForFunction 은 비동기 조건을 기다리지 않는다(약속 자체를 참으로 봄) — 서버를 되물어 기다린다
+    for (let i = 0; i < 40 && (await api.get(`/api/projects/${p.id}`)).owners.length !== 1; i += 1) await page.waitForTimeout(200);
     const after = await api.get(`/api/projects/${p.id}`);
     equal(after.owners.join(","), "김서연", "담당자에서도 빠짐");
     equal(after.contributions.map((r) => r.name).join(","), "김서연", "예전 담당으로도 남지 않음");
