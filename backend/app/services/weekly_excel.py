@@ -3,7 +3,7 @@
 * 주 = 월 ~ 일요일. "○월 ○주차"는 그 주의 **목요일이 든 달**로 센다(국제 표준과 같은 방식) — 2026-12-28 ~ 2027-01-03 은 12월 5주차.
 * 일지는 **일지에 적힌 날짜**로 그 주에 넣는다. 도구가 남긴 줄(상태 · 마감 변경)은 뺀다.
 * 칸 글은 팀 양식으로 맞춘다(521) — `○ 제목` / `    - 배경 : …` / `              ① …`. 본문이 이미 그 양식(`## 제목` 아래 목록)이면 기호만 바꾸고,
-  기본 서식(내용 · 진행 …)이나 메일이면 일지 제목을 ○ 로 세우고 그 아래로 맞춰 넣는다. 메모 · 첨부 목록 · `## 계획` 구분은 뺀다.
+  기본 서식(내용 · 진행 …)이나 메일이면 일지 제목을 ○ 로 세우고 그 아래로 맞춰 넣는다. 메모 · 첨부 목록은 빼고, `## 계획` 구분은 1 ~ 2줄로 줄여 꼭 넣는다.
 * 엑셀은 줄 높이가 409pt 까지라 한 칸에 다 안 들어가는 덩어리는 ○ 제목만 남기고 붉은 "확인필요". 그 글과 큰 표 · 그림이 있던 일지는
   둘째 시트 "원문"에 번호로 모은다.
 * 파일은 그때그때 메모리에서 만든다 — 서버에 남기지 않고, 과제 · 일지는 읽기만 한다.
@@ -102,11 +102,11 @@ def circled(number: int) -> str:
     return f"({number})"
 
 
-def _parse(body: str | None, keep_plan: bool = False) -> tuple[list[dict[str, Any]], bool, bool]:
+def _parse(body: str | None) -> tuple[list[dict[str, Any]], bool, bool]:
     """본문 → 구분들 `{head, depth, items: [(단계, 글)]}`, 칸에 못 넣은 것(큰 표 · 그림)이 있었나, 메일로 만든 일지인가.
     단계는 들여쓰기의 **상대** 깊이 — `  - 배경` 처럼 처음부터 두 칸 들여 써도 첫 단계다."""
     parts: list[dict[str, Any]] = [{"head": "", "depth": 0, "items": []}]
-    lost = mail = fenced = skipping = False
+    lost = mail = fenced = False
     stack: list[int] = []            # 지금 열려 있는 목록들의 들여쓰기
     table: list[list[str]] = []
     table_level = 1
@@ -131,7 +131,7 @@ def _parse(body: str | None, keep_plan: bool = False) -> tuple[list[dict[str, An
         if raw.lstrip().startswith("```"):
             fenced = not fenced
             continue
-        if not fenced and raw.lstrip().startswith("|") and not skipping:
+        if not fenced and raw.lstrip().startswith("|"):
             cells = re.split(r"(?<!\\)\|", raw.strip().strip("|"))
             if not table:      # 목록 아래로 들여 쓴 표만 그 목록에 딸린 것으로
                 table_level = 1 + sum(1 for indent in stack if indent < len(raw) - len(raw.lstrip()))
@@ -140,12 +140,10 @@ def _parse(body: str | None, keep_plan: bool = False) -> tuple[list[dict[str, An
         end_table()
         head = None if fenced else _HEAD.match(raw)
         if head:
-            skipping = bool(_PLAN_HEAD.match(raw)) and not keep_plan
             stack.clear()
-            if not skipping:
-                parts.append({"head": _inline(head.group(2)), "depth": len(head.group(1)), "items": []})
+            parts.append({"head": _inline(head.group(2)), "depth": len(head.group(1)), "items": []})
             continue
-        if skipping or _MEMO.match(raw):
+        if _MEMO.match(raw):
             continue
         if not fenced and (mark := _OWN_MARK.match(raw)):
             stack.clear()
@@ -179,15 +177,40 @@ def _parse(body: str | None, keep_plan: bool = False) -> tuple[list[dict[str, An
     return parts, lost, mail
 
 
-def entry_groups(title: str | None, body: str | None, brief: bool = False, report: bool = False) -> tuple[list[tuple[str, list[str]]], bool]:
+PLAN_ITEMS, PLAN_LINES = 2, 2      # 계획은 1 ~ 2줄 안팎으로(사용자, 521)
+
+
+def _is_plan(head: str) -> bool:
+    return bool(head) and bool(_PLAN_HEAD.match(f"## {bare(head)}") or re.match(r"^((다음|향후)\s*)?계획$", bare(head)))
+
+
+def _clip(line: str, lines: int = PLAN_LINES) -> str:
+    """그 줄 수를 넘는 글은 … 로 끊는다."""
+    if line_count(line) <= lines:
+        return line
+    while line and line_count(line + "…") > lines:
+        line = line[:-1]
+    line = line.rstrip()
+    return line + (BOLD if line.count(BOLD) % 2 else "") + (STRIKE if line.count(STRIKE) % 2 else "") + "…"
+
+
+def _plan_line(items: list[tuple[int, str]]) -> str:
+    """`    - 계획 : 첫째, 둘째 외 3건`."""
+    tops = [text for level, text in items if level == 1] or [text for _, text in items]
+    more = f" 외 {len(tops) - PLAN_ITEMS}건" if len(tops) > PLAN_ITEMS else ""
+    return _clip(f"{' ' * INDENTS[0]}- 계획 : " + ", ".join(tops[:PLAN_ITEMS]) + more)
+
+
+def entry_groups(title: str | None, body: str | None, brief: bool = False) -> tuple[list[tuple[str, list[str]]], bool]:
     """일지 하나 → 팀 양식의 덩어리들 `(○ 제목, 아래 줄들)`과, 칸에 못 넣은 것이 있었나(521).
     메일로 만든 일지에 "요약"이 있으면 전문 대신 요약만. `brief` 면 어떤 일지든 요약만(없으면 빈 목록)."""
-    parts, lost, mail = _parse(body, keep_plan=report)
+    parts, lost, mail = _parse(body)
     own = _inline(title or "") or "제목 없음"
     if mail or brief:
         summary = next((part for part in parts if bare(part["head"]).startswith("요약") and part["items"]), None)
         if summary:
-            return [(own, _lines(summary["items"]))], False
+            plan = next((part["items"] for part in parts if _is_plan(part["head"]) and part["items"]), None)
+            return [(own, _lines(summary["items"]) + ([_plan_line(plan)] if plan else []))], False
         if brief:
             return [], lost
     top = min((part["depth"] for part in parts if part["head"] and not part.get("own") and not _TEMPLATE_HEADS.match(bare(part["head"]))), default=0)
@@ -202,7 +225,9 @@ def entry_groups(title: str | None, body: str | None, brief: bool = False, repor
         if not groups:
             groups.append((own, []))
         target = groups[-1][1]
-        if not head or any(level == 1 and _LABELLED.match(bare(text)) for level, text in items):
+        if _is_plan(head) and not any(level == 1 and _LABELLED.match(bare(text)) for level, text in items):
+            target.append((1, _plan_line(items).strip()[2:]))    # 나눠 쓴 계획은 한 줄로 줄여 꼭 넣는다
+        elif not head or any(level == 1 and _LABELLED.match(bare(text)) for level, text in items):
             target.extend(items)                            # 구분 없이 썼거나, 안에서 이미 `- 배경 : …` 으로 나눠 쓴 글
         elif len(items) == 1:
             target.append((1, f"{head} : {items[0][1]}"))   # `- 진행 : 한 줄`
@@ -250,14 +275,22 @@ def with_team(head: str, team: str) -> str:
     return head if not team or plain.startswith(f"[{team}]") or _TEAM_MARK.match(plain) else f"[{team}] {head}"
 
 
-def week_blocks(entries: list[dict[str, Any]], team: str = "") -> list[dict[str, Any]]:
+def with_tail(head: str, day: str, partners: list[str]) -> str:
+    """`…(w/생산기술팀, 12월)` — 유관부서가 없으면 월만. 월은 일지 · 보고의 날짜에서. 끝에 이미 괄호로 적었으면 그대로(사용자, 521)."""
+    if re.search(r"\((?:[^()]*\d{1,2}\s*월[^()]*|\s*w/[^()]*)\)\s*$", bare(head), re.I):
+        return head
+    parts = [f"w/{', '.join(partners)}" if partners else "", f"{int(day[5:7])}월"]
+    return f"{head}({', '.join(part for part in parts if part)})"
+
+
+def week_blocks(entries: list[dict[str, Any]], team: str = "", partners: list[str] | None = None) -> list[dict[str, Any]]:
     """한 주의 일지 → 덩어리 `{head, lines, entry}`. lines 가 None 이면 "확인필요". `source` 는 "원문" 시트에 실을 일지인가.
     ○ 제목은 모두 남기고, 남은 줄에 **짧은 덩어리부터** 채운다 — 긴 것 하나 때문에 다른 것까지 빠지지 않게.
     넘친 일지에 "요약"이 있으면 그 일지는 요약으로 바꿔 한 번 더 채운다(520)."""
     made = [_groups_of(entry) for entry in entries]
     swapped: set[int] = set()
     while True:
-        blocks = [{"head": with_team(head, team), "lines": lines, "entry": index, "source": lost}
+        blocks = [{"head": with_tail(with_team(head, team), entries[index]["date"], partners or []), "lines": lines, "plan": None, "entry": index, "source": lost}
                   for index, (groups, lost) in enumerate(made) for head, lines in groups]
         room = CELL_LINES - sum(line_count(f"○ {b['head']}  {NEEDS_CHECK} ('원문' 시트 00번)") for b in blocks)
         over = set()
@@ -265,7 +298,12 @@ def week_blocks(entries: list[dict[str, Any]], team: str = "") -> list[dict[str,
             need = line_count("\n".join(block["lines"]))
             if need > room:
                 over.add(block["entry"])
-                block.update(lines=None, source=True)
+                plan = next((_clip(line) for line in block["lines"] if line.startswith(f"{' ' * INDENTS[0]}- 계획")), None)
+                if plan and line_count(plan) <= room:       # 내용은 못 넣어도 계획은 남긴다
+                    room -= line_count(plan)
+                else:
+                    plan = None
+                block.update(lines=None, plan=plan, source=True)
             else:
                 room -= need
         brief = {index: _groups_of(entries[index], brief=True)[0] for index in over - swapped}
@@ -319,7 +357,7 @@ def _groups_of(entry: dict[str, Any], brief: bool = False) -> tuple[list[tuple[s
         return [], False
     # 보고 제목이 "2026-12-01 보고" 뿐이면 알려 주는 것이 없다 — 과제명을 ○ 로
     title = entry["title"] or ""
-    groups, lost = entry_groups(entry["project_title"] if not title or _REPORT_DATE_TITLE.match(title) else title, report_text(entry["body"]), report=True)
+    groups, lost = entry_groups(entry["project_title"] if not title or _REPORT_DATE_TITLE.match(title) else title, report_text(entry["body"]))
     return [group for group in groups if group[1]] or groups[:1], lost
 
 
@@ -329,6 +367,15 @@ def plain_source(body: str | None) -> str:
 
 
 # ── 엑셀 ──────────────────────────────────────────────────────────────
+
+def _partner_teams(conn: sqlite3.Connection) -> dict[str, list[str]]:
+    """과제 → 유관부서 이름들(적은 차례)."""
+    out: dict[str, list[str]] = {}
+    for row in conn.execute("SELECT project_id, team FROM project_partner ORDER BY position, person"):
+        if row["team"] not in out.setdefault(row["project_id"], []):
+            out[row["project_id"]].append(row["team"])
+    return out
+
 
 def _year_weeks(year: int) -> list[dict[str, Any]]:
     today = clock.today()
@@ -369,6 +416,7 @@ def week_list(conn: sqlite3.Connection, year: int) -> list[dict[str, Any]]:
     found = _entries_by_week(conn, weeks[0]["monday"], weeks[-1]["sunday"])
     titles = {row["id"]: row["title"] for row in conn.execute("SELECT id, title FROM project")}
     team = settings_service.project_code()
+    teams = _partner_teams(conn)
     out = []
     for week in weeks:
         count, reports, checks = 0, 0, []
@@ -379,7 +427,7 @@ def week_list(conn: sqlite3.Connection, year: int) -> list[dict[str, Any]]:
                 count += entries[0]["covered"]
             else:
                 count += len(entries)
-            over = {block["entry"] for block in week_blocks(entries, team) if block["lines"] is None}
+            over = {block["entry"] for block in week_blocks(entries, team, teams.get(pid)) if block["lines"] is None}
             checks += [{"project_id": pid, "project_title": titles.get(pid, pid), "entry_id": None if entries[i].get("report") else entries[i]["id"],
                         "report_id": entries[i]["id"] if entries[i].get("report") else None, "date": entries[i]["date"], "title": entries[i]["title"]}
                        for i in sorted(over)]
@@ -549,7 +597,7 @@ def build(conn: sqlite3.Connection, year: int, mondays: list[date] | None = None
             parts: list[TextBlock] = []
             shown = []
             numbered: dict[int, int] = {}
-            blocks = week_blocks(found, team)
+            blocks = week_blocks(found, team, list(partners.get(pid, {})))
             for at, block in enumerate(blocks):
                 parts += runs(("\n" if at else "") + f"○ {block['head']}")
                 text = f"○ {block['head']}"
@@ -563,6 +611,9 @@ def build(conn: sqlite3.Connection, year: int, mondays: list[date] | None = None
                 if block["lines"] is None:
                     parts += [TextBlock(red, f"  {NEEDS_CHECK}"), TextBlock(gray, note)]
                     text += f"  {NEEDS_CHECK}{note}"
+                    if block["plan"]:
+                        parts += runs("\n" + block["plan"])
+                        text += "\n" + block["plan"]
                 else:
                     if block["lines"]:
                         parts += runs("\n" + "\n".join(block["lines"]))

@@ -8565,7 +8565,7 @@ async function main() {
     expect(/^주차별 주요이슈 2026년 10월 3주차 외 1주 .*\.xlsx$/.test(name), `파일 이름: ${name}`);
     const { execFileSync } = await import("node:child_process");
     const text = execFileSync(join(REPO, ".venv/bin/python"), ["-c", "import sys, openpyxl; [print(*[str(c).replace(chr(10), ' / ') for c in r if c], sep=' | ') for r in openpyxl.load_workbook(open(sys.argv[1], 'rb')).active.iter_rows(values_only=True)]", await file.path()]).toString();
-    expect(text.includes("주요이슈 (10월 3주차)") && !text.includes("(10월 2주차)") && /○ (\[[^\]]+\] )?518 주차 시험 \/ {5}- 내용 : 측정 끝/.test(text) && !text.includes("재측정"), `엑셀: ${text.slice(0, 300)}`);
+    expect(text.includes("주요이슈 (10월 3주차)") && !text.includes("(10월 2주차)") && /○ (\[[^\]]+\] )?518 주차 시험\((w\/[^)]*, )?10월\) \/ {5}- 내용 : 측정 끝 \/ {5}- 계획 : 재측정/.test(text), `엑셀: ${text.slice(0, 300)}`);
     equal(await page.locator("[data-testid=weekly-excel-year]").count(), 1, "내려받아도 창은 그대로 — 다른 주를 이어서");
     await page.keyboard.press("Escape");
   });
