@@ -59,6 +59,107 @@ def weekly_excel_weeks(year: int = Query(..., ge=2000, le=2100), conn: sqlite3.C
     return {"weeks": weekly_excel.week_list(conn, year)}
 
 
+# ── 524 긴 진행일지 정리(사내 LLM) — 서버 · 팀장 PC 만(share.BLOCKED_PREFIXES 의 /api/weekly-excel) ──────────
+
+def _summary(run):
+    from ..services import entry_summaries
+    from ..vault.markdown import ExternalChangeError
+    from ..vault.paths import FileInUseError
+
+    try:
+        return run(entry_summaries)
+    except entry_summaries.SummaryError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+    except ExternalChangeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except FileInUseError as exc:
+        raise HTTPException(status_code=423, detail=str(exc)) from exc
+
+
+class SummaryKeys(BaseModel):
+    keys: list[str]
+
+
+class SummaryText(BaseModel):
+    text: str
+
+
+class SummaryInsert(BaseModel):
+    text: str | None = None
+
+
+class SummaryRun(BaseModel):
+    weeks: list[date] | None = None
+
+
+class SummaryAuto(BaseModel):
+    auto: bool
+
+
+@router.get("/weekly-excel/summaries")
+def summaries(conn: sqlite3.Connection = Depends(get_db)) -> dict:
+    return _summary(lambda svc_: svc_.listing(conn))
+
+
+@router.get("/weekly-excel/summaries/count")
+def summaries_count(conn: sqlite3.Connection = Depends(get_db)) -> dict:
+    return _summary(lambda svc_: {"ready": svc_.ready_count(conn)})
+
+
+@router.post("/weekly-excel/summaries/run")
+def summaries_run(payload: SummaryRun, conn: sqlite3.Connection = Depends(get_db)) -> dict:
+    """[지금 정리] — 업무 시간에도. `weeks` 를 주면 그 주들의 확인필요만."""
+    def run(svc_):
+        if not svc_.llm_on():
+            raise svc_.SummaryError("사내 LLM 연동이 꺼져 있습니다 — 서버 PC 의 설정 › 연동에서 켜 주세요.", 409)
+        rows = svc_.targets(conn, payload.weeks)
+        if not rows:
+            raise svc_.SummaryError("새로 정리할 일지가 없습니다.", 409)
+        svc_.start(rows, manual=True)
+        return {"total": len(rows)}
+    return _summary(run)
+
+
+@router.post("/weekly-excel/summaries/stop")
+def summaries_stop() -> dict:
+    _summary(lambda svc_: svc_.stop())
+    return {"ok": True}
+
+
+@router.put("/weekly-excel/summaries/auto")
+def summaries_auto(payload: SummaryAuto) -> dict:
+    _summary(lambda svc_: svc_.set_auto(payload.auto))
+    return {"auto": payload.auto}
+
+
+@router.post("/weekly-excel/summaries/skip")
+def summaries_skip(payload: SummaryKeys, conn: sqlite3.Connection = Depends(get_db)) -> dict:
+    _summary(lambda svc_: svc_.skip(conn, payload.keys))
+    return {"ok": True}
+
+
+@router.get("/weekly-excel/summaries/{key}")
+def summary_original(key: str, conn: sqlite3.Connection = Depends(get_db)) -> dict:
+    return _summary(lambda svc_: svc_.original(conn, key))
+
+
+@router.put("/weekly-excel/summaries/{key}")
+def summary_keep(key: str, payload: SummaryText, conn: sqlite3.Connection = Depends(get_db)) -> dict:
+    _summary(lambda svc_: svc_.keep_text(conn, key, payload.text))
+    return {"ok": True}
+
+
+@router.post("/weekly-excel/summaries/{key}/insert")
+def summary_insert(key: str, payload: SummaryInsert, conn: sqlite3.Connection = Depends(get_db)) -> dict:
+    return _summary(lambda svc_: {"entry_id": svc_.insert(conn, key, payload.text)})
+
+
+@router.post("/weekly-excel/summaries/{key}/redo")
+def summary_redo(key: str, conn: sqlite3.Connection = Depends(get_db)) -> dict:
+    _summary(lambda svc_: svc_.redo(conn, key))
+    return {"ok": True}
+
+
 @router.get("/weekly-excel")
 def weekly_excel_file(year: int = Query(..., ge=2000, le=2100), weeks: str | None = Query(None, max_length=800), conn: sqlite3.Connection = Depends(get_db)) -> Response:
     """518 — 그 해 진행일지를 과제 × 주차 엑셀로. 팀 전체 일지가 한 파일에 모이므로 서버 · 팀장 PC 만(share.BLOCKED_PREFIXES).

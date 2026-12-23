@@ -19,6 +19,7 @@ import Help from "./components/Help";
 import IntakeDetail from "./components/IntakeDetail";
 import IntakePool from "./components/IntakePool";
 import MailDrafts from "./components/MailDrafts";
+import EntrySummaries from "./components/EntrySummaries";
 import MySettings from "./components/MySettings";
 import SearchResults from "./components/SearchResults";
 import type { Me, Meta } from "./types";
@@ -62,6 +63,7 @@ type Route =
   // 과제 접수 풀 (TODO 136)
   | { name: "intakes"; query: string }
   | { name: "mail"; query: string }
+  | { name: "summaries" }
   | { name: "me" }
   | { name: "intake"; id: string; back: string | null; draft?: string | null };
 
@@ -122,6 +124,7 @@ function readRoute(): Route {
     };
   if (path.replace(/\/$/, "") === "intakes") return { name: "intakes", query: queryString ?? "" };
   if (path.replace(/\/$/, "") === "mail") return { name: "mail", query: queryString ?? "" };   // 477 — 메일 초안함
+  if (path.replace(/\/$/, "") === "summaries") return { name: "summaries" };   // 524 — 긴 일지 정리
   if (path.replace(/\/$/, "") === "me") return { name: "me" };   // 480 — 내 설정
   if (path.replace(/\/$/, "") === "projects") return { name: "list", query: queryString ?? "" };
   // 아는 주소가 아니면 홈으로. 손으로 고친 주소에서 빈 화면을 만나는 것보다 낫다.
@@ -511,6 +514,7 @@ export default function App() {
         {route.name === "experienceExport" && <ExperienceExport key={route.person} name={route.person} />}
         {route.name === "help" && <Help />}
         {route.name === "intakes" && <IntakePool meta={meta} query={route.query} onMetaChange={loadMeta} />}
+        {route.name === "summaries" && <EntrySummaries />}
         {route.name === "mail" && <MailDrafts query={route.query} />}
         {route.name === "me" && <MySettings />}
         {route.name === "intake" && (

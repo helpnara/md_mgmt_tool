@@ -31,7 +31,7 @@ from ..config import get_settings
 
 WORK_DIR = ".restoring"
 # 데이터 폴더 안에서 되살리기가 건드리지 않는 것 — 열려 있는 색인과 작업 자리
-KEEP_IN_PLACE = {".index", WORK_DIR, ".work", ".mail-drafts"}   # .work = 큰 작업 파일 자리(TODO 267) — 올린 zip 이 여기 있다 · .mail-drafts = 메일 초안함(477 — 백업에 없으니 되살려도 그대로)
+KEEP_IN_PLACE = {".index", WORK_DIR, ".work", ".mail-drafts", ".entry-summaries"}   # .work = 큰 작업 파일 자리(TODO 267) — 올린 zip 이 여기 있다 · .mail-drafts = 메일 초안함(477 — 백업에 없으니 되살려도 그대로)
 # ZIP 에 있어도 펴지 않는 것 — 다시 만들 수 있거나 버린 것
 SKIP_TOP = {".index", ".trash", WORK_DIR, ".work"}
 # 이 도구의 데이터 폴더라고 볼 수 있는 맨 윗단 이름 — 하나도 없으면 엉뚱한 ZIP 이다

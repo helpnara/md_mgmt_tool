@@ -245,7 +245,8 @@ def _send(data: dict[str, Any], model: str, messages: list[dict[str, str]], temp
     return _json(response), elapsed, url
 
 
-def chat(prompt: str, system: str = "", temperature: float | None = None, max_tokens: int | None = None) -> dict[str, Any]:
+def chat(prompt: str, system: str = "", temperature: float | None = None, max_tokens: int | None = None,
+         timeout: int | None = None) -> dict[str, Any]:
     """프롬프트 하나를 보내 답을 받는다. 연동이 꺼져 있으면 보내지 않는다."""
     data = load()
     if not data["enabled"]:
@@ -258,6 +259,8 @@ def chat(prompt: str, system: str = "", temperature: float | None = None, max_to
     if len(prompt) + len(system or "") > MAX_PROMPT:
         raise LlmError(f"프롬프트가 너무 깁니다({len(prompt):,}자) — {MAX_PROMPT:,}자 안으로 줄여 주세요.", 400)
     messages = ([{"role": "system", "content": system.strip()}] if (system or "").strip() else []) + [{"role": "user", "content": prompt}]
+    if timeout:                       # 524 — 밤에 미리 정리할 때는 설정보다 오래 기다린다
+        data = {**data, "timeout": timeout}
     model = _pick_model(data)
     body, elapsed, url = _send(data, model, messages, temperature, max_tokens)
     try:

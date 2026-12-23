@@ -2417,7 +2417,15 @@ export interface MailDraftListing {
 }
 
 /** 520 — 주차별 엑셀에서 고르는 주(월 ~ 일, 목요일이 든 달) */
+/** 524 — 사내 LLM 이 미리 정리해 둔 긴 진행일지 */
+export interface EntrySummaryListing {
+  items: { key: string; entry_id: number; project_id: string; project_title: string; date: string; title: string; text: string;
+    state: "ready" | "failed"; error: string | null; seconds: number | null; at: string | null }[];
+  auto: boolean; llm: boolean; off_hours: boolean; left: number;
+  job: { running: boolean; total?: number; done?: number; failed?: number; error?: string | null; current?: string | null };
+}
+
 export interface ExcelWeek {
-  monday: string; sunday: string; month: number; nth: number; entries: number; reports: number;
+  monday: string; sunday: string; month: number; nth: number; entries: number; reports: number; ai: number;
   checks: { project_id: string; project_title: string; entry_id: number | null; report_id: number | null; date: string; title: string }[];
 }

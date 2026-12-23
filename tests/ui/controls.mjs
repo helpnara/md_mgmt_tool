@@ -7,6 +7,7 @@
  *
  * 실행:  WIDTHS=900,1100,1440,1920 node tests/ui/controls.mjs [결과 폴더]   → 결과 폴더/ctl.json, 화면에 갈래별 건수 ({} 이면 깨끗)
  */
+import { seedSummaries } from "./summaryseed.mjs";
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
@@ -56,7 +57,9 @@ await call("PUT", `/api/projects/${ids[0]}/contributions/${encodeURIComponent(na
 await call("POST", "/api/experiences/draft", { person: names[0], projects: [ids[0]] });
 await call("POST", "/api/meetings", { person: names[1], date: "2026-10-20", title: "3분기 목표 점검", followups: ["교육 신청서 내기", "멘토 정하기"] });
 const intakeId = Array.isArray(intakes) ? intakes[0]?.id : (intakes.items?.[0]?.id);
+await seedSummaries(vault, await call("GET", `/api/projects/${ids[0]}/entries`));   // 524
 const routes = [
+  ["summaries", "#/summaries"],
   ["home", "#/"], ["home-status", "#/?tab=status"], ["intakes", "#/intakes"], ["intake", `#/intakes/${intakeId}`],
   ["projects", "#/projects"], ["board", "#/projects?view=board"], ["detail", `#/projects/${ids[0]}`], ["detail-long", `#/projects/${ids[5]}`],
   ["report-editor", `#/projects/${ids[0]}?report=${draft2?.id}`], ["roadmap", "#/roadmap"], ["reports", "#/reports"], ["history", "#/history"],
@@ -166,6 +169,7 @@ for (const width of (process.env.WIDTHS || "1440").split(",").map(Number)) {
     ["mail+메일 고름", "#/mail", async () => { await page.locator("[data-testid=mail-item] input[type=checkbox]").first().check(); }],
     ["mail+고름+⋯", "#/mail", async () => { await page.locator("[data-testid=mail-item] input[type=checkbox]").first().check(); await page.locator("[data-testid=mail-bulk-more]").click(); }],
     ["mail+초안 열기", "#/mail", async () => { await page.locator("[data-testid=mail-item] .mail-item-open").first().click(); }],
+    ["summaries+열림", "#/summaries", async () => { await page.locator("[data-testid=summary-item] .mail-item-open").first().click(); await page.locator("[data-testid=summary-original]").waitFor({ timeout: 5000 }); }],
     ["projects+과제 고름", "#/projects?year=all", async () => { await page.locator("input[aria-label$=\" 고르기\"]:not([data-testid=pick-all])").first().check(); }],
     ["projects+주차별 엑셀", "#/projects", async () => { await page.locator("[data-testid=weekly-excel]").click(); await page.locator("[data-week]").first().waitFor({ timeout: 5000 }); }],
     ["home+시작일 지난 예정", "#/", async () => { await page.locator("[data-testid=home-start-due] li input[type=checkbox]").first().check(); await page.locator("[data-testid=start-due-move]").first().click(); }],

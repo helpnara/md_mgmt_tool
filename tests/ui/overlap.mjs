@@ -9,6 +9,7 @@
  * 화면 시험(screens.mjs)과 따로 둔다 — 한 번에 144 화면을 훑어 느리고, 디자인을 크게 바꾼 뒤에 돌리는 것이다.
  */
 import { BROKEN_WORDS } from "./wrapcheck.mjs";
+import { seedSummaries } from "./summaryseed.mjs";
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
@@ -50,7 +51,9 @@ await call("PUT", `/api/projects/${ids[0]}/contributions/${encodeURIComponent(na
 await call("POST", "/api/experiences/draft", { person: names[0], projects: [ids[0]] });
 await call("POST", "/api/meetings", { person: names[1], date: "2026-10-20", title: "3분기 목표 점검", followups: ["교육 신청서 내기", "멘토 정하기"] });
 const intakeId = Array.isArray(intakes) ? intakes[0]?.id : (intakes.items?.[0]?.id);
+await seedSummaries(vault, await call("GET", `/api/projects/${ids[0]}/entries`));   // 524
 const routes = [
+  ["summaries", "#/summaries"],
   ["home", "#/"], ["home-status", "#/?tab=status"], ["intakes", "#/intakes"], ["intake", `#/intakes/${intakeId}`],
   ["projects", "#/projects"], ["board", "#/projects?view=board"], ["detail", `#/projects/${ids[0]}`], ["detail-long", `#/projects/${ids[5]}`],
   ["report-editor", `#/projects/${ids[0]}?report=${draft2?.id}`], ["roadmap", "#/roadmap"], ["reports", "#/reports"], ["history", "#/history"],
@@ -168,6 +171,10 @@ for (const width of (process.env.WIDTHS || "900,1100,1440,1920").split(",").map(
   for (const button of await page.getByRole("button", { name: "펼치기" }).all()) await button.click().catch(() => {});
   await page.waitForTimeout(300);
   for (const f of await audit(page)) all.push({ width, route: "experience-import+미리보기", ...f });
+  // 524 — 긴 일지 정리: 정리본과 원문을 나란히 연 상태
+  await page.goto(`${BASE}/#/summaries`); await page.reload(); await page.locator("[data-testid=summary-item] .mail-item-open").first().click();
+  await page.locator("[data-testid=summary-original]").waitFor({ timeout: 8000 }); await page.waitForTimeout(300);
+  for (const f of await audit(page)) all.push({ width, route: "summaries+열림", ...f });
   await page.close();
 }
 const key = (f) => `${f.kind}|${f.route}|${f.where}|${f.text ?? ""}`;

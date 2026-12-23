@@ -86,11 +86,13 @@ async def lifespan(app: FastAPI):
     mail_task = asyncio.create_task(_mail_auto_loop())   # 500 — 메일 자동 가져오기(방식이 "자동"일 때만)
     # 414 — 경험 파일을 미리 한 번 읽어 둔다(뒤에서). 켜진 뒤 처음 [팀역량]을 연 사람이 수백 건을 읽는 값을 치르지 않게.
     threading.Thread(target=_warm_experiences, name="warm-experiences", daemon=True).start()
+    summary_task = asyncio.create_task(_summary_loop())  # 524 — 긴 진행일지를 사내 LLM 으로 미리 정리
     try:
         yield
     finally:
         backup_task.cancel()
         mail_task.cancel()
+        summary_task.cancel()
         deps.teardown()
 
 
@@ -104,6 +106,19 @@ async def _mail_auto_loop() -> None:
         try:
             await asyncio.to_thread(mail_drafts.auto_tick, connect)
         except Exception:  # noqa: BLE001 — 자동 가져오기가 서버를 멈추게 하지 않는다
+            pass
+
+
+async def _summary_loop() -> None:
+    """524 — 1분마다. 할 일은 entry_summaries.tick 이 정한다(근무 시간에는 30분마다 한 건, LLM 이 꺼져 있으면 아무것도 안 함)."""
+    from .db import connect
+    from .services import entry_summaries
+
+    while True:
+        await asyncio.sleep(60)
+        try:
+            await asyncio.to_thread(entry_summaries.tick, connect)
+        except Exception:  # noqa: BLE001 — 정리가 서버를 멈추게 하지 않는다
             pass
 
 

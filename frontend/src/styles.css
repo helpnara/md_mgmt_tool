@@ -4913,3 +4913,29 @@ html[data-screen="history"] { page: history; }
 .weekly-excel-checks summary { cursor: pointer; }
 .weekly-excel-checks ul { margin: 6px 0 0; padding-left: 18px; max-height: 130px; overflow-y: auto; }
 .form-actions > .weekly-excel-sum { margin-right: auto; }
+/* 524 — 긴 일지 정리: 왼쪽 목록 · 오른쪽 정리본과 원문 나란히 */
+.weekly-excel-ai { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: var(--fs-xs); }
+.weekly-excel-ai .grow, .summaries-status .grow, .summaries-bulk .grow { flex: 1 1 auto; }
+.summaries-status { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 12px; font-size: var(--fs-sm); }
+.summaries-layout { display: grid; grid-template-columns: minmax(280px, 0.8fr) minmax(0, 2.2fr); gap: 16px; align-items: start; }
+.summaries-layout > .card { padding: 16px; margin: 0; min-width: 0; }
+.summaries-bulk { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
+.summaries-list ul { list-style: none; margin: 0; padding: 0; max-height: 64vh; overflow-y: auto; }
+.summaries-list li { display: flex; align-items: flex-start; gap: 8px; padding: 10px 8px; border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
+.summaries-list li > input { width: auto; margin-top: 3px; flex: none; }
+.summaries-list li.on { background: var(--accent-soft); }
+.summaries-meta { font-size: var(--fs-xs); }
+.summaries-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.summaries-title h2 { margin: 0; font-size: var(--fs-md); overflow-wrap: anywhere; }
+.summaries-title a { flex: none; font-size: var(--fs-sm); }
+.summaries-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
+.summaries-side { display: flex; flex-direction: column; gap: 6px; margin: 0; min-width: 0; font-size: var(--fs-xs); color: var(--muted-strong); }
+.summaries-side textarea, .summaries-original { height: 52vh; min-height: 260px; margin: 0; border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; overflow: auto; font-size: var(--fs-sm); line-height: 1.6; color: var(--text); }
+.summaries-side textarea { resize: vertical; white-space: pre-wrap; font-family: inherit; }
+.summaries-check { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; margin: 0; font-size: var(--fs-sm); color: var(--text); white-space: nowrap; }
+.summaries-check input { width: auto; margin: 0; }
+.summaries-off { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--neutral-50); font-size: var(--fs-sm); }
+@media (max-width: 1000px) {
+  .summaries-layout, .summaries-pair { grid-template-columns: minmax(0, 1fr); }
+  .summaries-list ul { max-height: 34vh; }
+}

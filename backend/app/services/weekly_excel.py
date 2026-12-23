@@ -234,11 +234,13 @@ def entry_groups(title: str | None, body: str | None, brief: bool = False) -> tu
     메일로 만든 일지에 "요약"이 있으면 전문 대신 요약만. `brief` 면 어떤 일지든 요약만(없으면 빈 목록)."""
     parts, lost, mail = _parse(body)
     own = _inline(title or "") or "제목 없음"
-    if mail or brief:
+    first = next((part for part in parts if part["head"] or part["items"]), None)
+    if mail or brief or (first and bare(first["head"]) == "요약" and first["items"]):      # 맨 위의 요약 — 원문 대신 보라고 넣은 것(524)
         summary = next((part for part in parts if bare(part["head"]).startswith("요약") and part["items"]), None)
         if summary:
             plan = next((part["items"] for part in parts if _is_plan(part["head"]) and part["items"]), None)
-            return [(own, _lines(summary["items"]) + ([_plan_line(plan)] if plan else []))], False
+            told = any(level == 1 and re.match(r"^((다음|향후)\s*)?계획\s*[:：]", bare(text)) for level, text in summary["items"])
+            return [(own, _lines(summary["items"]) + ([_plan_line(plan)] if plan and not told else []))], False
         if brief:
             return [], lost
     top = min((part["depth"] for part in parts if part["head"] and not part.get("own") and not _TEMPLATE_HEADS.match(bare(part["head"]))), default=0)
@@ -317,8 +319,9 @@ def week_blocks(entries: list[dict[str, Any]], team: str = "", partners: list[st
     넘친 일지에 "요약"이 있으면 그 일지는 요약으로 바꿔 한 번 더 채운다(520)."""
     made = [_groups_of(entry) for entry in entries]
     swapped: set[int] = set()
+    ai: set[int] = set()
     while True:
-        blocks = [{"head": with_tail(with_team(head, team), entries[index]["date"], partners or []), "lines": lines, "plan": None, "entry": index, "source": lost}
+        blocks = [{"head": with_tail(with_team(head, team), entries[index]["date"], partners or []), "lines": lines, "plan": None, "entry": index, "source": lost, "ai": index in ai}
                   for index, (groups, lost) in enumerate(made) for head, lines in groups]
         room = CELL_LINES - sum(line_count(f"○ {b['head']}  {NEEDS_CHECK} ('원문' 시트 00번)") for b in blocks)
         over = set()
@@ -339,8 +342,11 @@ def week_blocks(entries: list[dict[str, Any]], team: str = "", partners: list[st
         if not brief:
             return blocks
         for index, groups in brief.items():
-            made[index] = (groups, False)
+            by_ai = bool(entries[index].get("ai")) and not entry_groups(entries[index]["title"], entries[index]["body"], brief=True)[0]
+            made[index] = (groups, by_ai)          # AI 정리본은 원문도 "원문" 시트에 — 견주어 볼 수 있게
             swapped.add(index)
+            if by_ai:
+                ai.add(index)
 
 
 _REPORT_DATE_TITLE = re.compile(r"^\d{4}-\d{2}-\d{2}\s*(보고)?$")
@@ -380,7 +386,12 @@ def report_text(body: str | None) -> str:
 
 def _groups_of(entry: dict[str, Any], brief: bool = False) -> tuple[list[tuple[str, list[str]]], bool]:
     if not entry.get("report"):
-        return entry_groups(entry["title"], entry["body"], brief=brief)
+        found = entry_groups(entry["title"], entry["body"], brief=brief)
+        if brief and not found[0] and entry.get("ai"):      # 524 — 일지에 요약이 없으면 사내 LLM 이 미리 정리해 둔 글로
+            plan = "\n\n".join(f"## {part['head']}\n\n" + "\n".join(f"- {text}" for level, text in part["items"] if level == 1)
+                               for part in _parse(entry["body"])[0] if _is_plan(part["head"]) and part["items"])
+            return entry_groups(entry["title"], f"## 요약\n\n{entry['ai']}\n\n{plan}", brief=True)
+        return found
     if brief:
         return [], False
     # 보고 제목이 "2026-12-01 보고" 뿐이면 알려 주는 것이 없다 — 과제명을 ○ 로
@@ -412,13 +423,17 @@ def _year_weeks(year: int) -> list[dict[str, Any]]:
 
 def _entries_by_week(conn: sqlite3.Connection, first: date, last: date) -> dict[str, dict[date, list[dict[str, Any]]]]:
     """과제 → 그 주의 월요일 → 일지(날짜순) 또는 그 주의 보고 하나(522). 도구가 남긴 줄은 뺀다."""
+    from . import entry_summaries
+
+    ready = entry_summaries.ready_texts()
     out: dict[str, dict[date, list[dict[str, Any]]]] = {}
     for row in conn.execute(
         f"SELECT e.id, e.project_id, e.date, e.title, e.body FROM entry e WHERE e.date >= ? AND e.date <= ? AND {NOT_SYSTEM_ENTRY}"
         " ORDER BY e.date, COALESCE(e.created_at, ''), e.id", (first.isoformat(), last.isoformat())):
         day = _day(row["date"])
         if day:
-            out.setdefault(row["project_id"], {}).setdefault(day - timedelta(days=day.weekday()), []).append(dict(row))
+            made = ready.get(entry_summaries.key_of(row["project_id"], row["date"], row["body"])) if ready else None
+            out.setdefault(row["project_id"], {}).setdefault(day - timedelta(days=day.weekday()), []).append({**dict(row), "ai": made})
     # 522 — 그 주에 **확정한 보고**가 있으면 일지 대신 보고 하나만(여럿이면 가장 나중 것). 초안은 일지를 모아 붙인 것이라 안 본다
     for row in conn.execute(
         "SELECT r.id, r.project_id, r.report_date AS date, r.title, r.body, p.title AS project_title FROM report r JOIN project p ON p.id = r.project_id"
@@ -447,7 +462,7 @@ def week_list(conn: sqlite3.Connection, year: int) -> list[dict[str, Any]]:
     teams = _partner_teams(conn)
     out = []
     for week in weeks:
-        count, reports, checks = 0, 0, []
+        count, reports, by_ai, checks = 0, 0, 0, []
         for pid in sorted(found):
             entries = found[pid].get(week["monday"], [])
             if entries and entries[0].get("report"):
@@ -455,12 +470,14 @@ def week_list(conn: sqlite3.Connection, year: int) -> list[dict[str, Any]]:
                 count += entries[0]["covered"]
             else:
                 count += len(entries)
-            over = {block["entry"] for block in week_blocks(entries, team, teams.get(pid)) if block["lines"] is None}
+            blocks = week_blocks(entries, team, teams.get(pid))
+            over = {block["entry"] for block in blocks if block["lines"] is None}
+            by_ai += len({block["entry"] for block in blocks if block["ai"]} - over)
             checks += [{"project_id": pid, "project_title": titles.get(pid, pid), "entry_id": None if entries[i].get("report") else entries[i]["id"],
                         "report_id": entries[i]["id"] if entries[i].get("report") else None, "date": entries[i]["date"], "title": entries[i]["title"]}
                        for i in sorted(over)]
         out.append({"monday": week["monday"].isoformat(), "sunday": week["sunday"].isoformat(), "month": week["month"], "nth": week["nth"],
-                    "entries": count, "reports": reports, "checks": checks})
+                    "entries": count, "reports": reports, "ai": by_ai, "checks": checks})
     return out
 
 
@@ -643,6 +660,9 @@ def build(conn: sqlite3.Connection, year: int, mondays: list[date] | None = None
                         parts += runs("\n" + block["plan"])
                         text += "\n" + block["plan"]
                 else:
+                    if block["ai"]:
+                        parts.append(TextBlock(gray, "  (AI 정리)"))
+                        text += "  (AI 정리)"
                     if block["lines"]:
                         parts += runs("\n" + "\n".join(block["lines"]))
                         text += "\n" + "\n".join(block["lines"])

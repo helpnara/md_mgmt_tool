@@ -1,4 +1,4 @@
-import type { ExcelWeek, MailRuleCheck, MailHitStats, PresenceHolder, PresencePerson, NeedSuggest, Candidates, EducationView, PersonShape, EditDiff, Growth, GrowthGoal, Snapshot, SnapshotItem, Succession, SuccessionPlan, TeamReminders, ModeStatus, UpdateStatus, UpdateCheck, UpdateJob, TeamSkills, SkillMap, TeamSkillTarget, YearCard, YearCardListing, YearCardLines, ToolDictionary, RestoreJob, RunningTask, DemotePlan, Roadmap, Meeting, MeetingListing, Activity, ActivitySummary, AppSettings, BackupStatus, Dashboard, Home, MonthGrid, DocumentVersion, Entry, ErrorEntry, LinkFixReport, Meta, OpenDraft, Project, RenumberPlan, Report, ReportCandidate, ReportDiff, ReportHistoryItem, SearchResults, SpreadsheetPreview, Person, ProjectTypeRow, TrashItem, YearFix, FolderListing, Intake, IntakeDetail, IntakeListing, PromotionPlan, Partner, Experience, ExperienceListing, ExperiencePrompt, ExperienceResponseFile, ImportDecision, ImportPreview, SkillDictionary, UnknownTag, TagDecision, TagProposal, ExportOptions, ExportResult, ExportLogRow, AnonymizeCandidates, BackupJob, BackupEstimate, OpenTask, IntakeStats, MemberRequestItem, RestoreProjectItem, AccessStats, AccessLogRow } from "./types";
+import type { EntrySummaryListing, ExcelWeek, MailRuleCheck, MailHitStats, PresenceHolder, PresencePerson, NeedSuggest, Candidates, EducationView, PersonShape, EditDiff, Growth, GrowthGoal, Snapshot, SnapshotItem, Succession, SuccessionPlan, TeamReminders, ModeStatus, UpdateStatus, UpdateCheck, UpdateJob, TeamSkills, SkillMap, TeamSkillTarget, YearCard, YearCardListing, YearCardLines, ToolDictionary, RestoreJob, RunningTask, DemotePlan, Roadmap, Meeting, MeetingListing, Activity, ActivitySummary, AppSettings, BackupStatus, Dashboard, Home, MonthGrid, DocumentVersion, Entry, ErrorEntry, LinkFixReport, Meta, OpenDraft, Project, RenumberPlan, Report, ReportCandidate, ReportDiff, ReportHistoryItem, SearchResults, SpreadsheetPreview, Person, ProjectTypeRow, TrashItem, YearFix, FolderListing, Intake, IntakeDetail, IntakeListing, PromotionPlan, Partner, Experience, ExperienceListing, ExperiencePrompt, ExperienceResponseFile, ImportDecision, ImportPreview, SkillDictionary, UnknownTag, TagDecision, TagProposal, ExportOptions, ExportResult, ExportLogRow, AnonymizeCandidates, BackupJob, BackupEstimate, OpenTask, IntakeStats, MemberRequestItem, RestoreProjectItem, AccessStats, AccessLogRow } from "./types";
 import type { Attachment } from "./upload";
 import type { MailDraft, MailDraftListing, MailFetchJob, MailFetchOptions, MailSettings, MailTestResult, LlmChatResult, LlmSettings, Contribution, EditItem, Health, Me, MyGrowth, MyWork, PersonHistory, TeamNotice, TeamNoticesActive, RestoreResult, RetroDue, Visitor, YearReview } from "./types";
 import { notifyError, notifyInfo } from "./notify";
@@ -625,6 +625,17 @@ export const api = {
   weeklyExcelYears: () => request<{ years: number[] }>("/api/weekly-excel/years"),
   /** 520 — 그 해의 주마다 일지 수 · "확인필요" 로 나올 일지 */
   weeklyExcelWeeks: (year: string) => request<{ weeks: ExcelWeek[] }>(`/api/weekly-excel/weeks?year=${year}`),
+  /** 524 — 긴 진행일지 정리본(사내 LLM) 확인 · 일지에 넣기 */
+  entrySummaries: () => request<EntrySummaryListing>("/api/weekly-excel/summaries"),
+  entrySummariesReady: () => request<{ ready: number }>("/api/weekly-excel/summaries/count"),
+  entrySummaryOriginal: (key: string) => request<{ body: string }>(`/api/weekly-excel/summaries/${key}`),
+  runEntrySummaries: (weeks?: string[]) => request<{ total: number }>("/api/weekly-excel/summaries/run", { method: "POST", body: JSON.stringify({ weeks: weeks ?? null }) }),
+  stopEntrySummaries: () => request<{ ok: boolean }>("/api/weekly-excel/summaries/stop", { method: "POST" }),
+  setEntrySummariesAuto: (auto: boolean) => request<{ auto: boolean }>("/api/weekly-excel/summaries/auto", { method: "PUT", body: JSON.stringify({ auto }) }),
+  skipEntrySummaries: (keys: string[]) => request<{ ok: boolean }>("/api/weekly-excel/summaries/skip", { method: "POST", body: JSON.stringify({ keys }) }),
+  keepEntrySummary: (key: string, text: string) => request<{ ok: boolean }>(`/api/weekly-excel/summaries/${key}`, { method: "PUT", body: JSON.stringify({ text }) }),
+  insertEntrySummary: (key: string, text?: string) => request<{ entry_id: number }>(`/api/weekly-excel/summaries/${key}/insert`, { method: "POST", body: JSON.stringify({ text: text ?? null }) }),
+  redoEntrySummary: (key: string) => request<{ ok: boolean }>(`/api/weekly-excel/summaries/${key}/redo`, { method: "POST" }),
   teamSummary: (year: string) => request<{ year: string; markdown: string; done: number }>(`/api/team-summary?year=${year}`),
   /** 352 — 넘기기 창에 보일 끝나지 않은 과제(담당 · 유관부서 담당) */
   handoverTargets: (old: string) =>

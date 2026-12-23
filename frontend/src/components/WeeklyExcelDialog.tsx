@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { projectLink } from "../nav";
-import type { ExcelWeek } from "../types";
+import type { EntrySummaryListing, ExcelWeek } from "../types";
 import Modal from "./Modal";
 
 const md = (day: string) => `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}`;
@@ -17,12 +17,15 @@ export default function WeeklyExcelDialog({ onClose }: { onClose: () => void }) 
   const [weeks, setWeeks] = useState<ExcelWeek[] | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
+  const [llm, setLlm] = useState<EntrySummaryListing | null>(null);   // 524
+  const [asked, setAsked] = useState<string | null>(null);
 
   useEffect(() => {
     api.weeklyExcelYears().then((data) => {
       setYears(data.years);
       setYear(data.years.length ? String(data.years[0]) : "");
     }).catch((err: Error) => setError(err.message));
+    api.entrySummaries().then(setLlm).catch(() => setLlm(null));
   }, []);
   useEffect(() => {
     if (!year) return;
@@ -45,6 +48,7 @@ export default function WeeklyExcelDialog({ onClose }: { onClose: () => void }) 
   const entries = chosen.reduce((sum, week) => sum + week.entries, 0);
   const reports = chosen.reduce((sum, week) => sum + week.reports, 0);
   const checks = chosen.flatMap((week) => week.checks);
+  const byAi = chosen.reduce((sum, week) => sum + week.ai, 0);
   const pick = (days: string[], on: boolean) => setPicked((now) => {
     const next = new Set(now);
     for (const day of days) { if (on) next.add(day); else next.delete(day); }
@@ -71,7 +75,7 @@ export default function WeeklyExcelDialog({ onClose }: { onClose: () => void }) 
     <Modal label="주차별 엑셀" onClose={onClose} className="name-dialog weekly-excel" testId="weekly-excel-dialog">
       <h2>주차별 엑셀</h2>
       <p className="hint">
-        고른 주의 과제가 한 줄씩, 주차마다 한 칸씩 들어갑니다. 그 주에 <b>확정한 보고</b>가 있으면 진행일지 대신 보고 하나만 넣습니다. 글은 팀 양식(○ [팀명] 제목(w/유관부서, 월) · - · ①)으로 맞추고
+        고른 주의 과제가 한 줄씩, 주차마다 한 칸씩 들어갑니다. 그 주에 <b>확정한 보고</b>가 있으면 진행일지 대신 보고 하나만 넣습니다. 글은 팀 양식(○ [팀명] 제목(w/유관부서, 월) · - · ①)으로 맞추고{" "}
         <b>계획</b>은 한두 줄로 줄여 넣습니다. 너무 길면 붉은 글씨로 <b>확인필요</b>라고 적고 글은 <b>원문</b> 시트에 넣습니다.
       </p>
       {error && <p className="error">{error}</p>}
@@ -125,6 +129,19 @@ export default function WeeklyExcelDialog({ onClose }: { onClose: () => void }) 
             ))}
           </ul>
         </details>
+      )}
+      {/* 524 — 사내 LLM 정리본: 아직 일지에 넣지 않았으면 "(AI 정리)" 로 나간다 */}
+      {(llm?.llm || byAi > 0) && (
+        <div className="weekly-excel-ai" data-testid="weekly-excel-ai">
+          <span className="muted">{asked ?? (byAi ? `확인 전인 정리본 ${byAi}건은 (AI 정리)로 표시됩니다` : "긴 일지는 사내 LLM 이 차례로 정리합니다(한 건에 몇 분)")}</span>
+          <span className="grow" />
+          {llm?.llm && checks.some((item) => item.entry_id) && !asked && (
+            <button type="button" className="ghost small" data-testid="weekly-excel-ai-run" onClick={() => {
+              api.runEntrySummaries(chosen.map((week) => week.monday)).then((data) => setAsked(`${data.total}건을 정리하기 시작했습니다`)).catch((err: Error) => setAsked(err.message));
+            }}>고른 주 지금 정리</button>
+          )}
+          <a href="#/summaries" data-testid="weekly-excel-ai-open" onClick={onClose}>긴 일지 정리 →</a>
+        </div>
       )}
       <div className="form-actions">
         {weeks && <span className="muted weekly-excel-sum" data-testid="weekly-excel-sum">{chosen.length ? `${chosen.length}주 선택 · 일지 ${entries}건${reports ? ` · 보고 ${reports}건` : ""}` : "주를 골라 주세요"}</span>}

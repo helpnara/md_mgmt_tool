@@ -206,6 +206,7 @@ const api = {
 
 /** 화면이 비어 있으면 볼 것이 없다. 실제로 쓰는 모양에 가깝게 채운다. */
 async function seed() {
+  await fetch(`${BASE}/api/weekly-excel/summaries/auto`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ auto: false }) });   // 524 — LLM 을 켜는 시험 사이에 저절로 돌지 않게
   const a = await api.post("/api/projects", {
     title: "고강도 소재 개발", status: "in_progress", type: "rnd",
     owners: ["권경락"], due_date: "2026-08-20", effect_expected: 3.5,
@@ -8539,6 +8540,60 @@ async function main() {
     const after = await api.get(`/api/projects/${p.id}`);
     equal(after.owners.join(","), "김서연", "담당자에서도 빠짐");
     equal(after.contributions.map((r) => r.name).join(","), "김서연", "예전 담당으로도 남지 않음");
+  });
+
+  await check("524 — 긴 일지 정리: 사내 LLM 정리본을 원문과 견주어 고치고 일지 맨 위에 넣는다 · 홈 알림 · 엑셀 창 [고른 주 지금 정리]", async () => {
+    const asked = [];
+    const fake = createHttp((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => (body += chunk));
+      req.on("end", () => {
+        res.setHeader("content-type", "application/json");
+        if (req.url.endsWith("/models")) return res.end(JSON.stringify({ data: [{ id: "qwen-test" }] }));
+        asked.push(JSON.parse(body).messages.at(-1).content);
+        res.end(JSON.stringify({ model: "qwen-test", choices: [{ message: { content: "- 내용 : 정리한 글\n  - 자세한 것\n- 계획 : 재측정" }, finish_reason: "stop" }], usage: { total_tokens: 9 } }));
+      });
+    });
+    await new Promise((resolve) => fake.listen(0, "127.0.0.1", resolve));
+    let configFile = "";
+    const made = await api.post(`/api/projects/${seeded.projectA}/entries`, { date: "2026-08-12", title: "524 긴 일지", body: `## 내용\n\n${"아주 긴 글을 적었습니다. ".repeat(250)}끝524` });
+    try {
+      configFile = (await api.put("/api/llm", { url: `http://127.0.0.1:${fake.address().port}`, model: "qwen-test", enabled: true })).config_file;
+      // 엑셀 창에서 고른 주만 지금 정리
+      await go("#/projects");
+      await page.locator("[data-testid=weekly-excel]").click();
+      await page.locator("[data-week='2026-08-10']").waitFor({ timeout: 8000 });
+      await page.getByRole("button", { name: "선택 해제" }).click();
+      await page.locator("[data-week='2026-08-10']").click();
+      await page.locator("[data-testid=weekly-excel-ai-run]").click();
+      await page.waitForFunction(() => document.querySelector("[data-testid=weekly-excel-ai]")?.textContent.includes("1건을 정리하기 시작"), null, { timeout: 8000 });
+      let item;
+      for (let i = 0; i < 40 && !item; i++) { item = (await api.get("/api/weekly-excel/summaries")).items.find((one) => one.entry_id === made.id && one.state === "ready"); await page.waitForTimeout(200); }
+      expect(item, "정리본이 생김");
+      equal(asked.length, 1, "고른 주의 한 건만 보냄");
+      expect(asked[0].includes("끝524") && asked[0].includes("- 목적 : "), "원문과 양식을 보냄");
+      expect(!(await api.get(`/api/projects/${seeded.projectA}/entries`)).find((one) => one.id === made.id).body.includes("## 요약"), "넣기 전 — 일지 그대로");
+      // 홈 알림 → 화면
+      await go("#/");
+      await page.locator("[data-testid=home-summaries-link]").click();
+      await page.locator("[data-testid=summary-item]", { hasText: "524 긴 일지" }).locator(".mail-item-open").click();
+      await page.locator("[data-testid=summary-original]").waitFor({ timeout: 8000 });
+      expect((await page.locator("[data-testid=summary-original]").innerText()).includes("끝524"), "원문이 옆에");
+      const box = page.locator("[data-testid=summary-text]");
+      equal(await box.inputValue(), "- 내용 : 정리한 글\n  - 자세한 것\n- 계획 : 재측정", "정리본");
+      await box.fill("- 내용 : 팀장이 고친 글\n- 계획 : 재측정");
+      await page.locator("[data-testid=summary-insert]").click();
+      await page.waitForFunction(() => ![...document.querySelectorAll("[data-testid=summary-item]")].some((el) => el.textContent.includes("524 긴 일지")), null, { timeout: 8000 });
+      const after = (await api.get(`/api/projects/${seeded.projectA}/entries`)).find((one) => one.id === made.id).body;
+      expect(after.startsWith("## 요약\n\n- 내용 : 팀장이 고친 글\n- 계획 : 재측정\n\n## 내용\n") && after.includes("끝524"), `맨 위에 요약, 원문은 그대로: ${after.slice(0, 80)}`);
+      const week = (await api.get("/api/weekly-excel/weeks?year=2026")).weeks.find((one) => one.monday === "2026-08-10");
+      equal(week.checks.length, 0, "엑셀 — 확인필요 없음");
+    } finally {
+      await api.put("/api/llm", { enabled: false, url: "", model: "", clear_key: true }).catch(() => {});
+      if (configFile) await rm(configFile, { force: true });
+      await api.delete(`/api/entries/${made.id}`).catch(() => {});
+      fake.close();
+    }
   });
 
   await check("518 · 520 — 과제목록 [주차별 엑셀]: 해와 주(하나 ~ 여럿)를 골라 내려받으면 과제 × 주차 엑셀", async () => {
