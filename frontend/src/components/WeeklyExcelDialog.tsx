@@ -70,8 +70,8 @@ export default function WeeklyExcelDialog({ onClose }: { onClose: () => void }) 
     <Modal label="주차별 엑셀" onClose={onClose} className="name-dialog weekly-excel" testId="weekly-excel-dialog">
       <h2>주차별 엑셀</h2>
       <p className="hint">
-        고른 주에 진행일지를 쓴 과제가 한 줄씩, 주차마다 한 칸씩 들어갑니다. 진행일지의 <b>계획</b>은 빼고, 너무 길어 한 칸에 안 들어가면 붉은
-        글씨로 <b>확인필요</b>라고 적습니다.
+        고른 주에 진행일지를 쓴 과제가 한 줄씩, 주차마다 한 칸씩 들어갑니다. 글은 팀 양식(○ · - · ①)으로 맞추고
+        따로 나눈 <b>계획</b> 구분은 뺍니다. 너무 길면 붉은 글씨로 <b>확인필요</b>라고 적고 글은 <b>원문</b> 시트에 넣습니다.
       </p>
       {error && <p className="error">{error}</p>}
       {years?.length === 0 && <p className="muted">아직 진행일지가 없어 내려받을 것이 없습니다.</p>}

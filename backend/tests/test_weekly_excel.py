@@ -70,20 +70,20 @@ def test_521_team_format():
 """
     assert _text("일지 제목", body) == ("""○ 2호기 측정 완료 (과제명)
     - 배경 : 원단위 1.82 → 1.75
-        ① AAA
-        ② BBB
+              ① AAA
+              ② BBB
     - 내용 : 원가절감
-        ① AAA
-        ② BBB
+              ① AAA
+              ② BBB
     - 계획 : 프로세스 수립
-        ① AAA""", False)
+              ① AAA""", False)
     # 들여쓰기 폭이 달라도(0 · 4칸, 탭) 같은 모양
     for other in (body.replace("    - ", "\t- ").replace("    - ", "- "), "\n".join(line[2:] if line.startswith("  ") else line for line in body.split("\n")),
                   body.replace("    - ", "        - ").replace("\n  - ", "\n    - ")):
         assert _text("일지 제목", other) == _text("일지 제목", body), other
     # 제목 여럿 · 셋째 단계 · 번호 목록
     text, _ = _text("t", "## 가\n- a\n  1. b\n  2. c\n     - d\n## 나\n- e\n  - f")
-    assert text == "○ 가\n    - a\n        ① b\n        ② c\n            · d\n○ 나\n    - e\n        ① f"
+    assert text == "○ 가\n    - a\n              ① b\n              ② c\n                  · d\n○ 나\n    - e\n              ① f"
     assert [wx.circled(n) for n in (1, 20, 21, 35, 36, 50, 51)] == ["①", "⑳", "㉑", "㉟", "㊱", "㊿", "(51)"]
 
 
@@ -91,7 +91,7 @@ def test_521_other_shapes_become_the_same_format():
     body = ("## 내용\n\n- **원단위** 1.82 → 1.75\n- [ ] 재측정\n- [x] 회의\n\n## 진행\n\n[보고서](https://x.y/z) 갱신\n\n## 계획\n\n다음 주 측정\n\n"
             "## 이슈\n\n- 센서 고장\n- 부품 대기\n\n> 💬 **팀장 메모** (2026-01-06 · 팀장) 언제?\n> ↳ **답** (2026-01-07 · 김) 금요일\n\n**첨부**\n\n- [a.pdf](../assets/2026-01-06/a.pdf)\n")
     text, lost = _text("측정 결과", body)
-    assert wx.bare(text) == ("○ 측정 결과\n    - 원단위 1.82 → 1.75\n    - ☐ 재측정\n    - ☑ 회의\n    - 진행 : 보고서 갱신\n    - 이슈\n        ① 센서 고장\n        ② 부품 대기") and not lost
+    assert wx.bare(text) == ("○ 측정 결과\n    - 원단위 1.82 → 1.75\n    - ☐ 재측정\n    - ☑ 회의\n    - 진행 : 보고서 갱신\n    - 이슈\n              ① 센서 고장\n              ② 부품 대기") and not lost
     assert f"{wx.BOLD}원단위{wx.BOLD}" in text
     # 표 — 작으면 줄로, 크면 원문 시트로
     small = "앞\n\n| 호기 | 기준 | 12월 |\n| --- | --- | --- |\n| 1호기 | 1.82 | 1.80 |\n| 2호기 | 1.82 |  |"
@@ -103,7 +103,7 @@ def test_521_other_shapes_become_the_same_format():
     assert _text("t", "- 가나\n  다라\n- 마")[0] == "○ t\n    - 가나 다라\n    - 마"
     assert _text("t", "## 내용\n\n## 진행\n\n## 계획\n") == ("○ t", False)
     # 머리글 앞의 글은 일지 제목 아래로, 더 깊은 머리글은 첫 단계로
-    assert _text("t", "머리말\n## 가\n### 세부\n- a\n- b")[0] == "○ t\n    - 머리말\n○ 가\n    - 세부\n        ① a\n        ② b"
+    assert _text("t", "머리말\n## 가\n### 세부\n- a\n- b")[0] == "○ t\n    - 머리말\n○ 가\n    - 세부\n              ① a\n              ② b"
     mail = "## 요약\n\n- 핵심 한 줄\n\n## 확인 필요사항\n\n- 일정\n\n**메일** 2026-01-06 09:00 · 보낸 사람 김\n\n" + "긴 메일 본문입니다.\n" * 80
     assert _text("메일", mail) == ("○ 메일\n    - 핵심 한 줄", False)
 
