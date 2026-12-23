@@ -4,7 +4,7 @@
 * 일지는 **일지에 적힌 날짜**로 그 주에 넣는다. 도구가 남긴 줄(상태 · 마감 변경)은 뺀다.
 * 칸 글은 팀 양식으로 맞춘다(521) — `○ 제목` / `    - 배경 : …` / `              ① …`. 본문이 이미 그 양식(`## 제목` 아래 목록)이면 기호만 바꾸고,
   기본 서식(내용 · 진행 …)이나 메일이면 일지 제목을 ○ 로 세우고 그 아래로 맞춰 넣는다. 메모 · 첨부 목록은 빼고, `## 계획` 구분은 1 ~ 2줄로 줄여 꼭 넣는다.
-* 엑셀은 줄 높이가 409pt 까지라 한 칸에 다 안 들어가는 덩어리는 ○ 제목만 남기고 붉은 "확인필요". 그 글과 큰 표 · 그림이 있던 일지는
+* 엑셀은 줄 높이가 409pt 까지라 한 칸에 다 안 들어가는 덩어리는 ○ 제목만 남기고 붉은 "확인필요". 그 글과 큰 표가 있던 일지는
   둘째 시트 "원문"에 번호로 모은다.
 * 파일은 그때그때 메모리에서 만든다 — 서버에 남기지 않고, 과제 · 일지는 읽기만 한다.
 """
@@ -30,9 +30,7 @@ MAX_ROW_PT = 409.0
 
 _HEAD = re.compile(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
 _MEMO = re.compile(r"^\s*> (💬 \*\*(?:팀장 )?메모\*\*|↳ \*\*답\*\*)")
-_IMAGE = re.compile(r"!\[[^\]]*\]\((?:<[^>]*>|[^)]*)\)")
 _LINK = re.compile(r"\[([^\]]+)\]\((?:<[^>]*>|[^)]*)\)")
-_ASSET_ITEM = re.compile(r"^\s*[-*+]\s*!?\[[^\]]*\]\(<?(?:\.\./)*assets/[^)]*\)\s*$")
 _MAIL_HEAD = re.compile(r"^\*\*메일\*\* \d{4}-\d{2}-\d{2} ")
 
 
@@ -102,8 +100,43 @@ def circled(number: int) -> str:
     return f"({number})"
 
 
+# 523 — 첨부에 대한 것은 엑셀에 하나도 넣지 않는다(칸 · 원문 시트 모두): 첨부 링크 · 그림 · "첨부: …" 줄 · `## 첨부` 구분 · 파일 이름만 있는 줄
+_ASSET_LINK = re.compile(r"!?\[[^\]\n]*\]\((?:<(?:\.\./)*assets/[^>\n]*>|(?:\.\./)*assets/(?:[^()\n]|\([^()\n]*\))*)\)")
+_ANY_IMAGE = re.compile(r"!\[[^\]\n]*\]\((?:<[^>\n]*>|(?:[^()\n]|\([^()\n]*\))*)\)")
+_ATTACH_WORD = r"(?:첨부\s*(?:파일|문서|자료|물)?|붙임|별첨|attachments?)"
+_ATTACH_HEAD = re.compile(rf"^\s{{0,3}}#{{1,6}}\s*{_ATTACH_WORD}\s*(?:목록)?\s*(?:\(?\d+\s*(?:건|개)\)?)?\s*#*\s*$", re.I)
+_ATTACH_LINE = re.compile(rf"^[\s>]*(?:[-*+]\s+)?(?:📎\s*)?(?:\*\*|__)?{_ATTACH_WORD}\s*(?:\*\*|__)?\s*(?:$|[:：]|\(?\d+\s*(?:건|개)\)?\s*(?:$|[:：]))", re.I)
+_FILE = r"[^\s,|/\\:*?\"<>][^,|/\\:*?\"<>\n]*?\.(?:pdf|docx?|xls[xmb]?|pptx?|hwpx?|zip|7z|png|jpe?g|gif|bmp|csv|txt|eml|msg|dwg|mp4)"
+_FILE_ONLY = re.compile(rf"^[\s>]*(?:[-*+]\s+|\d+[.)]\s+)?(?:📎\s*)?{_FILE}(?:\s*\([\d.,]+\s*[KMG]?B\))?(?:\s*,\s*{_FILE}(?:\s*\([\d.,]+\s*[KMG]?B\))?)*\s*$", re.I)
+
+
+def without_attachments(body: str | None) -> str:
+    """본문에서 첨부에 대한 것을 모두 걷은 글. 문장 속 첨부 링크는 링크만 빠지고 문장은 남는다."""
+    out, skipping, fenced = [], False, False
+    for line in (body or "").splitlines():
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+        if fenced:
+            if not skipping:
+                out.append(line)
+            continue
+        if _HEAD.match(line):
+            skipping = bool(_ATTACH_HEAD.match(line))
+        if skipping or _ATTACH_LINE.match(line) or _FILE_ONLY.match(line):
+            continue
+        clean = _ANY_IMAGE.sub("", _ASSET_LINK.sub("", line))
+        if clean != line:
+            # 링크를 빼고 나면 기호 · 용량만 남는 줄은 줄째 뺀다
+            if not re.sub(r"\([\d.,]+\s*[KMG]?B\)|📎|[\s>*+\-·,:|]|^\s*\d+[.)]", "", clean, flags=re.I) and "|" not in clean:
+                continue
+            indent = len(clean) - len(clean.lstrip())
+            clean = clean[:indent] + re.sub(r"[ \t]{2,}", " ", clean[indent:]).rstrip()
+        out.append(clean)
+    return "\n".join(out)
+
+
 def _parse(body: str | None) -> tuple[list[dict[str, Any]], bool, bool]:
-    """본문 → 구분들 `{head, depth, items: [(단계, 글)]}`, 칸에 못 넣은 것(큰 표 · 그림)이 있었나, 메일로 만든 일지인가.
+    """본문 → 구분들 `{head, depth, items: [(단계, 글)]}`, 칸에 못 넣은 것(큰 표)이 있었나, 메일로 만든 일지인가.
     단계는 들여쓰기의 **상대** 깊이 — `  - 배경` 처럼 처음부터 두 칸 들여 써도 첫 단계다."""
     parts: list[dict[str, Any]] = [{"head": "", "depth": 0, "items": []}]
     lost = mail = fenced = False
@@ -127,7 +160,7 @@ def _parse(body: str | None) -> tuple[list[dict[str, Any]], bool, bool]:
             rest = ", ".join(f"{bare(name)} {cell}".strip() for name, cell in zip(heads[1:], row[1:]) if cell)
             parts[-1]["items"].append((level, f"{row[0]} : {rest}" if row[0] and rest else row[0] or rest))
 
-    for raw in [*re.sub(r"<!--.*?-->", "", body or "", flags=re.S).expandtabs(4).splitlines(), ""]:
+    for raw in [*re.sub(r"<!--.*?-->", "", without_attachments(body), flags=re.S).expandtabs(4).splitlines(), ""]:
         if raw.lstrip().startswith("```"):
             fenced = not fenced
             continue
@@ -152,11 +185,6 @@ def _parse(body: str | None) -> tuple[list[dict[str, Any]], bool, bool]:
         if _MAIL_HEAD.match(raw):
             mail = True
             continue
-        if _ASSET_ITEM.match(raw) or raw.strip() == "**첨부**":
-            continue
-        if _IMAGE.search(raw):
-            lost = True
-            raw = _IMAGE.sub("(그림 생략)", raw)
         line = re.sub(r"^\s*(?:>\s?)+", "", raw)
         if not line.strip() or re.fullmatch(r"\s*(?:[-*_]\s*){3,}|\s*[-*+]\s*", line):
             continue
@@ -362,8 +390,8 @@ def _groups_of(entry: dict[str, Any], brief: bool = False) -> tuple[list[tuple[s
 
 
 def plain_source(body: str | None) -> str:
-    """"원문" 시트에 싣는 글 — 메모만 빼고 쓴 그대로(표 · 목록 기호까지)."""
-    return "\n".join(line.rstrip() for line in (body or "").splitlines() if not _MEMO.match(line)).strip()
+    """"원문" 시트에 싣는 글 — 메모 · 첨부만 빼고 쓴 그대로(표 · 목록 기호까지)."""
+    return "\n".join(line.rstrip() for line in without_attachments(body).splitlines() if not _MEMO.match(line)).strip()
 
 
 # ── 엑셀 ──────────────────────────────────────────────────────────────
@@ -618,7 +646,7 @@ def build(conn: sqlite3.Connection, year: int, mondays: list[date] | None = None
                     if block["lines"]:
                         parts += runs("\n" + "\n".join(block["lines"]))
                         text += "\n" + "\n".join(block["lines"])
-                    if note:                       # 큰 표 · 그림이 있던 일지 — 내용 끝에 어디서 보는지
+                    if note:                       # 큰 표가 있던 일지 — 내용 끝에 어디서 보는지
                         parts.append(TextBlock(gray, note))
                         text += note
                 shown.append(text)

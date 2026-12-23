@@ -98,7 +98,6 @@ def test_521_other_shapes_become_the_same_format():
     assert _text("t", small) == ("○ t\n    - 앞\n    - 1호기 : 기준 1.82, 12월 1.80\n    - 2호기 : 기준 1.82", False)
     big = "| a | b |\n| - | - |\n" + "| 1 | 2 |\n" * 9
     assert _text("t", big) == ("○ t\n    - (표 — '원문' 시트)", True)
-    assert _text("t", "![그림](../assets/x.png)\n뒤") == ("○ t\n    - (그림 생략)\n    - 뒤", True)
     # 목록 글을 이어 쓴 줄은 한 줄로 · 빈 일지 · 제목 없는 서식
     assert _text("t", "- 가나\n  다라\n- 마")[0] == "○ t\n    - 가나 다라\n    - 마"
     assert _text("t", "## 내용\n\n## 진행\n\n## 계획\n") == ("○ t", False)
@@ -351,3 +350,16 @@ def test_521_partners_and_month_follow_the_title():
     for done in ("준비(w/품질팀, 11월)", "준비 (11월)", "준비(w/품질팀)", "준비(11월 완료)"):
         assert wx.with_tail(done, "2026-12-15", ["생산기술팀"]) == done
     assert wx.with_tail("측정(과제명)", "2026-12-15", []) == "측정(과제명)(12월)"
+
+
+def test_523_nothing_about_attachments_gets_in(client):
+    noise = ("- [a.pdf](../assets/2026-01-06/a.pdf)\n[a (1) b.pdf](<../assets/2026-01-06/a (1) b.pdf>)\n- 📎 [c.pptx](../assets/c.pptx) (1.2 MB)\n![그림](../assets/x.png)\n"
+             "![밖](https://x.y/z.png)\n**첨부** 2건\n**첨부** : 가.pdf, 나.xlsx\n첨부파일: 회의록.docx\n붙임 : 계획서.hwp\n- 결과 보고.xlsx (3.4 MB)\n**첨부**\n")
+    body = f"## 내용\n\n- 측정 [결과.xlsx](../../assets/1/결과.xlsx) 참고\n- 첨부와 같이 진행\n{noise}\n## 첨부파일\n\n- 도면 설명\n\n## 진행\n\n[보고서](https://x.y/z) 갱신"
+    assert _text("t", body) == ("\n".join(["○ t", "    - 내용 :", " " * 14 + "① 측정 참고", " " * 14 + "② 첨부와 같이 진행", "    - 진행 : 보고서 갱신"]), False)
+    assert _text("t", noise) == ("○ t", False)
+    pid = _project(client, "과제")
+    _entry(client, pid, "2026-01-06", "긴 일지", body + "\n\n" + "가나다라마바사 " * 400)
+    book = _whole(client)
+    everything = " ".join(str(c.value) for sheet in book for row in sheet.iter_rows() for c in row if c.value)
+    assert "확인필요" in everything and not [w for w in ("assets/", ".pdf", ".xlsx", ".pptx", ".docx", ".hwp", ".png", "그림", "도면") if w in everything]
