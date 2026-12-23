@@ -75,7 +75,8 @@ def _day(value: str | None) -> date | None:
 # 줄 안의 굵게 · 취소선은 엑셀까지 가져간다 — 글 속에 한 글자 표지로 끼워 두고(너비에는 안 셈) 마지막에 서식으로 바꾼다
 BOLD, STRIKE = "\x01", "\x02"
 _ITEM = re.compile(r"^(\s*)(?:([-*+•○●◦▪])|(\d+)[.)]|([①-⑳]))\s+(.*)$")
-_TEMPLATE_HEADS = re.compile(r"^(주요\s*)?(내용|진행|진행\s*(사항|내용|상황)|이슈|결과|요약|비고|기타|확인\s*필요\s*(사항)?)$")
+_TEMPLATE_HEADS = re.compile(r"^(주요\s*)?(배경|목적|내용|진행|진행\s*(사항|내용|상황)|이슈|결과|요약|비고|기타|확인\s*필요\s*(사항)?)$")
+_LABELLED = re.compile(r"^(배경|목적|내용|진행|계획)\s*[:：]")      # 팀이 첫 단계에 쓰는 말은 거의 이것으로 정해져 있다(521)
 TABLE_ROWS, TABLE_COLS = 8, 6      # 이보다 큰 표는 칸에 풀지 않고 "원문" 시트로
 
 
@@ -196,12 +197,12 @@ def entry_groups(title: str | None, body: str | None, brief: bool = False) -> tu
         if not groups:
             groups.append((own, []))
         target = groups[-1][1]
-        if not head or bare(head) in ("내용", "주요 내용", "주요내용"):
-            target.extend(items)
+        if not head or any(level == 1 and _LABELLED.match(bare(text)) for level, text in items):
+            target.extend(items)                            # 구분 없이 썼거나, 안에서 이미 `- 배경 : …` 으로 나눠 쓴 글
         elif len(items) == 1:
             target.append((1, f"{head} : {items[0][1]}"))   # `- 진행 : 한 줄`
         else:
-            target.append((1, head))
+            target.append((1, f"{head} :" if _TEMPLATE_HEADS.match(bare(head)) else head))
             target.extend((level + 1, text) for level, text in items)
     return [(head, _lines(items)) for head, items in groups] or [(own, [])], lost
 

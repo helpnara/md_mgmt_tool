@@ -91,7 +91,7 @@ def test_521_other_shapes_become_the_same_format():
     body = ("## 내용\n\n- **원단위** 1.82 → 1.75\n- [ ] 재측정\n- [x] 회의\n\n## 진행\n\n[보고서](https://x.y/z) 갱신\n\n## 계획\n\n다음 주 측정\n\n"
             "## 이슈\n\n- 센서 고장\n- 부품 대기\n\n> 💬 **팀장 메모** (2026-01-06 · 팀장) 언제?\n> ↳ **답** (2026-01-07 · 김) 금요일\n\n**첨부**\n\n- [a.pdf](../assets/2026-01-06/a.pdf)\n")
     text, lost = _text("측정 결과", body)
-    assert wx.bare(text) == ("○ 측정 결과\n    - 원단위 1.82 → 1.75\n    - ☐ 재측정\n    - ☑ 회의\n    - 진행 : 보고서 갱신\n    - 이슈\n              ① 센서 고장\n              ② 부품 대기") and not lost
+    assert wx.bare(text) == ("○ 측정 결과\n    - 내용 :\n              ① 원단위 1.82 → 1.75\n              ② ☐ 재측정\n              ③ ☑ 회의\n    - 진행 : 보고서 갱신\n    - 이슈 :\n              ① 센서 고장\n              ② 부품 대기") and not lost
     assert f"{wx.BOLD}원단위{wx.BOLD}" in text
     # 표 — 작으면 줄로, 크면 원문 시트로
     small = "앞\n\n| 호기 | 기준 | 12월 |\n| --- | --- | --- |\n| 1호기 | 1.82 | 1.80 |\n| 2호기 | 1.82 |  |"
@@ -108,6 +108,14 @@ def test_521_other_shapes_become_the_same_format():
     assert _text("메일", mail) == ("○ 메일\n    - 핵심 한 줄", False)
 
 
+def test_521_sections_become_the_team_labels():
+    """`## 목적 · 내용 · 진행` 으로 나눠 쓴 일지 → `- 목적 : …` 줄. 안에서 이미 나눠 쓴 글은 그대로."""
+    body = "## 목적\n\n원가절감\n\n## 내용\n\n- a\n  - a1\n- b\n\n## 진행\n\n- c\n- d"
+    assert _text("t", body)[0] == "\n".join(["○ t", "    - 목적 : 원가절감", "    - 내용 :", " " * 14 + "① a", " " * 18 + "· a1", " " * 14 + "② b",
+                                              "    - 진행 :", " " * 14 + "① c", " " * 14 + "② d"])
+    assert _text("t", "## 내용\n\n- 배경 : x\n  - y\n- 계획 : z")[0] == "\n".join(["○ t", "    - 배경 : x", " " * 14 + "① y", "    - 계획 : z"])
+
+
 def test_long_block_becomes_needs_check_and_others_stay():
     long = "가나다라마바사 " * 400
     entries = [{"date": "2026-01-06", "title": "두 덩어리", "body": f"## 긴 것\n- {long}\n## 짧은 것\n- 한 줄"}, {"date": "2026-01-07", "title": "짧은 글", "body": "한 줄"},
@@ -121,7 +129,7 @@ def test_520_long_entry_with_a_summary_uses_it():
     entry = {"date": "2026-01-06", "title": "긴 글", "body": f"## 내용\n\n{long}\n\n## 요약\n\n- 한 줄로"}
     assert [(b["head"], b["lines"]) for b in wx.week_blocks([entry])] == [("긴 글", ["    - 한 줄로"])]
     short = wx.week_blocks([{**entry, "body": "## 내용\n\n짧음\n\n## 요약\n\n- 한 줄로"}])
-    assert short[0]["lines"] == ["    - 짧음", "    - 요약 : 한 줄로"]                      # 다 들어가면 그대로
+    assert short[0]["lines"] == ["    - 내용 : 짧음", "    - 요약 : 한 줄로"]                      # 다 들어가면 그대로
 
 
 def test_file_has_the_asked_columns_and_rows(client):
@@ -143,7 +151,7 @@ def test_file_has_the_asked_columns_and_rows(client):
     row = rows["전극봉 원단위"]
     assert row[0] == client.get("/api/meta").json()["types"][[t["key"] for t in client.get("/api/meta").json()["types"]].index("smart")]["label"]
     assert row[2] == "○ 해 넘긴 주\n    - 2025년 날짜지만 1월 1주차"
-    assert row[3] == "○ 측정 결과\n    - 원단위 1.75\n○ 제어 수정\n    - 파라미터 조정"
+    assert row[3] == "○ 측정 결과\n    - 내용 : 원단위 1.75\n○ 제어 수정\n    - 파라미터 조정"
     assert row[-3:] == ["김서연, 윤성민", "생산기술팀 / 박도윤, 이수\n품질팀", "2026-01-05 ~ 2026-12-31"]
     # 긴 일지 — 제목은 남고 "확인필요"만 붉게
     column = next(i for i, text in enumerate(head) if "2월 1주차" in text)
