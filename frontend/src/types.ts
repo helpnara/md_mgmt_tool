@@ -2418,6 +2418,6 @@ export interface MailDraftListing {
 
 /** 520 — 주차별 엑셀에서 고르는 주(월 ~ 일, 목요일이 든 달) */
 export interface ExcelWeek {
-  monday: string; sunday: string; month: number; nth: number; entries: number;
-  checks: { project_id: string; project_title: string; entry_id: number; date: string; title: string }[];
+  monday: string; sunday: string; month: number; nth: number; entries: number; reports: number;
+  checks: { project_id: string; project_title: string; entry_id: number | null; report_id: number | null; date: string; title: string }[];
 }

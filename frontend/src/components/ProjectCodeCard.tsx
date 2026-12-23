@@ -101,7 +101,7 @@ export default function ProjectCodeCard({ onSaved }: { onSaved: () => void }) {
       <IconTitle icon={Hash}>과제 번호 체계</IconTitle>
       <CardIntro id="project-code">
         비워 두면 지금처럼 <code>{year}-001</code> 입니다. 팀·부문 코드를 넣으면{" "}
-        <code>{year}-소재-001</code> 처럼 붙습니다. 여러 팀장이 함께 쓰게 될 때 번호가 겹치지 않게
+        <code>{year}-소재-001</code> 처럼 붙습니다. <b>주차별 엑셀</b>에서는 ○ 줄 맨 앞에 <code>[팀명]</code>으로도 붙습니다. 여러 팀장이 함께 쓰게 될 때 번호가 겹치지 않게
         하는 자리입니다.
         <br />
         저장은 <b>다음에 만드는 과제부터</b> 적용됩니다. 이미 만든 과제까지 같은 형태로 맞추려면

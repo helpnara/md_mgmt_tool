@@ -266,3 +266,67 @@ def _whole_after_simple(client, pid):
         client.delete(f"/api/entries/{entry['id']}")
     _entry(client, pid, "2026-01-06", "짧은 일지", "글")
     return _whole(client)
+
+
+def _report(client, pid, day, body, title=None, freeze=True):
+    rid = client.post(f"/api/projects/{pid}/reports/draft", json={"report_date": day}).json()["id"]
+    if body is not None:
+        assert client.patch(f"/api/reports/{rid}", json={"body": body, **({"title": title} if title else {})}).status_code == 200
+    if freeze:
+        got = client.post(f"/api/reports/{rid}/freeze")
+        assert got.status_code == 200, got.text
+    return rid
+
+
+def test_522_a_confirmed_report_replaces_the_weeks_entries(client):
+    a, b = _project(client, "가"), _project(client, "나")
+    for pid in (a, b):
+        _entry(client, pid, "2026-10-05", "일지 하나", "글1")
+        _entry(client, pid, "2026-10-07", "일지 둘", "글2")
+    _entry(client, a, "2026-10-13", "다음 주 일지", "글3")
+    team = "## 2호기 측정 완료\n  - 배경 : 원가\n    - AAA\n  - 계획 : 확대\n\n## 계획\n\n- 3호기"
+    _report(client, a, "2026-10-08", team, title="주간 보고")
+    _report(client, b, "2026-10-08", "## 보고 요약\n\n- 초안", freeze=False)          # 확정 전 — 일지를 그대로 씀
+    head, rows = _table(_book(client))
+    at = next(i for i, text in enumerate(head) if text.startswith("주요이슈 (10월 2주차)"))
+    assert rows["가"][at] == "\n".join(["○ 2호기 측정 완료", "    - 배경 : 원가", " " * 14 + "① AAA", "    - 계획 : 확대", "    - 계획 : 3호기"])
+    assert rows["나"][at] == "○ 일지 하나\n    - 글1\n○ 일지 둘\n    - 글2"
+    assert "글3" in rows["가"][at + 1]                                                   # 보고가 없는 주는 일지
+    week = {w["monday"]: w for w in client.get("/api/weekly-excel/weeks?year=2026").json()["weeks"]}["2026-10-05"]
+    assert (week["entries"], week["reports"], week["checks"]) == (4, 1, [])
+    # 같은 주에 확정한 보고가 또 있으면 나중 것 하나만 · 너무 길면 확인필요 + 원문 시트
+    long = _report(client, a, "2026-10-09", "## 긴 보고\n- " + "가나다라마바사 " * 400, title="두 번째")
+    book = _whole(client)
+    text = _table(book.active)[1]["가"][at]
+    assert text == "○ 긴 보고  확인필요 ('원문' 시트 1번)" and book["원문"].cell(row=2, column=4).value == "두 번째 (보고)"
+    week = {w["monday"]: w for w in client.get("/api/weekly-excel/weeks?year=2026").json()["weeks"]}["2026-10-05"]
+    assert (week["entries"], week["reports"], [(c["report_id"], c["entry_id"]) for c in week["checks"]]) == (4, 1, [(long, None)])
+
+
+def test_522_report_template_parts():
+    def text(body, title="2026-12-01 보고"):
+        groups, _ = wx._groups_of({"report": True, "title": title, "project_title": "과제명", "body": body})
+        return "\n".join(line for head, lines in groups for line in (f"○ {head}", *lines))
+
+    work = "## 진행 내용\n\n### 2026-11-12 측정\n\n## 내용\n\n- a\n- b\n\n### 2026-11-20 협의\n\n글\n\n"
+    tail = "## 특이사항 및 이슈\n\n## 다음 계획\n\n- 확대\n"
+    asked = "## 지난 보고 지시사항\n\n- **2026-11-01** — 언제?\n\n"
+    # 요약을 고쳐 썼으면 요약 + 다음 계획, 진행 내용(일지 모음)은 뺌
+    assert text(asked + "## 보고 요약\n\n- 내용 : 목표 달성\n  - 1.75\n\n" + work + tail) == "\n".join(
+        ["○ 과제명", "    - 내용 : 목표 달성", " " * 14 + "① 1.75", "    - 다음 계획 : 확대"])
+    # 요약이 자동 목록 그대로면 진행 내용으로
+    assert text("## 보고 요약\n\n- 2026-11-12 측정\n- 2026-11-20 협의\n\n" + work + tail) == "\n".join(
+        ["○ 측정", "    - 내용 :", " " * 14 + "① a", " " * 14 + "② b", "○ 협의", "    - 글", "    - 다음 계획 : 확대"])
+    # 요약 칸에 완성본 모양(○ · - · ①)으로 바로 쓴 글
+    own = "## 보고 요약\n\n○ 2호기\n    - 배경 : x\n              ① AAA\n              ② BBB\n    - 계획 : y\n○ 3호기\n    - 내용 : z\n\n"
+    assert text(own + "## 특이사항 및 이슈\n\n## 다음 계획\n") == own.split("\n\n", 1)[1].strip()
+    assert text("그냥 글", title="12월 보고") == "○ 12월 보고\n    - 그냥 글"
+
+
+def test_521_team_name_leads_every_block(client):
+    assert client.put("/api/settings", json={"project_code": "선강DX개발팀"}).status_code == 200      # 설정 › 과제 번호 체계
+    pid = _project(client, "과제")
+    _entry(client, pid, "2026-01-06", "일지", "## [선강DX개발팀] 업무보고 준비(w/생산기술팀, 12월)\n- 내용 : a\n## 측정\n- 내용 : b\n## [품질팀] 협의\n- c\n## [긴급] 고장\n- d")
+    text = _table(_book(client))[1]["과제"][3]
+    assert [line for line in text.split("\n") if line.startswith("○")] == [
+        "○ [선강DX개발팀] 업무보고 준비(w/생산기술팀, 12월)", "○ [선강DX개발팀] 측정", "○ [품질팀] 협의", "○ [선강DX개발팀] [긴급] 고장"]

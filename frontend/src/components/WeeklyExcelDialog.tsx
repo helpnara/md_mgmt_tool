@@ -33,7 +33,7 @@ export default function WeeklyExcelDialog({ onClose }: { onClose: () => void }) 
       if (stop) return;
       setWeeks(data.weeks);
       // 처음에는 일지가 있는 가장 최근 주 하나 — 주마다 내려받아 보완하는 쓰임
-      const latest = [...data.weeks].reverse().find((week) => week.entries > 0);
+      const latest = [...data.weeks].reverse().find((week) => week.entries + week.reports > 0);
       setPicked(new Set(latest ? [latest.monday] : []));
     }).catch((err: Error) => { if (!stop) setError(err.message); });
     return () => { stop = true; };
@@ -43,6 +43,7 @@ export default function WeeklyExcelDialog({ onClose }: { onClose: () => void }) 
   const months = [...new Set(list.map((week) => week.month))].reverse();
   const chosen = list.filter((week) => picked.has(week.monday));
   const entries = chosen.reduce((sum, week) => sum + week.entries, 0);
+  const reports = chosen.reduce((sum, week) => sum + week.reports, 0);
   const checks = chosen.flatMap((week) => week.checks);
   const pick = (days: string[], on: boolean) => setPicked((now) => {
     const next = new Set(now);
@@ -70,7 +71,7 @@ export default function WeeklyExcelDialog({ onClose }: { onClose: () => void }) 
     <Modal label="주차별 엑셀" onClose={onClose} className="name-dialog weekly-excel" testId="weekly-excel-dialog">
       <h2>주차별 엑셀</h2>
       <p className="hint">
-        고른 주에 진행일지를 쓴 과제가 한 줄씩, 주차마다 한 칸씩 들어갑니다. 글은 팀 양식(○ · - · ①)으로 맞추고
+        고른 주의 과제가 한 줄씩, 주차마다 한 칸씩 들어갑니다. 그 주에 <b>확정한 보고</b>가 있으면 진행일지 대신 보고 하나만 넣습니다. 글은 팀 양식(○ [팀명] · - · ①)으로 맞추고
         따로 나눈 <b>계획</b> 구분은 뺍니다. 너무 길면 붉은 글씨로 <b>확인필요</b>라고 적고 글은 <b>원문</b> 시트에 넣습니다.
       </p>
       {error && <p className="error">{error}</p>}
@@ -99,11 +100,11 @@ export default function WeeklyExcelDialog({ onClose }: { onClose: () => void }) 
               <div key={month} className="weekly-excel-month" role="group" aria-label={`${month}월`}>
                 <button type="button" className="link-button" title={full ? `${month}월 선택 해제` : `${month}월 모두 선택`} onClick={() => pick(mine.map((week) => week.monday), !full)}>{month}월</button>
                 {mine.map((week) => (
-                  <button key={week.monday} type="button" className={`week-pick${picked.has(week.monday) ? " on" : ""}${week.entries ? "" : " none"}`}
+                  <button key={week.monday} type="button" className={`week-pick${picked.has(week.monday) ? " on" : ""}${week.entries + week.reports ? "" : " none"}`}
                     aria-pressed={picked.has(week.monday)} data-week={week.monday} onClick={() => pick([week.monday], !picked.has(week.monday))}>
                     <b>{week.nth}주차</b>
                     <span>{md(week.monday)} ~ {md(week.sunday)}</span>
-                    <span>{week.entries ? `일지 ${week.entries}건` : "일지 없음"}</span>
+                    <span>{week.entries + week.reports ? [week.entries && `일지 ${week.entries}`, week.reports && `보고 ${week.reports}`].filter(Boolean).join(" · ") : "없음"}</span>
                     {week.checks.length > 0 && <span className="week-check">확인필요 {week.checks.length}</span>}
                   </button>
                 ))}
@@ -117,8 +118,8 @@ export default function WeeklyExcelDialog({ onClose }: { onClose: () => void }) 
           <summary>고른 주의 확인필요 {checks.length}건 — 진행일지에 <b>## 요약</b>을 적어 두면 그 요약으로 채워집니다</summary>
           <ul>
             {checks.map((item) => (
-              <li key={item.entry_id}>
-                <a href={projectLink(item.project_id, { entry: item.entry_id })} target="_blank" rel="noreferrer">{md(item.date)} {item.title}</a>
+              <li key={item.report_id ? `r${item.report_id}` : item.entry_id}>
+                <a href={projectLink(item.project_id, item.report_id ? { report: item.report_id } : { entry: item.entry_id ?? undefined })} target="_blank" rel="noreferrer">{md(item.date)} {item.title}{item.report_id ? " (보고)" : ""}</a>
                 <span className="muted"> · {item.project_title}</span>
               </li>
             ))}
@@ -126,9 +127,9 @@ export default function WeeklyExcelDialog({ onClose }: { onClose: () => void }) 
         </details>
       )}
       <div className="form-actions">
-        {weeks && <span className="muted weekly-excel-sum" data-testid="weekly-excel-sum">{chosen.length ? `${chosen.length}주 선택 · 일지 ${entries}건` : "주를 골라 주세요"}</span>}
+        {weeks && <span className="muted weekly-excel-sum" data-testid="weekly-excel-sum">{chosen.length ? `${chosen.length}주 선택 · 일지 ${entries}건${reports ? ` · 보고 ${reports}건` : ""}` : "주를 골라 주세요"}</span>}
         <button type="button" className="ghost" onClick={onClose}>닫기</button>
-        <button type="button" className="primary" data-testid="weekly-excel-download" disabled={entries === 0} onClick={download}>내려받기</button>
+        <button type="button" className="primary" data-testid="weekly-excel-download" disabled={entries + reports === 0} onClick={download}>내려받기</button>
       </div>
     </Modal>
   );
