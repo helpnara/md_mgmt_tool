@@ -14,10 +14,14 @@ from app.services import weekly_excel as wx
 
 
 def _book(client, year=2026):
+    return _whole(client, year).active
+
+
+def _whole(client, year=2026):
     got = client.get(f"/api/weekly-excel?year={year}")
     assert got.status_code == 200, got.text
     assert "xlsx" in got.headers["content-disposition"]
-    return load_workbook(io.BytesIO(got.content), rich_text=True).active
+    return load_workbook(io.BytesIO(got.content), rich_text=True)
 
 
 def _table(sheet):
@@ -47,27 +51,77 @@ def test_weeks_belong_to_the_month_of_their_thursday():
     assert wx.weeks_of(2026, until=date(2026, 1, 8))[-1]["monday"] == date(2026, 1, 5)
 
 
-def test_cell_text_keeps_everything_but_the_plan():
+def _text(title, body, **more):
+    groups, lost = wx.entry_groups(title, body, **more)
+    return "\n".join(line for head, lines in groups for line in (f"○ {head}", *lines)), lost
+
+
+def test_521_team_format():
+    """사용자가 준 원본 · 완성본 한 쌍 그대로 — `##` → ○, 첫 단계 -, 둘째 단계 ①②③(항목마다 다시 1부터). 목록 속 "계획"은 남는다."""
+    body = """## 2호기 측정 완료 (과제명)
+  - 배경 : 원단위 1.82 → 1.75
+    - AAA
+    - BBB
+  - 내용 : 원가절감
+    - AAA
+    - BBB
+  - 계획 : 프로세스 수립
+    - AAA
+"""
+    assert _text("일지 제목", body) == ("""○ 2호기 측정 완료 (과제명)
+    - 배경 : 원단위 1.82 → 1.75
+        ① AAA
+        ② BBB
+    - 내용 : 원가절감
+        ① AAA
+        ② BBB
+    - 계획 : 프로세스 수립
+        ① AAA""", False)
+    # 들여쓰기 폭이 달라도(0 · 4칸, 탭) 같은 모양
+    for other in (body.replace("    - ", "\t- ").replace("    - ", "- "), "\n".join(line[2:] if line.startswith("  ") else line for line in body.split("\n")),
+                  body.replace("    - ", "        - ").replace("\n  - ", "\n    - ")):
+        assert _text("일지 제목", other) == _text("일지 제목", body), other
+    # 제목 여럿 · 셋째 단계 · 번호 목록
+    text, _ = _text("t", "## 가\n- a\n  1. b\n  2. c\n     - d\n## 나\n- e\n  - f")
+    assert text == "○ 가\n    - a\n        ① b\n        ② c\n            · d\n○ 나\n    - e\n        ① f"
+    assert [wx.circled(n) for n in (1, 20, 21, 35, 36, 50, 51)] == ["①", "⑳", "㉑", "㉟", "㊱", "㊿", "(51)"]
+
+
+def test_521_other_shapes_become_the_same_format():
     body = ("## 내용\n\n- **원단위** 1.82 → 1.75\n- [ ] 재측정\n- [x] 회의\n\n## 진행\n\n[보고서](https://x.y/z) 갱신\n\n## 계획\n\n다음 주 측정\n\n"
-            "## 이슈\n\n센서 고장\n\n> 💬 **팀장 메모** (2026-01-06 · 팀장) 언제?\n> ↳ **답** (2026-01-07 · 김) 금요일\n\n**첨부**\n\n- [a.pdf](../assets/2026-01-06/a.pdf)\n")
-    assert wx.cell_text(body) == ("- 원단위 1.82 → 1.75\n- ☐ 재측정\n- ☑ 회의\n<진행>\n보고서 갱신\n<이슈>\n센서 고장", False)
-    text, lost = wx.cell_text("앞\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n![그림](../assets/x.png)\n뒤")
-    assert text == "앞\n(표 생략)\n(그림 생략)\n뒤" and lost
+            "## 이슈\n\n- 센서 고장\n- 부품 대기\n\n> 💬 **팀장 메모** (2026-01-06 · 팀장) 언제?\n> ↳ **답** (2026-01-07 · 김) 금요일\n\n**첨부**\n\n- [a.pdf](../assets/2026-01-06/a.pdf)\n")
+    text, lost = _text("측정 결과", body)
+    assert wx.bare(text) == ("○ 측정 결과\n    - 원단위 1.82 → 1.75\n    - ☐ 재측정\n    - ☑ 회의\n    - 진행 : 보고서 갱신\n    - 이슈\n        ① 센서 고장\n        ② 부품 대기") and not lost
+    assert f"{wx.BOLD}원단위{wx.BOLD}" in text
+    # 표 — 작으면 줄로, 크면 원문 시트로
+    small = "앞\n\n| 호기 | 기준 | 12월 |\n| --- | --- | --- |\n| 1호기 | 1.82 | 1.80 |\n| 2호기 | 1.82 |  |"
+    assert _text("t", small) == ("○ t\n    - 앞\n    - 1호기 : 기준 1.82, 12월 1.80\n    - 2호기 : 기준 1.82", False)
+    big = "| a | b |\n| - | - |\n" + "| 1 | 2 |\n" * 9
+    assert _text("t", big) == ("○ t\n    - (표 — '원문' 시트)", True)
+    assert _text("t", "![그림](../assets/x.png)\n뒤") == ("○ t\n    - (그림 생략)\n    - 뒤", True)
+    # 목록 글을 이어 쓴 줄은 한 줄로 · 빈 일지 · 제목 없는 서식
+    assert _text("t", "- 가나\n  다라\n- 마")[0] == "○ t\n    - 가나 다라\n    - 마"
+    assert _text("t", "## 내용\n\n## 진행\n\n## 계획\n") == ("○ t", False)
+    # 머리글 앞의 글은 일지 제목 아래로, 더 깊은 머리글은 첫 단계로
+    assert _text("t", "머리말\n## 가\n### 세부\n- a\n- b")[0] == "○ t\n    - 머리말\n○ 가\n    - 세부\n        ① a\n        ② b"
     mail = "## 요약\n\n- 핵심 한 줄\n\n## 확인 필요사항\n\n- 일정\n\n**메일** 2026-01-06 09:00 · 보낸 사람 김\n\n" + "긴 메일 본문입니다.\n" * 80
-    assert wx.cell_text(mail) == ("- 핵심 한 줄", False)
+    assert _text("메일", mail) == ("○ 메일\n    - 핵심 한 줄", False)
 
 
-def test_long_entry_becomes_needs_check_and_others_stay():
-    entries = [{"date": "2026-01-06", "title": "긴 글", "body": "가나다라마바사 " * 400}, {"date": "2026-01-07", "title": "짧은 글", "body": "한 줄"},
-               {"date": "2026-01-08", "title": "표만", "body": "| a |\n| - |\n| 1 |"}, {"date": "2026-01-09", "title": "빈 글", "body": ""}]
-    assert wx.week_blocks(entries) == [("[1/6] 긴 글", None), ("[1/7] 짧은 글", "한 줄"), ("[1/8] 표만", None), ("[1/9] 빈 글", "")]
+def test_long_block_becomes_needs_check_and_others_stay():
+    long = "가나다라마바사 " * 400
+    entries = [{"date": "2026-01-06", "title": "두 덩어리", "body": f"## 긴 것\n- {long}\n## 짧은 것\n- 한 줄"}, {"date": "2026-01-07", "title": "짧은 글", "body": "한 줄"},
+               {"date": "2026-01-09", "title": "빈 글", "body": ""}]
+    got = wx.week_blocks(entries)
+    assert [(b["head"], b["lines"], b["entry"]) for b in got] == [("긴 것", None, 0), ("짧은 것", ["    - 한 줄"], 0), ("짧은 글", ["    - 한 줄"], 1), ("빈 글", [], 2)]
 
 
 def test_520_long_entry_with_a_summary_uses_it():
     long = "가나다라마바사 " * 400
     entry = {"date": "2026-01-06", "title": "긴 글", "body": f"## 내용\n\n{long}\n\n## 요약\n\n- 한 줄로"}
-    assert wx.week_blocks([entry]) == [("[1/6] 긴 글", "- 한 줄로")]
-    assert wx.week_blocks([{**entry, "body": "## 내용\n\n짧음\n\n## 요약\n\n- 한 줄로"}]) == [("[1/6] 긴 글", "짧음\n<요약>\n- 한 줄로")]   # 다 들어가면 그대로
+    assert [(b["head"], b["lines"]) for b in wx.week_blocks([entry])] == [("긴 글", ["    - 한 줄로"])]
+    short = wx.week_blocks([{**entry, "body": "## 내용\n\n짧음\n\n## 요약\n\n- 한 줄로"}])
+    assert short[0]["lines"] == ["    - 짧음", "    - 요약 : 한 줄로"]                      # 다 들어가면 그대로
 
 
 def test_file_has_the_asked_columns_and_rows(client):
@@ -88,14 +142,19 @@ def test_file_has_the_asked_columns_and_rows(client):
     assert set(rows) == {"전극봉 원단위", "=1+1"}                                   # 일지가 없는 과제는 넣지 않음
     row = rows["전극봉 원단위"]
     assert row[0] == client.get("/api/meta").json()["types"][[t["key"] for t in client.get("/api/meta").json()["types"]].index("smart")]["label"]
-    assert row[2] == "[12/30] 해 넘긴 주\n2025년 날짜지만 1월 1주차"
-    assert row[3] == "[1/6] 측정 결과\n- 원단위 1.75\n[1/8] 제어 수정\n파라미터 조정"
+    assert row[2] == "○ 해 넘긴 주\n    - 2025년 날짜지만 1월 1주차"
+    assert row[3] == "○ 측정 결과\n    - 원단위 1.75\n○ 제어 수정\n    - 파라미터 조정"
     assert row[-3:] == ["김서연, 윤성민", "생산기술팀 / 박도윤, 이수\n품질팀", "2026-01-05 ~ 2026-12-31"]
     # 긴 일지 — 제목은 남고 "확인필요"만 붉게
     column = next(i for i, text in enumerate(head) if "2월 1주차" in text)
     cell = next(r[column] for r in sheet.iter_rows(min_row=2) if r[1].value == "전극봉 원단위")
-    assert str(cell.value) == "[2/3] 아주 긴 일지 — 확인필요"
-    assert [part.text for part in cell.value if part.font.color and part.font.color.rgb == "FFFF0000"] == ["확인필요"]
+    assert str(cell.value) == "○ 아주 긴 일지  확인필요 ('원문' 시트 1번)"
+    assert [part.text for part in cell.value if part.font.color and part.font.color.rgb == "FFFF0000"] == ["  확인필요"]
+    # 원문 시트 — 글 전체가 줄 높이 한도에 맞게 나뉘어 빠짐없이
+    source = _whole(client)["원문"]
+    rows_ = list(source.iter_rows(min_row=2, values_only=True))
+    assert rows_[0][:4] == (1, "전극봉 원단위", "2026-02-03", "아주 긴 일지") and all(r[0] == 1 for r in rows_)
+    assert "".join(r[4] for r in rows_).replace(" ", "") == "가나다라마바사" * 500
     # 수식처럼 보이는 글은 글자로
     assert all(c.data_type != "f" for r in sheet.iter_rows() for c in r)
     assert sheet.freeze_panes == "C2" and all((d.height or 0) <= 409 for d in sheet.row_dimensions.values())
@@ -126,7 +185,7 @@ def test_control_characters_do_not_break_the_file(client, bad):
     conn.execute("UPDATE entry SET body = ?", (bad,))
     conn.commit()
     conn.close()
-    assert bad[1:] in _table(_book(client))[1]["과제"][3]
+    assert bad[1:].strip() in _table(_book(client))[1]["과제"][3]
 
 
 def test_members_and_viewers_cannot_download(tmp_path, monkeypatch):
@@ -181,3 +240,21 @@ def test_520_only_the_picked_weeks(client):
     assert client.get("/api/weekly-excel?year=2026&weeks=2026-10-19").status_code == 404   # 일지 없는 주만
     for bad in ("2026-10-06", "엉터리", "", "2025-06-02", "2026-10-05,2026-10-06"):
         assert client.get(f"/api/weekly-excel?year=2026&weeks={bad}").status_code == 400, bad
+
+
+def test_521_bold_strike_and_big_table_in_the_file(client):
+    pid = _project(client, "과제")
+    _entry(client, pid, "2026-01-06", "표 일지", "- **중요** ~~취소~~ 글\n\n| a | b |\n| - | - |\n" + "| 1 | 2 |\n" * 12)
+    book = _whole(client)
+    value = book.active.cell(row=2, column=4).value
+    assert str(value) == "○ 표 일지\n    - 중요 취소 글\n    - (표 — '원문' 시트) ('원문' 시트 1번)"
+    assert [p.text for p in value if p.font.b] == ["중요"] and [p.text for p in value if p.font.strike] == ["취소"]
+    assert book["원문"].cell(row=2, column=5).value.count("| 1 | 2 |") == 12
+    assert "원문" not in _whole_after_simple(client, pid).sheetnames
+
+
+def _whole_after_simple(client, pid):
+    for entry in client.get(f"/api/projects/{pid}/entries").json():
+        client.delete(f"/api/entries/{entry['id']}")
+    _entry(client, pid, "2026-01-06", "짧은 일지", "글")
+    return _whole(client)

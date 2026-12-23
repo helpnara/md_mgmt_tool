@@ -2,8 +2,10 @@
 
 * 주 = 월 ~ 일요일. "○월 ○주차"는 그 주의 **목요일이 든 달**로 센다(국제 표준과 같은 방식) — 2026-12-28 ~ 2027-01-03 은 12월 5주차.
 * 일지는 **일지에 적힌 날짜**로 그 주에 넣는다. 도구가 남긴 줄(상태 · 마감 변경)은 뺀다.
-* 칸 글 = "[1/6] 제목" + 본문(계획 · 메모 · 표 · 그림 · 첨부 목록은 뺌). 엑셀은 줄 높이가 409pt 까지라 한 칸에 다 안 들어가면
-  긴 일지는 내용 대신 붉은 "확인필요"(제목은 남는다).
+* 칸 글은 팀 양식으로 맞춘다(521) — `○ 제목` / `    - 배경 : …` / `        ① …`. 본문이 이미 그 양식(`## 제목` 아래 목록)이면 기호만 바꾸고,
+  기본 서식(내용 · 진행 …)이나 메일이면 일지 제목을 ○ 로 세우고 그 아래로 맞춰 넣는다. 메모 · 첨부 목록 · `## 계획` 구분은 뺀다.
+* 엑셀은 줄 높이가 409pt 까지라 한 칸에 다 안 들어가는 덩어리는 ○ 제목만 남기고 붉은 "확인필요". 그 글과 큰 표 · 그림이 있던 일지는
+  둘째 시트 "원문"에 번호로 모은다.
 * 파일은 그때그때 메모리에서 만든다 — 서버에 남기지 않고, 과제 · 일지는 읽기만 한다.
 """
 from __future__ import annotations
@@ -70,66 +72,162 @@ def _day(value: str | None) -> date | None:
 
 # ── 본문 → 칸 글 ─────────────────────────────────────────────────────────
 
+# 줄 안의 굵게 · 취소선은 엑셀까지 가져간다 — 글 속에 한 글자 표지로 끼워 두고(너비에는 안 셈) 마지막에 서식으로 바꾼다
+BOLD, STRIKE = "\x01", "\x02"
+_ITEM = re.compile(r"^(\s*)(?:([-*+•○●◦▪])|(\d+)[.)]|([①-⑳]))\s+(.*)$")
+_TEMPLATE_HEADS = re.compile(r"^(주요\s*)?(내용|진행|진행\s*(사항|내용|상황)|이슈|결과|요약|비고|기타|확인\s*필요\s*(사항)?)$")
+TABLE_ROWS, TABLE_COLS = 8, 6      # 이보다 큰 표는 칸에 풀지 않고 "원문" 시트로
+
+
 def _inline(text: str) -> str:
     text = _LINK.sub(r"\1", text)
     text = re.sub(r"<br\s*/?>", " ", text, flags=re.I)
+    text = re.sub(r"(\*\*|__)(?=\S)(.+?)(?<=\S)\1", BOLD + r"\2" + BOLD, text)
+    text = re.sub(r"~~(?=\S)(.+?)(?<=\S)~~", STRIKE + r"\1" + STRIKE, text)
     text = re.sub(r"\*\*|__|~~|`", "", text)
     return re.sub(r"\\([\\`*_{}\[\]()#+.!|>-])", r"\1", text).strip()
 
 
-def cell_text(body: str | None, brief: bool = False) -> tuple[str, bool]:
-    """본문에서 칸에 넣을 글과, 넣지 못한 것(표 · 그림)이 있었는지.
-    메일로 만든 일지에 "요약"이 있으면 메일 전문 대신 요약만 쓴다(전문은 길어 거의 늘 넘친다).
-    `brief` — 어떤 일지든 "요약" 구분만(없으면 빈 글). 520 — 너무 긴 일지에 요약을 적어 두면 그것으로 채운다."""
-    sections: list[tuple[str, list[str]]] = [("", [])]
-    skipping = fenced = table = False
-    lost = mail = False
-    for raw in re.sub(r"<!--.*?-->", "", body or "", flags=re.S).splitlines():
+def bare(text: str) -> str:
+    return text.replace(BOLD, "").replace(STRIKE, "")
+
+
+def circled(number: int) -> str:
+    """①②③ … ㊿, 그 뒤는 (51)."""
+    for first, last, base in ((1, 20, 0x2460), (21, 35, 0x3251), (36, 50, 0x32B1)):
+        if first <= number <= last:
+            return chr(base + number - first)
+    return f"({number})"
+
+
+def _parse(body: str | None) -> tuple[list[dict[str, Any]], bool, bool]:
+    """본문 → 구분들 `{head, depth, items: [(단계, 글)]}`, 칸에 못 넣은 것(큰 표 · 그림)이 있었나, 메일로 만든 일지인가.
+    단계는 들여쓰기의 **상대** 깊이 — `  - 배경` 처럼 처음부터 두 칸 들여 써도 첫 단계다."""
+    parts: list[dict[str, Any]] = [{"head": "", "depth": 0, "items": []}]
+    lost = mail = fenced = skipping = False
+    stack: list[int] = []            # 지금 열려 있는 목록들의 들여쓰기
+    table: list[list[str]] = []
+    table_level = 1
+
+    def end_table() -> None:
+        nonlocal lost
+        level = table_level
+        rows = [row for row in table if not all(re.fullmatch(r":?-{1,}:?|", cell) for cell in row)]
+        table.clear()
+        if not rows:
+            return
+        if len(rows) < 2 or len(rows) - 1 > TABLE_ROWS or len(rows[0]) > TABLE_COLS:
+            parts[-1]["items"].append((level, "(표 — '원문' 시트)"))
+            lost = True
+            return
+        heads = rows[0]
+        for row in rows[1:]:
+            rest = ", ".join(f"{bare(name)} {cell}".strip() for name, cell in zip(heads[1:], row[1:]) if cell)
+            parts[-1]["items"].append((level, f"{row[0]} : {rest}" if row[0] and rest else row[0] or rest))
+
+    for raw in [*re.sub(r"<!--.*?-->", "", body or "", flags=re.S).expandtabs(4).splitlines(), ""]:
         if raw.lstrip().startswith("```"):
             fenced = not fenced
             continue
+        if not fenced and raw.lstrip().startswith("|") and not skipping:
+            cells = re.split(r"(?<!\\)\|", raw.strip().strip("|"))
+            if not table:      # 목록 아래로 들여 쓴 표만 그 목록에 딸린 것으로
+                table_level = 1 + sum(1 for indent in stack if indent < len(raw) - len(raw.lstrip()))
+            table.append([_inline(cell) for cell in cells])
+            continue
+        end_table()
         head = None if fenced else _HEAD.match(raw)
         if head:
             skipping = bool(_PLAN_HEAD.match(raw))
-            sections.append((_inline(head.group(2)), []))
+            stack.clear()
+            if not skipping:
+                parts.append({"head": _inline(head.group(2)), "depth": len(head.group(1)), "items": []})
             continue
         if skipping or _MEMO.match(raw):
             continue
         if _MAIL_HEAD.match(raw):
             mail = True
             continue
-        out = sections[-1][1]
-        if not fenced and raw.lstrip().startswith("|"):
-            if not table:
-                out.append("(표 생략)")
-            table = lost = True
-            continue
-        table = False
         if _ASSET_ITEM.match(raw) or raw.strip() == "**첨부**":
             continue
         if _IMAGE.search(raw):
             lost = True
             raw = _IMAGE.sub("(그림 생략)", raw)
         line = re.sub(r"^\s*(?:>\s?)+", "", raw)
-        indent = "  " if re.match(r"^\s{2,}[-*+]\s", line) else ""
-        line = re.sub(r"^\s*[-*+]\s+\[( |x|X)\]\s*", lambda m: "- ☑ " if m.group(1) != " " else "- ☐ ", line)
-        line = re.sub(r"^\s*[*+]\s+", "- ", line)
-        line = _inline(line)
-        if line and not re.fullmatch(r"[-*_]{3,}|-", line):
-            out.append(indent + line)
+        if not line.strip() or re.fullmatch(r"\s*(?:[-*_]\s*){3,}|\s*[-*+]\s*", line):
+            continue
+        items = parts[-1]["items"]
+        found = None if fenced else _ITEM.match(line)
+        if found:
+            indent = len(found.group(1))
+            while stack and stack[-1] >= indent:
+                stack.pop()
+            stack.append(indent)
+            text = re.sub(r"^\[( |x|X)\]\s*", lambda m: "☐ " if m.group(1) == " " else "☑ ", found.group(5))
+            items.append((len(stack), _inline(text)))
+        elif stack and items and len(line) - len(line.lstrip()) > stack[-1]:
+            items[-1] = (items[-1][0], f"{items[-1][1]} {_inline(line)}")      # 목록 글을 이어 쓴 줄
+        else:
+            stack.clear()
+            items.append((1, _inline(line)))
+    return parts, lost, mail
+
+
+def entry_groups(title: str | None, body: str | None, brief: bool = False) -> tuple[list[tuple[str, list[str]]], bool]:
+    """일지 하나 → 팀 양식의 덩어리들 `(○ 제목, 아래 줄들)`과, 칸에 못 넣은 것이 있었나(521).
+    메일로 만든 일지에 "요약"이 있으면 전문 대신 요약만. `brief` 면 어떤 일지든 요약만(없으면 빈 목록)."""
+    parts, lost, mail = _parse(body)
+    own = _inline(title or "") or "제목 없음"
     if mail or brief:
-        summary = next((lines for name, lines in sections if name.startswith("요약") and lines), None)
-        if summary or brief:
-            return "\n".join(summary or []), False
-    parts = []
-    for name, lines in sections:
-        if lines:
-            parts.extend(([] if name in ("", "내용") else [f"<{name}>"]) + lines)
-    return "\n".join(parts), lost
+        summary = next((part for part in parts if bare(part["head"]).startswith("요약") and part["items"]), None)
+        if summary:
+            return [(own, _lines(summary["items"]))], False
+        if brief:
+            return [], lost
+    top = min((part["depth"] for part in parts if part["head"] and not _TEMPLATE_HEADS.match(bare(part["head"]))), default=0)
+    groups: list[tuple[str, list[tuple[int, str]]]] = []
+    for part in parts:
+        head, items = part["head"], part["items"]
+        if head and part["depth"] == top and not _TEMPLATE_HEADS.match(bare(head)):
+            groups.append((head, list(items)))            # `## 2호기 측정 완료` — 이미 팀 양식
+            continue
+        if not items and (not head or _TEMPLATE_HEADS.match(bare(head))):
+            continue                                       # 비워 둔 서식 칸
+        if not groups:
+            groups.append((own, []))
+        target = groups[-1][1]
+        if not head or bare(head) in ("내용", "주요 내용", "주요내용"):
+            target.extend(items)
+        elif len(items) == 1:
+            target.append((1, f"{head} : {items[0][1]}"))   # `- 진행 : 한 줄`
+        else:
+            target.append((1, head))
+            target.extend((level + 1, text) for level, text in items)
+    return [(head, _lines(items)) for head, items in groups] or [(own, [])], lost
+
+
+# 단계마다 앞에 두는 빈칸 — 맑은 고딕에서 윗줄 기호 다음 첫 글자에 맞춘 팀의 띄어쓰기(521)
+INDENTS = (4, 8, 12)
+
+
+def _lines(items: list[tuple[int, str]]) -> list[str]:
+    """`    - ` / `        ① ` / `            · `. ①②③ 은 윗줄(-)이 바뀔 때마다 1부터."""
+    out, number = [], 0
+    for level, text in items:
+        pad = " " * INDENTS[min(level, len(INDENTS)) - 1]
+        if level == 1:
+            number = 0
+            out.append(f"{pad}- {text}")
+        elif level == 2:
+            number += 1
+            out.append(f"{pad}{circled(number)} {text}")
+        else:
+            out.append(f"{pad}· {text}")
+    return out
 
 
 def _units(text: str) -> int:
-    return sum(2 if unicodedata.east_asian_width(ch) in "WFA" else 1 for ch in text)
+    return sum(2 if unicodedata.east_asian_width(ch) in "WFA" else 1 for ch in bare(text))
 
 
 def line_count(text: str, width: int = WEEK_WIDTH) -> int:
@@ -137,29 +235,36 @@ def line_count(text: str, width: int = WEEK_WIDTH) -> int:
     return sum(max(1, math.ceil(_units(line) / (width - 2))) for line in text.split("\n")) if text else 0
 
 
-def week_blocks(entries: list[dict[str, Any]]) -> list[tuple[str, str | None]]:
-    """한 주의 일지 → `(제목 줄, 내용)`. 내용이 None 이면 "확인필요".
-    제목은 모두 남기고, 남은 줄에 **짧은 내용부터** 채운다 — 긴 일지 하나 때문에 다른 일지까지 빠지지 않게."""
-    titles, texts = [], []
-    for entry in entries:
-        day = _day(entry["date"])
-        titles.append(f"[{day.month}/{day.day}] {_inline(entry['title'] or '')}")
-        text, lost = cell_text(entry["body"])
-        # 표 · 그림뿐이라 옮길 글이 없는 일지 — 빈 것처럼 보이지 않게
-        texts.append(None if lost and not re.sub(r"\((?:표|그림) 생략\)|\s|<[^>]*>", "", text) else text)
-    room = CELL_LINES - sum(line_count(f"{title} — {NEEDS_CHECK}") for title in titles)
-    keep: set[int] = set()
-    for index in sorted((i for i, text in enumerate(texts) if text is not None), key=lambda i: (line_count(texts[i]), i)):
-        need = line_count(texts[index])
-        if need <= room:
-            keep.add(index)
-            room -= need
-    for index, entry in enumerate(entries):          # 520 — 넘친 일지에 "요약" 이 있으면 요약으로
-        if index not in keep and (summary := cell_text(entry["body"], brief=True)[0]) and line_count(summary) <= room:
-            texts[index] = summary
-            keep.add(index)
-            room -= line_count(summary)
-    return [(title, texts[i] if i in keep else None) for i, title in enumerate(titles)]
+def week_blocks(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """한 주의 일지 → 덩어리 `{head, lines, entry}`. lines 가 None 이면 "확인필요". `source` 는 "원문" 시트에 실을 일지인가.
+    ○ 제목은 모두 남기고, 남은 줄에 **짧은 덩어리부터** 채운다 — 긴 것 하나 때문에 다른 것까지 빠지지 않게.
+    넘친 일지에 "요약"이 있으면 그 일지는 요약으로 바꿔 한 번 더 채운다(520)."""
+    made = [entry_groups(entry["title"], entry["body"]) for entry in entries]
+    swapped: set[int] = set()
+    while True:
+        blocks = [{"head": head, "lines": lines, "entry": index, "source": lost}
+                  for index, (groups, lost) in enumerate(made) for head, lines in groups]
+        room = CELL_LINES - sum(line_count(f"○ {b['head']}  {NEEDS_CHECK} ('원문' 시트 00번)") for b in blocks)
+        over = set()
+        for block in sorted(blocks, key=lambda b: line_count("\n".join(b["lines"]))):
+            need = line_count("\n".join(block["lines"]))
+            if need > room:
+                over.add(block["entry"])
+                block.update(lines=None, source=True)
+            else:
+                room -= need
+        brief = {index: entry_groups(entries[index]["title"], entries[index]["body"], brief=True)[0] for index in over - swapped}
+        brief = {index: groups for index, groups in brief.items() if groups}
+        if not brief:
+            return blocks
+        for index, groups in brief.items():
+            made[index] = (groups, False)
+            swapped.add(index)
+
+
+def plain_source(body: str | None) -> str:
+    """"원문" 시트에 싣는 글 — 메모만 빼고 쓴 그대로(표 · 목록 기호까지)."""
+    return "\n".join(line.rstrip() for line in (body or "").splitlines() if not _MEMO.match(line)).strip()
 
 
 # ── 엑셀 ──────────────────────────────────────────────────────────────
@@ -194,8 +299,9 @@ def week_list(conn: sqlite3.Connection, year: int) -> list[dict[str, Any]]:
         for pid in sorted(found):
             entries = found[pid].get(week["monday"], [])
             count += len(entries)
-            checks += [{"project_id": pid, "project_title": titles.get(pid, pid), "entry_id": entry["id"], "date": entry["date"], "title": entry["title"]}
-                       for entry, (_, text) in zip(entries, week_blocks(entries)) if text is None]
+            over = {block["entry"] for block in week_blocks(entries) if block["lines"] is None}
+            checks += [{"project_id": pid, "project_title": titles.get(pid, pid), "entry_id": entries[i]["id"], "date": entries[i]["date"], "title": entries[i]["title"]}
+                       for i in sorted(over)]
         out.append({"monday": week["monday"].isoformat(), "sunday": week["sunday"].isoformat(), "month": week["month"], "nth": week["nth"],
                     "entries": count, "checks": checks})
     return out
@@ -207,6 +313,49 @@ def pick_label(year: int, picked: list[dict[str, Any]], all_weeks: bool) -> str:
         return f"{year}년"
     first = f"{year}년 {picked[0]['month']}월 {picked[0]['nth']}주차"
     return first if len(picked) == 1 else f"{first} 외 {len(picked) - 1}주"
+
+
+def _source_sheet(book: Any, sources: list[tuple[int, str, dict[str, Any]]], *, put_font: tuple, look: tuple, clean: Any) -> None:
+    """521 — "원문" 시트: 칸에 다 못 넣은 일지의 글 전체. 한 줄이 엑셀의 줄 높이 한도를 넘지 않게 나눠 싣는다."""
+    from openpyxl.styles import Alignment, PatternFill
+
+    sheet = book.create_sheet("원문")
+    widths = (7, 34, 12, 34, 110)
+    for column, (name, width) in enumerate(zip(("번호", "과제명", "날짜", "제목", "원문"), widths), start=1):
+        cell = sheet.cell(row=1, column=column, value=name)
+        cell.font, cell.fill, cell.border = put_font[1], PatternFill("solid", fgColor="FFE8ECF3"), look[1]
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+        sheet.column_dimensions["ABCDE"[column - 1]].width = width
+    row = 2
+    for number, title, entry in sources:
+        chunks: list[list[str]] = [[]]
+        room = CELL_LINES
+        for line in plain_source(entry["body"]).split("\n"):
+            # 아주 긴 한 줄도 한 칸 한도에 맞게 끊는다
+            for at, piece in enumerate([line[i:i + 1200] for i in range(0, len(line), 1200)] or [""]):
+                need = line_count(piece, widths[4]) or 1
+                if need > room and chunks[-1]:
+                    chunks.append([])
+                    room = CELL_LINES
+                if at and chunks[-1]:
+                    chunks[-1][-1] += piece      # 끊은 줄의 뒤쪽이 같은 칸에 들어가면 줄바꿈 없이 잇는다
+                else:
+                    chunks[-1].append(piece)
+                room -= need
+        for index, chunk in enumerate(chunks):
+            text = "\n".join(chunk)
+            values = (number, title, entry["date"], entry["title"], text) if index == 0 else (number, "", "", "(이어서)", text)
+            for column, value in enumerate(values, start=1):
+                cell = sheet.cell(row=row, column=column)
+                cell.value = clean(value) if isinstance(value, str) else value
+                if isinstance(value, str) and value:
+                    cell.data_type = "s"
+                cell.font, cell.alignment, cell.border = put_font[0], look[0], look[1]
+            sheet.row_dimensions[row].height = min(MAX_ROW_PT, max(18.0, max(line_count(text, widths[4]), line_count(title, widths[1])) * LINE_PT + 4))
+            row += 1
+    sheet.freeze_panes = "A2"
+    sheet.page_setup.orientation = "landscape"
+    sheet.print_title_rows = "1:1"
 
 
 def build(conn: sqlite3.Connection, year: int, mondays: list[date] | None = None) -> tuple[bytes, str]:
@@ -256,12 +405,24 @@ def build(conn: sqlite3.Connection, year: int, mondays: list[date] | None = None
     body_font = Font(name="맑은 고딕", size=9)
     head_font = Font(name="맑은 고딕", size=9, bold=True)
     red = InlineFont(rFont="맑은 고딕", sz=9, b=True, color="FFFF0000")
-    bold = InlineFont(rFont="맑은 고딕", sz=9, b=True)
-    plain = InlineFont(rFont="맑은 고딕", sz=9)
+    gray = InlineFont(rFont="맑은 고딕", sz=9, color="FF7A828E")
+    sources: list[tuple[int, str, dict[str, Any]]] = []      # "원문" 시트에 실을 일지(번호, 과제명, 일지)
     top = Alignment(wrap_text=True, vertical="top")
 
     def clean(text: str) -> str:
         return ILLEGAL_CHARACTERS_RE.sub("", text)
+
+    def runs(text: str) -> list[TextBlock]:
+        """굵게 · 취소선 표지를 서식으로. 표지는 엑셀에 쓸 수 없는 글자라 여기서 모두 걷힌다."""
+        out, strong, struck = [], False, False
+        for piece in re.split(f"([{BOLD}{STRIKE}])", text):
+            if piece == BOLD:
+                strong = not strong
+            elif piece == STRIKE:
+                struck = not struck
+            elif clean(piece):
+                out.append(TextBlock(InlineFont(rFont="맑은 고딕", sz=9, b=strong or None, strike=struck or None), clean(piece)))
+        return out
 
     def put(row: int, column: int, text: Any) -> None:
         cell = sheet.cell(row=row, column=column)
@@ -305,15 +466,29 @@ def build(conn: sqlite3.Connection, year: int, mondays: list[date] | None = None
                 continue
             parts: list[TextBlock] = []
             shown = []
-            for title, text in week_blocks(found):
-                parts.append(TextBlock(bold, clean(("\n" if parts else "") + title)))
-                if text is None:
-                    parts.extend([TextBlock(plain, " — "), TextBlock(red, NEEDS_CHECK)])
-                    shown.append(f"{title} — {NEEDS_CHECK}")
+            numbered: dict[int, int] = {}
+            blocks = week_blocks(found)
+            for at, block in enumerate(blocks):
+                parts += runs(("\n" if at else "") + f"○ {block['head']}")
+                text = f"○ {block['head']}"
+                note = ""
+                last_of_entry = at + 1 == len(blocks) or blocks[at + 1]["entry"] != block["entry"]
+                if block["source"] and (block["lines"] is None or last_of_entry):
+                    if block["entry"] not in numbered:
+                        numbered[block["entry"]] = len(sources) + 1
+                        sources.append((len(sources) + 1, project["title"], found[block["entry"]]))
+                    note = f" ('원문' 시트 {numbered[block['entry']]}번)"
+                if block["lines"] is None:
+                    parts += [TextBlock(red, f"  {NEEDS_CHECK}"), TextBlock(gray, note)]
+                    text += f"  {NEEDS_CHECK}{note}"
                 else:
-                    if text:
-                        parts.append(TextBlock(plain, clean("\n" + text)))
-                    shown.append(f"{title}\n{text}" if text else title)
+                    if block["lines"]:
+                        parts += runs("\n" + "\n".join(block["lines"]))
+                        text += "\n" + "\n".join(block["lines"])
+                    if note:                       # 큰 표 · 그림이 있던 일지 — 내용 끝에 어디서 보는지
+                        parts.append(TextBlock(gray, note))
+                        text += note
+                shown.append(text)
             put(number, 3 + index, CellRichText(*parts))
             tallest = max(tallest, line_count("\n".join(shown)))
         sheet.row_dimensions[number].height = min(MAX_ROW_PT, max(18.0, tallest * LINE_PT + 4))
@@ -321,6 +496,8 @@ def build(conn: sqlite3.Connection, year: int, mondays: list[date] | None = None
     sheet.freeze_panes = "C2"            # 구분 · 과제명 · 머리줄은 넘겨도 보인다
     sheet.page_setup.orientation, sheet.page_setup.paperSize = "landscape", 8   # A3
     sheet.print_title_rows, sheet.print_title_cols = "1:1", "A:B"
+    if sources:
+        _source_sheet(book, sources, put_font=(body_font, head_font), look=(top, border), clean=clean)
     out = io.BytesIO()
     book.save(out)
     return out.getvalue(), pick_label(year, weeks, len(weeks) == len(every))
