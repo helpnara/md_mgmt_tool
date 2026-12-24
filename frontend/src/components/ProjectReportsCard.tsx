@@ -3,10 +3,10 @@ import { History } from "lucide-react";
 import { api } from "../api";
 import { filesBase, renderMarkdown } from "../markdown";
 import { projectLink } from "../nav";
-import { hasDraft } from "../unsaved";
 import { PencilBadge } from "../presence";
 import { formatDate, formatDateTime, todayIso } from "../util";
 import { REPORT_DRAFT_DAYS, addDays, reportDateProblem } from "../inputRules";
+import DraftWaiting from "./DraftWaiting";
 import { ReportEditorLoader } from "./ProjectDetailParts";
 
 import type { DetailView } from "./ProjectDetailState";
@@ -79,7 +79,7 @@ export default function ProjectReportsCard({ v }: { v: DetailView }) {
                 >
                   <span className="report-date">{report.report_date}</span>
                   {/* 초안의 본문 · 확정 보고의 지시사항 — 둘 다 같은 열쇠에 남는다 (TODO 207) */}
-                  {hasDraft(`report:${report.id}`) && <span className="draft-waiting">작성 중</span>}
+                  <DraftWaiting draftKey={`report:${report.id}`} />
                   <PencilBadge people={editingNow.get(`report:${report.id}`)} />
                   {report.audience ? (
                     <span className="report-audience" title={report.audience}>{report.audience}</span>

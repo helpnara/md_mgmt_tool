@@ -6,8 +6,9 @@ import { renderMarkdown } from "../markdown";
 import { notifyError } from "../notify";
 import { isReadonly } from "../readonly";
 import { canEditProject } from "../me";
-import { discardQuestion, dropDraft, hasDraft, NO_CHANGE } from "../unsaved";
+import { discardQuestion, dropDraft, NO_CHANGE } from "../unsaved";
 import { EditingNow, PencilBadge } from "../presence";
+import DraftWaiting from "./DraftWaiting";
 import MdToolbar from "./MdToolbar";
 import { uploadAttachment } from "../upload";
 import PasteOfferBar from "./PasteOffer";
@@ -50,11 +51,7 @@ export default function ProjectOverviewCard({ v }: { v: DetailView }) {
               </span>
             )}
             {/* 쓰다 만 개요가 데이터 폴더에 남아 있다 — [수정] 을 누르면 되살아난다 (TODO 170) */}
-            {!editingOverview && hasDraft(overviewKey) && (
-              <span className="draft-waiting" title="저장하지 않은 개요가 남아 있습니다 — [수정] 을 누르면 되살아납니다">
-                작성 중
-              </span>
-            )}
+            {!editingOverview && <DraftWaiting draftKey={overviewKey} onOpen={() => void editGate.tryEdit(overviewKey, () => void startOverviewEdit())} />}
             {!editingOverview && <PencilBadge people={editingNow.get(overviewKey)} />}
           </h2>
           <div className="overview-actions">

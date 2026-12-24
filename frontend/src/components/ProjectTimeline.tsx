@@ -6,11 +6,11 @@ import { api } from "../api";
 import { attempt, notifyError, notifyInfo } from "../notify";
 import { isReadonly } from "../readonly";
 import { canEditEntry, canEditProject, getMe, isManager } from "../me";
-import { hasDraft } from "../unsaved";
 import { PencilBadge } from "../presence";
 import type { Entry } from "../types";
 import { formatBytes } from "../upload";
 import { stampLine, formatDateTime } from "../util";
+import DraftWaiting from "./DraftWaiting";
 import EntryEditor from "./EntryEditor";
 import MoveEntryDialog from "./MoveEntryDialog";
 import { projectLink } from "../nav";
@@ -147,11 +147,7 @@ export default function ProjectTimeline({ v }: { v: DetailView }) {
                     <CornerDownRight size={15} aria-hidden="true" className="btn-ico" />이어쓰기
                   </button>
                   {/* 고치다 만 글이 남아 있다 — [수정] 을 누르면 되살아난다 (TODO 170) */}
-                  {hasDraft(`entry:${entry.id}`) && (
-                    <span className="draft-waiting" title="저장하지 않은 고친 내용이 남아 있습니다 — [수정] 을 누르면 되살아납니다">
-                      작성 중
-                    </span>
-                  )}
+                  <DraftWaiting draftKey={`entry:${entry.id}`} onOpen={() => void editGate.tryEdit(`entry:${entry.id}`, () => setEditingEntryId(entry.id))} />
                   <PencilBadge people={editingNow.get(`entry:${entry.id}`)} />
                   {/* 370 (D8) — 팀장 메모(질문)는 본문 끝 인용 줄. 담당자는 답할 메모가 있으면 [답하기] */}
                   {isManager() && !isReadonly() && (
@@ -276,11 +272,7 @@ export default function ProjectTimeline({ v }: { v: DetailView }) {
             </button>
           )}
           {/* 쓰다 만 새 기록이 브라우저에 남아 있으면 알린다 — 전에는 편집기를 열어야 알 수 있었다 (TODO 162) */}
-          {!creatingEntry && hasDraft(`entry:new-${projectId}`) && (
-            <span className="draft-waiting" title="저장하지 않고 남은 기록이 있습니다 — [기록 추가] 를 누르면 되살아납니다">
-              작성 중이던 기록 있음
-            </span>
-          )}
+          {!creatingEntry && <DraftWaiting draftKey={`entry:new-${projectId}`} onOpen={() => setCreatingEntry(true)} />}
           {/* 317 — 다른 창에서 이 과제에 새 기록을 쓰는 중 */}
           <PencilBadge people={editingNow.get(`entry:new-${projectId}`)} label="새 기록 쓰는 중" />
           <button onClick={() => setCreatingEntry(true)}>기록 추가</button>

@@ -11,12 +11,12 @@ import LoadError from "./LoadError";
 import { notifyError, notifyInfo } from "../notify";
 import { copyText } from "../clipboard";
 import {
-  hasDraft,
   useDrafts,
   } from "../unsaved";
 import PrecheckDialog, { BandChip } from "./PrecheckDialog";
 import type { IntakeDetail as Detail, Meta } from "../types";
 import { effectNumber, sinceText } from "../util";
+import DraftWaiting from "./DraftWaiting";
 import IntakeForm from "./IntakeForm";
 import { NeedSkillsLine } from "./TeamPlans";
 import { isReadonly } from "../readonly";
@@ -439,10 +439,9 @@ export default function IntakeDetail({ intakeId, meta, back, onMetaChange, openD
         <div className="card-head">
           <h2><TitleIcon icon={FileText} />
             요청 내용
-            {!editingBody && hasDraft(`intake:${intake.id}`) && (
-              <span className="draft-waiting" title="저장하지 않은 요청 내용이 남아 있습니다 — [수정] 을 누르면 되살아납니다">
-                작성 중
-              </span>
+            {!editingBody && (
+              <DraftWaiting draftKey={`intake:${intake.id}`}
+                onOpen={open ? () => void editGate.tryEdit(`intake:${intake.id}`, () => setEditingBody(true)) : undefined} />
             )}
             {!editingBody && <PencilBadge people={editingNow.get(`intake:${intake.id}`)} />}
           </h2>

@@ -110,7 +110,7 @@ export function useDrafts(): DraftItem[] {
   return items;
 }
 
-/** 이 글에 임시 보관이 있나 — 표시("작성 중") 에 쓴다. 목록을 보려면 그리는 쪽에서 useDrafts() 를 불러 둔다. */
+/** 이 글에 임시 보관이 있나 — 표시("저장 안 한 글 있음") 에 쓴다. 목록을 보려면 그리는 쪽에서 useDrafts() 를 불러 둔다. */
 export function hasDraft(key: string): boolean {
   return items.some((item) => item.key === key);
 }
@@ -138,6 +138,8 @@ const pending = new Map<string, unknown>();
 //    (편집기의 임시 보관 지킴이가 저장 직후 "원문으로 돌아왔다" 며 한 번 더 지우려 한다)
 const deleting = new Map<string, Promise<unknown>>();
 const dropped = new Set<string>();
+// 533 — 가고 있는 남기기(PUT). 저장을 바로 누르면 지우기가 먼저 닿고 남기기가 뒤에 닿아, 저장한 글이 "저장 안 한 글" 로 남았다
+const putting = new Map<string, Promise<unknown>>();
 // 보내는 중인 요청 수 — 다 끝났을 때 목록을 **한 번만** 다시 읽는다 (지우기 둘이면 GET 도 둘이던 것)
 let inFlight = 0;
 
@@ -157,7 +159,9 @@ function send(key: string, content: unknown | null, keepalive = false): Promise<
     if (dropped.has(key)) return Promise.resolve();
     dropped.add(key);
     inFlight += 1;
-    const request = fetch(draftUrl(key), { method: "DELETE", keepalive })
+    const erase = () => fetch(draftUrl(key), { method: "DELETE", keepalive });
+    const before = putting.get(key);
+    const request = (before && !keepalive ? before.then(erase) : erase())
       .catch(() => undefined)
       .finally(() => {
         deleting.delete(key);
@@ -168,14 +172,19 @@ function send(key: string, content: unknown | null, keepalive = false): Promise<
   }
   dropped.delete(key);
   inFlight += 1;
-  return fetch(draftUrl(key), {
+  const request: Promise<unknown> = fetch(draftUrl(key), {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ content }),
     keepalive,
   })
     .catch(() => undefined)
-    .finally(settle);
+    .finally(() => {
+      if (putting.get(key) === request) putting.delete(key);
+      settle();
+    });
+  putting.set(key, request);
+  return request;
 }
 
 if (typeof window !== "undefined") {

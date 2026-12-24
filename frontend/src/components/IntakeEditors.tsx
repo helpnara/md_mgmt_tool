@@ -11,13 +11,13 @@ import {
   type EditLedger,
   discardQuestion,
   dropDraft,
-  hasDraft,
   loadDraft,
   useDraftKeeper,
   useEditLedger,
   useUnsaved,
   NO_CHANGE,
 } from "../unsaved";
+import DraftWaiting from "./DraftWaiting";
 import PasteOfferBar from "./PasteOffer";
 import { type PasteOffer, handleEditorPaste } from "../table";
 import { placeImages } from "../pasteImages";
@@ -550,11 +550,7 @@ export function Logs({
         {intake.in_pool && !adding && (
           <div className="timeline-actions">
             {/* 쓰다 만 새 검토기록이 남아 있다 — [기록 추가] 를 누르면 되살아난다 (TODO 211 ③) */}
-            {hasDraft(logDraftKey(intake.id)) && (
-              <span className="draft-waiting" title="저장하지 않고 남은 기록이 있습니다 — [기록 추가] 를 누르면 되살아납니다">
-                작성 중이던 기록 있음
-              </span>
-            )}
+            <DraftWaiting draftKey={logDraftKey(intake.id)} onOpen={() => setAdding(true)} />
             <PencilBadge people={editingNow.get(logDraftKey(intake.id))} label="새 기록 쓰는 중" />
             <button onClick={() => setAdding(true)}>기록 추가</button>
           </div>
@@ -612,11 +608,8 @@ export function Logs({
                 {/* 465 — 검토 담당 팀원은 자기가 쓴 기록만 고치고 지운다(서버도 같음) */}
                 {intake.in_pool && !auto && (!isMember() || (log.author ?? "") === getMe().name) && (
                   <div className="entry-actions">
-                    {hasDraft(logDraftKey(intake.id, log.name)) && (
-                      <span className="draft-waiting" title="저장하지 않은 고친 내용이 남아 있습니다 — [수정] 을 누르면 되살아납니다">
-                        작성 중
-                      </span>
-                    )}
+                    <DraftWaiting draftKey={logDraftKey(intake.id, log.name)}
+                      onOpen={() => void editGate.tryEdit(logDraftKey(intake.id, log.name), () => setEditing(log.name))} />
                     <PencilBadge people={editingNow.get(logDraftKey(intake.id, log.name))} />
                     <button data-write className="ghost" onClick={() => void editGate.tryEdit(logDraftKey(intake.id, log.name), () => setEditing(log.name))}>
                       <Pencil size={15} aria-hidden="true" className="btn-ico" />수정

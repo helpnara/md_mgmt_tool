@@ -175,7 +175,9 @@ export default function EntryEditor({ projectId, knownTags = [], dirName, initia
     const original = { body: initial?.body ?? "", title: initial?.title ?? "" };
     void loadDraft<EntryDraft>(
       draftKey(projectId, initial?.id ?? null),
-      (draft) => draft?.body === original.body && draft?.title === original.title,
+      // 533 — 있는 기록은 날짜 · 태그만 고치다 만 것도 되살린다(전에는 표시만 남고 되살아나지 않았다)
+      (draft) => draft?.body === original.body && draft?.title === original.title
+        && (!initial?.id || ((draft?.date ?? initial.date) === initial.date && (draft?.tags ?? "") === (initial.tags ?? []).join(", "))),
     ).then((draft) => {
       if (!alive || !draft || typeof draft !== "object") return;
       setDate(draft.date ?? todayIso());

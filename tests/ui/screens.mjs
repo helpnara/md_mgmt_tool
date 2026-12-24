@@ -4484,7 +4484,7 @@ async function main() {
     await page.bringToFront();
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await page.waitForTimeout(800);
-    expect((await page.locator(".draft-waiting").allInnerTexts()).includes("작성 중이던 기록 있음"), "창 A 의 표시");
+    expect((await page.locator(".draft-waiting").allInnerTexts()).includes("저장 안 한 글 있음"), "창 A 의 표시");
     // 홈의 "작성 중이던 글" 을 누르면 그 편집기가 열리고 글이 돌아온다
     await go("#/");
     const row = page.locator(".home-unsaved li", { hasText: "한글 코드 과제" });
@@ -4501,7 +4501,7 @@ async function main() {
     await fetch(`${BASE}/api/projects/${encodeURIComponent(made.id)}/archive`, { method: "POST" });
   });
 
-  await check("기존 기록을 고치다 만 것도 카드에 '작성 중' 이 선다 (170)", async () => {
+  await check("기존 기록을 고치다 만 것도 카드에 '저장 안 한 글 있음' 이 선다 (170 · 533)", async () => {
     await go(`#/projects/${seeded.projectA}`);
     const entry = page.locator("li.entry").first();
     await entry.getByRole("button", { name: "수정" }).click();
@@ -4511,12 +4511,48 @@ async function main() {
     const other = await browser.newPage();
     await other.goto(`${BASE}/#/projects/${seeded.projectA}`);
     await other.waitForTimeout(1200);
-    expect((await other.locator("li.entry .draft-waiting").allInnerTexts()).includes("작성 중"), "다른 창의 카드 표시");
+    expect((await other.locator("li.entry .draft-waiting").allInnerTexts()).includes("저장 안 한 글 있음"), "다른 창의 카드 표시");
+    equal(await other.locator("li.entry .draft-waiting").first().evaluate((el) => getComputedStyle(el).opacity), "1", "마우스를 올리지 않아도 보인다");
     await other.close({ runBeforeUnload: false });
     nextDialog((dialog) => dialog.accept());
     await page.locator(".entry-editor").getByRole("button", { name: "닫기" }).first().click();
     await page.waitForTimeout(800);
     expect(!(await api.get("/api/drafts")).items.some((item) => item.label.startsWith("진행일지 고치기")), "버리면 지운다");
+  });
+
+  await check("533 — 개요의 '저장 안 한 글 있음': 제목과 떨어져 있고, 누르면 그 글이 열린다 · 저장된 내용과 같으면 뜨지 않는다", async () => {
+    const made = await api.post("/api/projects", { title: "533 개요" });
+    const key = encodeURIComponent(`overview:${made.id}`);
+    const badge = page.locator("h2 .draft-waiting");
+    const area = page.locator(".detail-left textarea, .card textarea").first();
+    try {
+      await api.patch(`/api/projects/${made.id}`, { body: "## 배경\n\n저장한 글" });
+      await api.put(`/api/drafts/${key}`, { content: "## 배경\n\n저장한 글\n" });
+      await go(`#/projects/${made.id}`);
+      equal(await badge.count(), 0, "저장된 내용과 같으면 표시 없음");
+      await api.put(`/api/drafts/${key}`, { content: "## 배경\n\n고치다 만 글" });
+      await page.reload();
+      await badge.waitFor({ timeout: 8000 });
+      equal(await badge.innerText(), "저장 안 한 글 있음", "표시 글");
+      const gap = await badge.evaluate((el) => { const range = document.createRange(); const text = [...el.parentElement.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim()).at(-1); range.selectNodeContents(text); return el.getBoundingClientRect().left - range.getBoundingClientRect().right; });
+      expect(gap >= 8, `제목과의 간격 ${gap}`);
+      await badge.click();
+      await page.locator(".restored").waitFor({ timeout: 8000 });
+      equal(await area.inputValue(), "## 배경\n\n고치다 만 글", "되살린 글");
+      // 치고 곧바로 저장 — 남기기가 늦게 닿아도 표시가 남지 않는다
+      await page.route("**/api/drafts/**", async (route) => { if (route.request().method() === "PUT") await new Promise((done) => setTimeout(done, 900)); await route.continue(); });
+      await area.fill("## 배경\n\n다 고친 글");
+      await page.waitForTimeout(800);
+      await page.keyboard.press("Control+s");
+      await area.waitFor({ state: "detached", timeout: 8000 });
+      await page.waitForTimeout(1500);
+      equal((await api.get(`/api/drafts/${key}`)).content, null, "저장 뒤 남은 글 없음");
+      equal(await badge.count(), 0, "저장 뒤 표시 없음");
+    } finally {
+      await page.unroute("**/api/drafts/**").catch(() => {});
+      await api.delete(`/api/drafts/${key}`).catch(() => {});
+      await api.delete(`/api/projects/${made.id}`).catch(() => {});
+    }
   });
 
   pageErrors.length = errorsBefore30;
