@@ -167,7 +167,7 @@ export default function SearchResults({ query, meta, back }: { query: string; me
                     <Highlight text={intake.title} query={words} />
                   </strong>
                   <span className={`intake-status intake-${intake.status}`}>{intake.status_label}</span>
-                  {intake.project_id && <span className="muted"> → {intake.project_id}</span>}
+                  {intake.project_id && <span className="muted"> → {intake.project_id}{intake.project_title && intake.project_title !== intake.title ? ` ${intake.project_title}` : ""}</span>}
                 </a>
                 <p className="snippet">
                   <Highlight text={intake.snippet} query={words} />

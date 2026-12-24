@@ -197,7 +197,7 @@ export default function MyWorkCard({ meta }: { meta: Meta }) {
                       <span className="my-task-text">{withoutDue(task.text)}</span>
                       <span className="grow" />
                       <a className="muted my-task-where" href={projectLink(task.project_id ?? "", task.entry_id ? { entry: task.entry_id } : undefined)}>
-                        {task.project_title}{task.from_project ? ` · ${task.from_project}에서 넘어옴` : task.entry_id ? "" : " · 개요"}
+                        {task.project_title}{task.from_project ? ` · ${task.from_project} ${task.from_title ?? ""} 에서 넘어옴` : task.entry_id ? "" : " · 개요"}
                       </a>
                       {/* 437 — 추정(글 속 날짜만) 기한은 흐린 딱지, 누르면 [기한으로 확정] · [기한 아님] */}
                       {task.due && !task.due_certain && canCheck && !task.from_project ? (

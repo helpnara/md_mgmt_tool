@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, projectTitleCheck } from "../api";
+import { api, projectTitleCheck, hasProjectOptions } from "../api";
 import type { ClassificationInfo, ClassificationKey, Meta, Partner, Project, SkillEntry } from "../types";
 import TagSuggestions from "./TagSuggestions";
 import NeedSkillPicker from "./NeedSkillPicker";
@@ -69,14 +69,14 @@ export default function ProjectForm({ meta, initial, submitLabel, onSubmit, onCa
   const [optionsLoaded, setOptionsLoaded] = useState(false);
   useEffect(() => {
     let alive = true;
-    api
-      .projectOptions()
-      .then((rows) => {
-        if (!alive) return;
-        setProjectOptions(rows.filter((row) => row.id !== initial?.id));
-        setOptionsLoaded(true);
-      })
-      .catch(() => alive && setProjectOptions([]));
+    // 535 — 받아 둔 목록을 바로 보이고 뒤에서 새로 받는다: 다른 창 · 다른 PC 에서 만든 과제가 새로고침 전까지 없었다
+    const show = (rows: { id: string; title: string }[]) => alive && setProjectOptions(rows.filter((row) => row.id !== initial?.id));
+    void (async () => {
+      const kept = hasProjectOptions();
+      let got = await api.projectOptions().then((rows) => { show(rows); return true; }, () => false);
+      if (kept && alive) got = await api.projectOptions(true).then((rows) => { show(rows); return true; }, () => got);
+      if (alive && got) setOptionsLoaded(true);
+    })();
     return () => {
       alive = false;
     };
@@ -441,10 +441,13 @@ export default function ProjectForm({ meta, initial, submitLabel, onSubmit, onCa
               onKeyDown={(event) => {
                 if (event.key === "Enter") {
                   event.preventDefault();
-                  addPredecessor(predecessorInput);
+                  // 535 — 이름을 적었고 맞는 과제가 하나뿐이면 그 과제로
+                  const part = predecessorInput.replace(/\s+/g, "").toLowerCase();
+                  const hits = part ? projectOptions.filter((option) => !predecessors.includes(option.id) && option.title.replace(/\s+/g, "").toLowerCase().includes(part)) : [];
+                  addPredecessor(!known(predecessorInput.trim()) && hits.length === 1 ? hits[0].id : predecessorInput);
                 }
               }}
-              placeholder={predecessors.length ? "더 이을 과제 번호" : "예: 2025-003 — 1단계면 비워 둡니다"}
+              placeholder={predecessors.length ? "더 이을 과제 — 번호나 이름으로 찾기" : "번호나 이름으로 찾기 — 1단계면 비워 둡니다"}
               aria-label="선행 과제 번호"
             />
             <datalist id="predecessor-options">
@@ -464,7 +467,7 @@ export default function ProjectForm({ meta, initial, submitLabel, onSubmit, onCa
           )}
           {laterPredecessors.length > 0 && (
             <span className="hint warn-text">
-              선행 과제 {laterPredecessors.join(", ")} 의 연도가 이 과제({ownYear})보다 뒤입니다 — 앞뒤가 바뀌지 않았는지 확인해 주세요.
+              선행 과제 {laterPredecessors.map((id) => `${id} ${projectOptions.find((option) => option.id === id)?.title ?? ""}`.trim()).join(", ")} 의 연도가 이 과제({ownYear})보다 뒤입니다 — 앞뒤가 바뀌지 않았는지 확인해 주세요.
             </span>
           )}
         </div>

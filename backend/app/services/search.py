@@ -420,6 +420,7 @@ def _intakes(conn: sqlite3.Connection, words: list[str], excludes: list[str], fi
     from ..config import INTAKE_STATUS_LABELS
 
     out = []
+    titles = {row["id"]: row["title"] for row in conn.execute("SELECT id, title FROM project")}   # 535 — 이어진 과제는 이름도
     for row in conn.execute(
             "SELECT id, title, status, leader, leader_team, received_on, project_id, merged_into, body, tags"
             " FROM intake ORDER BY received_on DESC, id DESC"):
@@ -434,7 +435,8 @@ def _intakes(conn: sqlite3.Connection, words: list[str], excludes: list[str], fi
             "id": row["id"], "title": row["title"], "status": row["status"],
             "status_label": INTAKE_STATUS_LABELS.get(row["status"], row["status"]),
             "leader": row["leader"], "leader_team": row["leader_team"], "received_on": row["received_on"],
-            "project_id": row["project_id"] or row["merged_into"], "snippet": make_snippet(row["body"] or "", words[0] if words else ""),
+            "project_id": row["project_id"] or row["merged_into"],
+            "project_title": titles.get(row["project_id"] or row["merged_into"]), "snippet": make_snippet(row["body"] or "", words[0] if words else ""),
         })
     return out[:cap], len(out) > cap
 

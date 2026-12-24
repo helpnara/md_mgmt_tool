@@ -54,7 +54,7 @@ export default function CarriedTasks({ projectId, refreshKey }: { projectId: str
         <ul className="open-task-list carried-list">
           {items.map((task) => (
             <li key={`${task.from_project}-${task.entry_id ?? "o"}-${task.line}`}>
-              <span className="tag" title={task.from_title}>{task.from_project}</span>{" "}
+              <span className="muted" data-testid="carried-from">{task.from_project} {task.from_title}</span>{" "}
               <a href={projectLink(task.from_project!, task.entry_id ? { entry: String(task.entry_id) } : undefined)}
                 title={`${task.from_title} · ${task.entry_id ? task.entry_title : "과제 개요"} — 원본으로`}>
                 <Ico i={Square} />{task.text}

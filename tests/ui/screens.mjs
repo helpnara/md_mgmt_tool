@@ -4586,6 +4586,38 @@ async function main() {
     for (const item of [last, mid, two, one]) await fetch(`${BASE}/api/projects/${item.id}/archive`, { method: "POST" });
   });
 
+  await check("535 — 선행 과제 고르는 목록: 번호 옆에 과제명, 이름으로 찾고 고르면 칩에도 이름 · 옆 칸이 눌리지 않는다", async () => {
+    const one = await api.post("/api/projects", { title: "특수강 535 데이터 수집" });
+    const two = await api.post("/api/projects", { title: "소형 535 편성" });
+    const now = await api.post("/api/projects", { title: "이름 보기 535" });
+    try {
+      await go(`#/projects/${now.id}?edit=1`);
+      const input = page.locator('input[aria-label="선행 과제 번호"]');
+      // 이 창이 받아 둔 목록보다 나중에 다른 곳에서 만든 과제도 새로고침 없이
+      await page.locator(`#predecessor-options option[value="${two.id}"]`).waitFor({ state: "attached", timeout: 8000 });
+      await input.click();
+      const list = page.locator(".combo-list li");
+      await list.first().waitFor({ timeout: 8000 });
+      equal((await list.filter({ hasText: one.id }).innerText()).replace(/\s+/g, " ").trim(), `${one.id} 특수강 535 데이터 수집`, "번호와 과제명");
+      equal(await list.filter({ hasNot: page.locator(".combo-name") }).count(), 0, "모든 줄에 이름");
+      await page.keyboard.type("특수강 535");
+      equal(await list.count(), 1, "이름으로 거름");
+      await list.first().click();
+      equal((await page.locator(".predecessor-chip").innerText()).replace(/\s+/g, " ").trim().startsWith(`${one.id} 특수강 535 데이터 수집`), true, "칩에도 이름");
+      // 이름만 치고 Enter — 맞는 것이 하나면 그 과제
+      await input.fill("소형 535");
+      await input.press("Enter");
+      equal(await page.locator(".predecessor-chip").count(), 2, "Enter 로 하나뿐인 과제");
+      expect((await page.locator(".predecessor-chip").last().innerText()).includes(two.id), "맞는 번호");
+      equal(await page.locator(".predecessor-chip.invalid").count(), 0, "틀린 번호 없음");
+      const wide = await page.locator('input[list="owner-options"], input[data-combo-list="owner-options"]').first().evaluate((el) => el.getBoundingClientRect().width);
+      expect(wide > 200, `담당자 칸 폭 ${wide}`);
+    } finally {
+      for (const item of [now, two, one]) await api.delete(`/api/projects/${item.id}`).catch(() => {});
+      await go("#/");
+    }
+  });
+
   await check("수정 칸에서 선행 과제를 골라 칩으로 넣고 빼고 저장한다 (172)", async () => {
     const before = await api.post("/api/projects", { title: "앞 과제" });
     const after = await api.post("/api/projects", { title: "뒤 과제" });

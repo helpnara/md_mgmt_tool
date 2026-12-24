@@ -2003,6 +2003,9 @@ button.draft-waiting:hover { background: var(--warning-100); color: var(--warn);
 /* 과제 상세의 줄기는 아래 "단계 흐름"(TODO 176)이 그린다 — 한 줄 띠는 한 단계에 과제가 여럿이면 꺾였다 */
 /* 선행 과제 고르기 — 칩으로 여럿 (TODO 172) */
 .predecessor-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-xs); color: var(--muted); grid-column: 1 / -1; }
+/* 535 — 넣은 과제가 있으면 한 줄을 통째로: 이름이 길어 옆의 그룹 · 담당자 칸이 눌렸다 */
+.form-row:has(> .predecessor-field .predecessor-chip) { flex-wrap: wrap; }
+.form-row > .predecessor-field:has(.predecessor-chip) { flex: 1 1 100%; order: 1; }
 .predecessor-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .predecessor-chips input { flex: 1 1 200px; min-width: 180px; }
 .predecessor-chip { display: inline-flex; align-items: center; gap: 4px; color: var(--text); }
@@ -4388,6 +4391,7 @@ input[list], input[data-combo-list] {
   border-radius: var(--radius); box-shadow: var(--shadow-md, var(--shadow-4)); font-size: var(--fs-sm);
 }
 .combo-list li { padding: 6px 12px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.combo-name { margin-left: 6px; color: var(--muted); }   /* 535 — 번호 옆의 과제명 */
 .combo-list li:hover, .combo-list li.active { background: var(--primary-50); color: var(--primary-600); }
 .combo-list li.current { font-weight: 600; }
 .combo-list li.current::after { content: " ✓"; color: var(--primary-500); }

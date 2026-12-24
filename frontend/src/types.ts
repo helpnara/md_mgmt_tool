@@ -282,6 +282,7 @@ export interface SearchResults {
     leader: string | null;
     leader_team: string | null;
     received_on: string | null;
+    project_title?: string | null;
     project_id: string | null;
     snippet: string;
   }[];
@@ -704,7 +705,7 @@ export interface LinkFixReport {
   /** 507 — 다른 과제의 첨부를 가리키던 링크 수 · 그 가운데 삭제 보관함에서 찾은 수 · 어디에도 없어 못 고친 것 */
   cross_links?: number;
   cross_from_trash?: number;
-  cross_missing?: { project_id: string; rel_path: string; link: string }[];
+  cross_missing?: { project_id: string; project_title?: string; rel_path: string; link: string }[];
   /** 확정된 보고라 건너뛴 문서 수 — 포함하겠다고 하면 0 이 된다 */
   skipped_frozen: number;
 }
@@ -933,6 +934,8 @@ export interface Intake {
   received_on: string | null;
   decided_on: string | null;
   decision_note: string | null;
+  /** 535 — 이어진 과제의 이름(목록에서만) */
+  project_title?: string | null;
   project_id: string | null;
   merged_into: string | null;
   tags: string[];

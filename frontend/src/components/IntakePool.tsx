@@ -493,7 +493,7 @@ export default function IntakePool({ meta, query, onMetaChange }: Props) {
                       </a>
                       {myIntakes.includes(item.id) && <span className="mine-tag own" title="내가 검토 담당인 접수">검토 담당</span>}
                       {item.status === "started" && item.project_id && (
-                        <span className="muted nowrap"> → {item.project_id}</span>
+                        <span className="muted" title={`과제 ${item.project_id} ${item.project_title ?? ""}`}> → {item.project_id}{item.project_title && item.project_title !== item.title ? ` ${item.project_title}` : ""}</span>
                       )}
                     </td>
                     <td className="col-leader wrap-cell">

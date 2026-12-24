@@ -552,7 +552,7 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged, o
     setBusy(true);
     try {
       const res = await api.saveMailDraft(id, { project_id: form.project_id, title: form.title, body: form.body, include: [...form.include] });
-      notifyInfo(`${res.project_id} 에 ${isIntake(res.project_id) ? "검토기록" : "진행일지"}으로 저장했습니다${res.attachments ? ` · 첨부 ${res.attachments}개` : ""}.`);
+      notifyInfo(`${`${res.project_id} ${titles.get(res.project_id) ?? ""}`.trim()} 에 ${isIntake(res.project_id) ? "검토기록" : "진행일지"}으로 저장했습니다${res.attachments ? ` · 첨부 ${res.attachments}개` : ""}.`);
       setDraft({ ...draft, status: "saved", status_label: "저장됨", entry_id: res.entry_id, project_id: res.project_id });
       onDecided();
     } catch (err) {
@@ -566,7 +566,7 @@ function DraftPanel({ id, titles, projects, statuses, focusProject, onChanged, o
     setBusy(true);
     try {
       setDraft(await api.alreadyMailDraft(id, form.project_id));
-      notifyInfo(`${form.project_id} 에 이미 반영된 메일로 넘겼습니다 — 정한 과제로 기록했습니다.`);
+      notifyInfo(`${`${form.project_id} ${titles.get(form.project_id) ?? ""}`.trim()} 에 이미 반영된 메일로 넘겼습니다 — 정한 과제로 기록했습니다.`);
       onDecided();
     } catch (err) {
       notifyError((err as Error).message);

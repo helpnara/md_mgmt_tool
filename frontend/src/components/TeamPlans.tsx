@@ -463,7 +463,7 @@ export function EducationCard({ show }: { show: (n: string) => string }) {
                   {d.gap > 0 && <span className="muted"> · 목표보다 {d.gap}명 모자람</span>}
                   {d.people.length > 0 && <span className="muted"> · 교육으로 키우기로 함: {d.people.map(show).join(", ")}</span>}
                   {/* 399 — 과제에 필요한데 가진 사람이 0 ~ 1명 */}
-                  {(d.projects?.length ?? 0) > 0 && <span className="muted"> · 과제 {d.projects!.length}건에 필요({d.projects!.map((p) => <a key={p.id} href={projectLink(p.id)}>{p.id}</a>).reduce<ReactNode[]>((all, a, i) => (i ? [...all, ", ", a] : [a]), [])}) · 가진 사람 {(d.holders ?? []).length ? (d.holders ?? []).map(show).join(", ") : "없음"}</span>}</li>
+                  {(d.projects?.length ?? 0) > 0 && <span className="muted"> · 과제 {d.projects!.length}건에 필요({d.projects!.map((p) => <a key={p.id} href={projectLink(p.id)}>{p.id} {p.title}</a>).reduce<ReactNode[]>((all, a, i) => (i ? [...all, ", ", a] : [a]), [])}) · 가진 사람 {(d.holders ?? []).length ? (d.holders ?? []).map(show).join(", ") : "없음"}</span>}</li>
               ))}
             </ul>
           )}

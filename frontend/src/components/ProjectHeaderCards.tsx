@@ -375,7 +375,7 @@ export default function ProjectHeaderCards({ v }: { v: DetailView }) {
           <div className="archive-panel">
             <p>
               이 과제는 접수{" "}
-              <b>{(project.intakes ?? []).map((item) => item.id).join(", ")}</b> 와(과) 이어져 있습니다. 보관함으로
+              <b>{(project.intakes ?? []).map((item) => `${item.id} ${item.title}`).join(", ")}</b> 와(과) 이어져 있습니다. 보관함으로
               삭제하면(삭제 보관함으로) 그 접수는 <b>검토중으로 풀에 돌아갑니다</b>(검토기록에 한 줄 남습니다).
             </p>
             <p className="hint">

@@ -262,6 +262,9 @@ def list_intakes(
     rows = conn.execute(f"SELECT i.* FROM intake i {clause} ORDER BY {order_by}", params).fetchall()
     stale_days = settings_service.intake_stale_days()
     items = [svc.serialize(row, stale_days) for row in rows]
+    titles = {row["id"]: row["title"] for row in conn.execute("SELECT id, title FROM project")}   # 535 — 이어진 과제의 이름
+    for item in items:
+        item["project_title"] = titles.get(item.get("project_id"))
     # 276 ⑤ — 사전점검 항목 · 점수를 설정에서 고친 뒤에도 풀 목록이 옛 기준 점수를 표시 없이 보였다. 매긴 접수만 파일의 스냅샷을 지금 기준과 견준다
     from ..services import precheck as precheck_service
     from ..vault import markdown as md_files

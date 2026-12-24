@@ -124,7 +124,7 @@ export default function LinkFixCard() {
           {(report.cross_missing ?? []).length > 0 && (
             <p className="warn-text" data-testid="link-fix-missing">
               원본 파일을 찾지 못한 링크 {report.cross_missing!.length}개 — 삭제 보관함에도 없어 그대로 두었습니다:{" "}
-              {report.cross_missing!.slice(0, 5).map((item) => `${item.project_id} ${item.rel_path}`).join(" · ")}
+              {report.cross_missing!.slice(0, 5).map((item) => `${item.project_id} ${item.project_title ?? ""} — ${item.rel_path}`).join(" · ")}
               {report.cross_missing!.length > 5 && " …"}
             </p>
           )}

@@ -140,7 +140,7 @@ def run(conn: sqlite3.Connection, *, apply: bool, include_frozen: bool) -> dict[
             fixed, stats = crosslinks.localize_body(doc.body or "", directory, doc_info["doc_dir"], apply=apply)
             count = stats["copied"] + stats["from_trash"]
             for url in stats["missing"]:
-                cross_missing.append({"project_id": project["id"], "rel_path": doc_info["rel_path"], "link": url})
+                cross_missing.append({"project_id": project["id"], "project_title": project["title"], "rel_path": doc_info["rel_path"], "link": url})
             if count == 0:
                 continue
             cross_links += count
