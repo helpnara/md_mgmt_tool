@@ -392,3 +392,33 @@ def test_an_entry_with_a_summary_is_never_needs_check():
     # 요약이 없으면 그대로 확인필요 — 글 속의 "요약" 이라는 말에 속지 않는다
     for body in (f"## 내용\n\n{long}", f"## 내용\n\n- 결과를 요약하여 보고 예정\n{long}", f"## 요약\n\n## 내용\n\n{long}", f"## 요약 보고서 작성\n\n{long}"):
         assert wx.week_blocks([{"title": "t", "body": body, "date": "2026-10-07"}])[0]["lines"] is None, body[:30]
+
+
+def test_an_entry_already_in_report_form_is_never_needs_check():
+    """530 — `○ [팀명] 업무명` 양식으로 쓴 것은 그대로 엑셀에. 뒤에 붙은 원문 · 메일은 빼고, 길면 들어가는 데까지."""
+    from app.services import weekly_excel as wx
+
+    long = "\n".join(f"- 긴 줄 {i} 가나다라마바사아자차카타파하" for i in range(60))
+    lines = "    - 목적 : 원가절감\n    - 내용 : 측정 완료\n              ① 1.82 → 1.75\n    - 계획 : 재측정"
+    want = ["    - 목적 : 원가절감", "    - 내용 : 측정 완료", "              ① 1.82 → 1.75", "    - 계획 : 재측정"]
+    def blocks(body, **more):
+        return wx.week_blocks([{"title": "t", "body": body, "date": "2026-10-07", **more}], "선강DX개발팀", ["제강부"])
+    for mark in ("○ ", "○", "◯ ", "ㅇ ", "O ", "  ○ ", "- ○ ", "**○ ", "① ", "## ", "## ○ "):
+        body = f"{mark}[선강DX개발팀] 2호기 측정(w/제강부, 10월){'**' if mark.startswith('**') else ''}\n{lines}"
+        for tail in ("", f"\n\n---\n\n{long}", f"\n\n## 원문\n\n{long}", f"\n\n**메일** 2026-10-07 10:00 · 보낸 사람 홍길동\n\n{long}"):
+            [block] = blocks(body + tail)
+            assert (block["head"], block["lines"], block["cut"]) == ("[선강DX개발팀] 2호기 측정(w/제강부, 10월)", want, False), (mark, tail[:12])
+            assert wx.is_settled(body + tail)
+    # 업무가 여럿이면 모두, 양식 자체가 길면 들어가는 데까지(계획은 꼭)
+    many = "\n\n".join(f"○ [선강DX개발팀] 업무 {n}(10월)\n{lines}" for n in (1, 2))
+    assert [b["head"] for b in blocks(f"{many}\n\n## 상세\n\n{long}")] == ["[선강DX개발팀] 업무 1(10월)", "[선강DX개발팀] 업무 2(10월)"]
+    [block] = blocks(f"○ [선강DX개발팀] 긴 업무(10월)\n{long}\n- 계획 : 재측정")
+    assert block["cut"] and len(block["lines"]) > 5 and block["lines"][-1] == "    - 계획 : 재측정"
+    # 양식이 아닌 것 — 팀 이름이 글 속에 나오거나, 할 일 칸 · 링크 · ○ 만 있는 제목
+    for body in (f"## 내용\n\n- [제강부] 협의\n{long}", f"- [ ] 할 일\n{long}", f"- [x] 한 일\n{long}", f"○ 2호기 측정\n{long}", f"○ [자료](https://a.b)\n{long}"):
+        assert not wx.is_settled(body) and any(b["lines"] is None for b in blocks(body)), body[:20]
+    # 목록 안의 ① [부서] · ○ [부서] 는 내용이지 업무의 머리가 아니다
+    for inner in ("  ① [제강부] 자료 요청", "              ① [제강부] 자료 요청", "    ○ [제강부] 자료 요청"):
+        assert not wx.is_settled(f"- 협조 사항\n{inner}\n- 끝")
+    # 확정한 보고도 같다
+    assert all(b["lines"] is not None for b in blocks(f"## 진행 내용\n\n○ [선강DX개발팀] 보고(10월)\n{lines}\n{long}", report=True, project_title="과제"))

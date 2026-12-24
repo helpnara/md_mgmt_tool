@@ -288,10 +288,10 @@ def matched(conn: sqlite3.Connection) -> list[tuple[str, dict[str, Any], dict[st
 
 
 def _waiting(conn: sqlite3.Connection, states: tuple[str, ...]) -> list[tuple[str, dict[str, Any], dict[str, Any]]]:
-    """확인을 기다리는 정리본. 일지에 이미 요약이 있으면 볼 것이 없다(529)."""
-    from .weekly_excel import has_summary
+    """확인을 기다리는 정리본. 일지에 이미 요약이 있거나 보고 양식으로 썼으면 볼 것이 없다(529 · 530)."""
+    from .weekly_excel import is_settled
 
-    return [found for found in matched(conn) if found[2].get("state") in states and not has_summary(found[1]["body"])]
+    return [found for found in matched(conn) if found[2].get("state") in states and not is_settled(found[1]["body"])]
 
 
 def listing(conn: sqlite3.Connection) -> dict[str, Any]:

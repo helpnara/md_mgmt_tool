@@ -75,6 +75,9 @@ BOLD, STRIKE = "\x01", "\x02"
 _ITEM = re.compile(r"^(\s*)(?:([-*+•○●◦▪])|(\d+)[.)]|([①-⑳]))\s+(.*)$")
 _TEMPLATE_HEADS = re.compile(r"^(주요\s*)?(배경|목적|내용|진행|진행\s*(사항|내용|상황)|이슈|결과|요약|비고|기타|특이\s*사항(\s*및\s*이슈)?|((다음|향후)\s*)?계획|확인\s*필요\s*(사항)?)$")
 _OWN_MARK = re.compile(r"^[○●◎■□]\s+(.+)$")                     # 본문에 직접 쓴 `○ 제목`
+_TEAM_MARK = re.compile(r"^\[[^\]]*(팀|부|실|그룹|센터|파트|섹션|담당|TF)\]", re.I)
+# 530 — 이미 보고 양식으로 쓴 줄 `○ [선강DX개발팀] 업무명`. ○ 대신 ㅇ · O · ① 로 치거나, 들여 쓰거나, 목록 기호 뒤에 적기도 한다
+_FORMED = re.compile(r"^\s*(?:>\s*)?(?:[-*+]\s+)?(?:\*\*|__)?\s*(?:[○●◎■□◯⊙❍⚪ㅇOo]|[①-⑳])\s*(?:\*\*|__)?\s*(\[[^\]\n]{2,40}\](?!\().*)$")
 _LABELLED = re.compile(r"^(배경|목적|내용|진행|계획)\s*[:：]")      # 팀이 첫 단계에 쓰는 말은 거의 이것으로 정해져 있다(521)
 TABLE_ROWS, TABLE_COLS = 8, 6      # 이보다 큰 표는 칸에 풀지 않고 "원문" 시트로
 
@@ -146,6 +149,16 @@ def without_attachments(body: str | None) -> str:
     return "\n".join(out)
 
 
+def _is_formed(raw: str, head: str, stack: list[int]) -> bool:
+    """`○ [팀명] …` 줄이 업무의 머리인가. 목록 안에 들여 쓴 `① [제강부] 자료 요청` 같은 줄은 내용이다."""
+    indent = len(raw) - len(raw.lstrip())
+    if is_summary(head) or (stack and indent > stack[-1]):
+        return False
+    if re.match(r"^\s*(?:>\s*)?(?:[-*+]\s+)?(?:\*\*|__)?\s*[ㅇOo①-⑳]", raw):      # 다른 뜻으로도 쓰는 글자는 팀 이름일 때만
+        return bool(_TEAM_MARK.match(bare(_inline(head)))) and indent < 4
+    return True
+
+
 def _parse(body: str | None) -> tuple[list[dict[str, Any]], bool, bool]:
     """본문 → 구분들 `{head, depth, items: [(단계, 글)]}`, 칸에 못 넣은 것(큰 표)이 있었나, 메일로 만든 일지인가.
     단계는 들여쓰기의 **상대** 깊이 — `  - 배경` 처럼 처음부터 두 칸 들여 써도 첫 단계다."""
@@ -185,9 +198,14 @@ def _parse(body: str | None) -> tuple[list[dict[str, Any]], bool, bool]:
         head = None if fenced else _HEAD.match(raw)
         if head:
             stack.clear()
-            parts.append({"head": _inline(head.group(2)), "depth": len(head.group(1)), "items": []})
+            text = _inline(re.sub(r"^\s*[○●◎■□◯⊙❍⚪]\s*", "", head.group(2)))
+            parts.append({"head": text, "depth": len(head.group(1)), "items": [], "formed": bool(_TEAM_MARK.match(bare(text)))})
             continue
         if _MEMO.match(raw):
+            continue
+        if not fenced and (mark := _FORMED.match(raw)) and _is_formed(raw, mark.group(1), stack):
+            stack.clear()
+            parts.append({"head": _inline(mark.group(1)), "depth": 9, "items": [], "own": True, "formed": True})
             continue
         if not fenced and (mark := _OWN_MARK.match(raw)):
             stack.clear()
@@ -204,9 +222,9 @@ def _parse(body: str | None) -> tuple[list[dict[str, Any]], bool, bool]:
             stack.clear()
             parts.append({"head": _inline(soft.group(1)), "depth": 9, "items": [], "soft": True})
             continue
-        if not fenced and is_summary(parts[-1]["head"]) and parts[-1]["items"] and re.fullmatch(r"\s*(?:[-*_]\s*){3,}", line):
+        if not fenced and (is_summary(parts[-1]["head"]) or parts[-1].get("formed")) and parts[-1]["items"] and re.fullmatch(r"\s*(?:[-*_]\s*){3,}", line):
             stack.clear()
-            parts.append({"head": "", "depth": 0, "items": []})      # 요약 아래의 가로줄 — 그 뒤는 원문
+            parts.append({"head": "", "depth": 0, "items": []})      # 요약 · 보고 양식 아래의 가로줄 — 그 뒤는 원문
             continue
         if not line.strip() or re.fullmatch(r"\s*(?:[-*_]\s*){3,}|\s*[-*+]\s*", line):
             continue
@@ -282,9 +300,25 @@ def _summary_items(parts: list[dict[str, Any]]) -> list[tuple[int, str]]:
     return []
 
 
-def has_summary(body: str | None) -> bool:
-    """529 — 요약이 이미 있는 일지인가. 있으면 정리된 것으로 본다(확인필요로 세지 않고 사내 LLM 에도 보내지 않는다)."""
-    return bool(_summary_items(_parse(body)[0]))
+def _formed_parts(parts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """530 — 보고 양식(`○ [팀명] 업무명` 아래 목록)으로 쓴 부분만. 그 앞의 글 · 뒤에 이어 붙은 메일이나 원문은 뺀다."""
+    out: list[dict[str, Any]] = []
+    depth = 0
+    inside = False
+    for part in parts:
+        if part.get("formed"):
+            inside, depth = True, part["depth"]
+        elif not part["head"] or is_summary(part["head"]) or (depth < 9 and part["depth"] <= depth) or (depth == 9 and part["depth"] < 9):
+            inside = False
+        if inside:
+            out.append(part)
+    return out if any(part["items"] for part in out) else []
+
+
+def is_settled(body: str | None) -> bool:
+    """529 · 530 — 이미 정리된 일지인가: 요약이 있거나 보고 양식으로 썼다. 확인필요로 세지 않고 사내 LLM 에도 보내지 않는다."""
+    parts = _parse(body)[0]
+    return bool(_summary_items(parts) or _formed_parts(parts))
 
 
 def entry_groups(title: str | None, body: str | None, brief: bool = False) -> tuple[list[tuple[str, list[str]]], bool]:
@@ -299,8 +333,10 @@ def entry_groups(title: str | None, body: str | None, brief: bool = False) -> tu
             plan = next((part["items"] for part in parts if _is_plan(part["head"]) and part["items"]), None)
             told = any(level == 1 and re.match(r"^((다음|향후)\s*)?계획\s*[:：]", bare(text)) for level, text in summary)
             return [(own, _lines(summary) + ([_plan_line(plan)] if plan and not told else []))], False
-        if brief:
-            return [], lost
+        if brief:                                      # 요약은 없지만 보고 양식으로 쓴 부분이 있으면 그 부분만(530)
+            parts = _formed_parts(parts)
+            if not parts:
+                return [], lost
     top = min((part["depth"] for part in parts if part["head"] and not part.get("own") and not _TEMPLATE_HEADS.match(bare(part["head"]))), default=0)
     groups: list[tuple[str, list[tuple[int, str]]]] = []
     for part in parts:
@@ -354,9 +390,6 @@ def line_count(text: str, width: int = WEEK_WIDTH) -> int:
     return sum(max(1, math.ceil(_units(line) / (width - 2))) for line in text.split("\n")) if text else 0
 
 
-_TEAM_MARK = re.compile(r"^\[[^\]]*(팀|부|실|그룹|센터|파트|섹션|담당|TF)\]", re.I)
-
-
 def with_team(head: str, team: str) -> str:
     """`[선강DX개발팀] 업무보고 준비` — 팀 양식의 ○ 줄은 늘 팀명으로 시작한다(521). 이미 어느 팀이든 적혀 있으면 그대로."""
     plain = bare(head)
@@ -380,8 +413,8 @@ def week_blocks(entries: list[dict[str, Any]], team: str = "", partners: list[st
     swapped: set[int] = set()
     ai: set[int] = set()
     # 요약이 있는 일지는 원문 대신 요약으로 — [원문 그대로 쓰기]보다 앞선다
-    as_is = {index for index, entry in enumerate(entries) if entry.get("as_is") and not has_summary(entry["body"])}
-    as_is |= {index for index, entry in enumerate(entries) if entry.get("report") and _report_parts(entry["body"])[1]}
+    as_is = {index for index, entry in enumerate(entries) if entry.get("as_is") and not is_settled(entry["body"])}
+    as_is |= {index for index, entry in enumerate(entries) if entry.get("report") and (_report_parts(entry["body"])[1] or is_settled(report_text(entry["body"])))}
     while True:
         blocks = [{"head": with_tail(with_team(head, team), entries[index]["date"], partners or []), "lines": lines, "plan": None, "entry": index, "source": lost, "ai": index in ai, "cut": False}
                   for index, (groups, lost) in enumerate(made) for head, lines in groups]
@@ -389,7 +422,7 @@ def week_blocks(entries: list[dict[str, Any]], team: str = "", partners: list[st
         over = set()
         for block in sorted(blocks, key=lambda b: line_count("\n".join(b["lines"]))):
             need = line_count("\n".join(block["lines"]))
-            if need > room and (block["entry"] in as_is or block["entry"] in swapped):      # 정리된 것(요약 · AI 정리본 · 원문 그대로)은 "확인필요"가 아니다(528 · 529)
+            if need > room and (block["entry"] in as_is or block["entry"] in swapped):      # 정리된 것(요약 · 보고 양식 · AI 정리본 · 원문 그대로)은 "확인필요"가 아니다(528 · 529)
                 plan = [_clip(line) for line in block["lines"] if line.startswith(f"{' ' * INDENTS[0]}- 계획")][:1]
                 left = room - 1 - sum(line_count(line) for line in plan)      # 한 줄은 "이하 원문 시트" 안내 몫
                 kept: list[str] = []
