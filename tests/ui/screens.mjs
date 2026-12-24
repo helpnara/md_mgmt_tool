@@ -4600,6 +4600,9 @@ async function main() {
       await list.first().waitFor({ timeout: 8000 });
       equal((await list.filter({ hasText: one.id }).innerText()).replace(/\s+/g, " ").trim(), `${one.id} 특수강 535 데이터 수집`, "번호와 과제명");
       equal(await list.filter({ hasNot: page.locator(".combo-name") }).count(), 0, "모든 줄에 이름");
+      const order = await list.evaluateAll((all) => all.map((el) => el.dataset.value));
+      equal(order.join(), [...order].sort((a, b) => b.localeCompare(a, "ko", { numeric: true })).join(), "번호가 큰 순");
+      expect(order.indexOf(two.id) < order.indexOf(one.id), "나중 번호가 먼저");
       await page.keyboard.type("특수강 535");
       equal(await list.count(), 1, "이름으로 거름");
       await list.first().click();

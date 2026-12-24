@@ -70,7 +70,9 @@ export default function ProjectForm({ meta, initial, submitLabel, onSubmit, onCa
   useEffect(() => {
     let alive = true;
     // 535 — 받아 둔 목록을 바로 보이고 뒤에서 새로 받는다: 다른 창 · 다른 PC 에서 만든 과제가 새로고침 전까지 없었다
-    const show = (rows: { id: string; title: string }[]) => alive && setProjectOptions(rows.filter((row) => row.id !== initial?.id));
+    const show = (rows: { id: string; title: string }[]) => alive && setProjectOptions(
+      // 번호가 큰 순(최근 과제 먼저) — 전에는 최근 업데이트순이라 번호가 뒤섞여 보였다
+      rows.filter((row) => row.id !== initial?.id).sort((a, b) => b.id.localeCompare(a.id, "ko", { numeric: true })));
     void (async () => {
       const kept = hasProjectOptions();
       let got = await api.projectOptions().then((rows) => { show(rows); return true; }, () => false);
