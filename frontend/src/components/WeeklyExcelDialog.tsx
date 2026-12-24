@@ -76,7 +76,7 @@ export default function WeeklyExcelDialog({ onClose }: { onClose: () => void }) 
       <h2>주차별 엑셀</h2>
       <p className="hint">
         고른 주의 과제가 한 줄씩, 주차마다 한 칸씩 들어갑니다. 그 주에 <b>확정한 보고</b>가 있으면 진행일지 대신 보고 하나만 넣습니다. 글은 팀 양식(○ [팀명] 제목(w/유관부서, 월) · - · ①)으로 맞추고{" "}
-        <b>계획</b>은 한두 줄로 줄여 넣습니다. 너무 길면 붉은 글씨로 <b>확인필요</b>라고 적고 글은 <b>원문</b> 시트에 넣습니다.
+        <b>계획</b>은 한두 줄로 줄여 넣습니다. 한 칸(약 30줄)에 다 안 들어가면 붉은 글씨로 <b>확인필요</b>라고 적고 글은 <b>원문</b> 시트에 넣습니다.
       </p>
       {error && <p className="error">{error}</p>}
       {years?.length === 0 && <p className="muted">아직 진행일지가 없어 내려받을 것이 없습니다.</p>}

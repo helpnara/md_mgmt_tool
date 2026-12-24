@@ -316,18 +316,33 @@ def with_tail(head: str, day: str, partners: list[str]) -> str:
 def week_blocks(entries: list[dict[str, Any]], team: str = "", partners: list[str] | None = None) -> list[dict[str, Any]]:
     """한 주의 일지 → 덩어리 `{head, lines, entry}`. lines 가 None 이면 "확인필요". `source` 는 "원문" 시트에 실을 일지인가.
     ○ 제목은 모두 남기고, 남은 줄에 **짧은 덩어리부터** 채운다 — 긴 것 하나 때문에 다른 것까지 빠지지 않게.
-    넘친 일지에 "요약"이 있으면 그 일지는 요약으로 바꿔 한 번 더 채운다(520)."""
+    넘친 일지에 "요약"이 있으면 그 일지는 요약으로 바꿔 한 번 더 채운다(520).
+    [원문 그대로 쓰기]로 정한 일지(`as_is`, 528)는 넘쳐도 "확인필요"가 아니다 — 들어가는 데까지 넣고(`cut`) 나머지는 "원문" 시트로."""
     made = [_groups_of(entry) for entry in entries]
     swapped: set[int] = set()
     ai: set[int] = set()
     while True:
-        blocks = [{"head": with_tail(with_team(head, team), entries[index]["date"], partners or []), "lines": lines, "plan": None, "entry": index, "source": lost, "ai": index in ai}
+        blocks = [{"head": with_tail(with_team(head, team), entries[index]["date"], partners or []), "lines": lines, "plan": None, "entry": index, "source": lost, "ai": index in ai, "cut": False}
                   for index, (groups, lost) in enumerate(made) for head, lines in groups]
         room = CELL_LINES - sum(line_count(f"○ {b['head']}  {NEEDS_CHECK} ('원문' 시트 00번)") for b in blocks)
         over = set()
         for block in sorted(blocks, key=lambda b: line_count("\n".join(b["lines"]))):
             need = line_count("\n".join(block["lines"]))
-            if need > room:
+            if need > room and entries[block["entry"]].get("as_is"):
+                plan = [_clip(line) for line in block["lines"] if line.startswith(f"{' ' * INDENTS[0]}- 계획")][:1]
+                left = room - 1 - sum(line_count(line) for line in plan)      # 한 줄은 "이하 원문 시트" 안내 몫
+                kept: list[str] = []
+                for line in block["lines"]:
+                    if line.startswith(f"{' ' * INDENTS[0]}- 계획"):
+                        break
+                    if line_count(line) > left:
+                        break
+                    kept.append(line)
+                    left -= line_count(line)
+                kept += plan if left >= 0 else []
+                block.update(lines=kept, cut=True, source=True)
+                room -= line_count("\n".join(kept)) + 1
+            elif need > room:
                 over.add(block["entry"])
                 plan = next((_clip(line) for line in block["lines"] if line.startswith(f"{' ' * INDENTS[0]}- 계획")), None)
                 if plan and line_count(plan) <= room:       # 내용은 못 넣어도 계획은 남긴다
@@ -425,15 +440,15 @@ def _entries_by_week(conn: sqlite3.Connection, first: date, last: date) -> dict[
     """과제 → 그 주의 월요일 → 일지(날짜순) 또는 그 주의 보고 하나(522). 도구가 남긴 줄은 뺀다."""
     from . import entry_summaries
 
-    ready = entry_summaries.ready_texts()
+    ready, as_is = entry_summaries.ready_texts(), entry_summaries.as_is_keys()
     out: dict[str, dict[date, list[dict[str, Any]]]] = {}
     for row in conn.execute(
         f"SELECT e.id, e.project_id, e.date, e.title, e.body FROM entry e WHERE e.date >= ? AND e.date <= ? AND {NOT_SYSTEM_ENTRY}"
         " ORDER BY e.date, COALESCE(e.created_at, ''), e.id", (first.isoformat(), last.isoformat())):
         day = _day(row["date"])
         if day:
-            made = ready.get(entry_summaries.key_of(row["project_id"], row["date"], row["body"])) if ready else None
-            out.setdefault(row["project_id"], {}).setdefault(day - timedelta(days=day.weekday()), []).append({**dict(row), "ai": made})
+            key = entry_summaries.key_of(row["project_id"], row["date"], row["body"]) if ready or as_is else ""
+            out.setdefault(row["project_id"], {}).setdefault(day - timedelta(days=day.weekday()), []).append({**dict(row), "ai": ready.get(key), "as_is": key in as_is})
     # 522 — 그 주에 **확정한 보고**가 있으면 일지 대신 보고 하나만(여럿이면 가장 나중 것). 초안은 일지를 모아 붙인 것이라 안 본다
     for row in conn.execute(
         "SELECT r.id, r.project_id, r.report_date AS date, r.title, r.body, p.title AS project_title FROM report r JOIN project p ON p.id = r.project_id"
@@ -648,7 +663,7 @@ def build(conn: sqlite3.Connection, year: int, mondays: list[date] | None = None
                 text = f"○ {block['head']}"
                 note = ""
                 last_of_entry = at + 1 == len(blocks) or blocks[at + 1]["entry"] != block["entry"]
-                if block["source"] and (block["lines"] is None or last_of_entry):
+                if block["source"] and (block["lines"] is None or block["cut"] or last_of_entry):
                     if block["entry"] not in numbered:
                         numbered[block["entry"]] = len(sources) + 1
                         sources.append((len(sources) + 1, project["title"], found[block["entry"]]))
@@ -666,6 +681,8 @@ def build(conn: sqlite3.Connection, year: int, mondays: list[date] | None = None
                     if block["lines"]:
                         parts += runs("\n" + "\n".join(block["lines"]))
                         text += "\n" + "\n".join(block["lines"])
+                    if block["cut"]:               # 528 — 원문 그대로, 들어가는 데까지
+                        note = f"\n{' ' * INDENTS[0]}… 이하{note.replace(' (', ' ', 1).removesuffix(')')}"
                     if note:                       # 큰 표가 있던 일지 — 내용 끝에 어디서 보는지
                         parts.append(TextBlock(gray, note))
                         text += note

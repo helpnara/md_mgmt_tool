@@ -10,7 +10,7 @@ import type { EntrySummaryListing } from "../types";
 import EmptyState from "./EmptyState";
 import IconTitle from "./IconTitle";
 
-const SKIP_HINT = "이 정리본을 버립니다 — 엑셀에서는 다시 확인필요로 세고, 일지를 고치기 전에는 다시 정리하지 않습니다";
+const SKIP_HINT = "원문이 이미 잘 정리되어 있을 때 — 확인필요에서 빠지고, 엑셀에는 원문이 칸에 들어가는 만큼 들어갑니다. 일지는 바뀌지 않습니다";
 
 /**
  * 524 — 사내 LLM 이 미리 정리해 둔 긴 진행일지를 원문과 나란히 보고, 고쳐서 일지 맨 위(`## 요약`)에 넣는다.
@@ -92,7 +92,7 @@ function Review() {
   }
 
   async function skip(keys: string[]) {
-    if (!await run(() => api.skipEntrySummaries(keys))) return;
+    if (!await run(() => api.skipEntrySummaries(keys), `${keys.length}건은 원문을 그대로 씁니다. 확인필요에서 뺐습니다.`)) return;
     setPicked(new Set());
     await load();
     if (open && keys.includes(open)) await show(null);
@@ -104,7 +104,7 @@ function Review() {
       <div className="page-head with-action">
         <div>
           <h1><IconTitle icon={FileText}>긴 일지 정리</IconTitle></h1>
-          <p className="page-desc hint">주차별 엑셀에 넣기에 너무 긴 진행일지를 사내 LLM 이 팀 양식으로 정리해 둡니다. 원문과 견주어 확인하고 일지 맨 위에 넣으세요. 넣기 전에는 일지가 바뀌지 않습니다.</p>
+          <p className="page-desc hint">주차별 엑셀에 넣기에 너무 긴 진행일지를 사내 LLM 이 팀 양식으로 정리해 둡니다. 원문과 견주어 확인하고 일지 맨 위에 넣으세요. 원문이 이미 잘 정리되어 있으면 [원문 그대로 쓰기]를 누르세요. 넣기 전에는 일지가 바뀌지 않습니다.</p>
         </div>
         <div className="page-head-buttons">
           {running
@@ -137,7 +137,7 @@ function Review() {
               <label className="summaries-check"><input type="checkbox" aria-label="모두 고르기" checked={ready.length > 0 && chosen.length === ready.length} disabled={!ready.length}
                 onChange={(event) => setPicked(new Set(event.target.checked ? ready.map((item) => item.key) : []))} /> {chosen.length ? `${chosen.length}건 고름` : "모두"}</label>
               <span className="grow" />
-              <button type="button" className="ghost small" title={SKIP_HINT} disabled={!chosen.length || busy} onClick={() => void skip(chosen.map((item) => item.key))}>쓰지 않기</button>
+              <button type="button" className="ghost small" title={SKIP_HINT} disabled={!chosen.length || busy} onClick={() => void skip(chosen.map((item) => item.key))}>원문 그대로 쓰기</button>
               <button type="button" className="small" data-testid="summaries-insert-picked" disabled={!chosen.length || busy} onClick={() => void insertPicked()}>고른 것 일지에 넣기</button>
             </div>
             <ul>
@@ -172,7 +172,7 @@ function Review() {
                   </div>
                 </div>
                 <div className="form-actions">
-                  <button type="button" className="ghost" title={SKIP_HINT} disabled={busy} onClick={() => void skip([current.key])}>쓰지 않기</button>
+                  <button type="button" className="ghost" title={SKIP_HINT} disabled={busy} onClick={() => void skip([current.key])}>원문 그대로 쓰기</button>
                   <button type="button" className="ghost" data-testid="summary-redo" disabled={busy || running || !data?.llm} onClick={() => void run(() => api.redoEntrySummary(current.key)).then(load).then(() => show(null))}>다시 정리</button>
                   <button type="button" className="primary" data-testid="summary-insert" disabled={busy || !text.trim()} onClick={() => void insertOne()}>일지에 넣기</button>
                 </div>

@@ -89,6 +89,11 @@ def ready_texts() -> dict[str, str]:
     return {k: v["text"] for k, v in _read()["items"].items() if v.get("state") == "ready" and v.get("text")}
 
 
+def as_is_keys() -> set[str]:
+    """528 — [원문 그대로 쓰기]로 정한 일지의 열쇠. 엑셀이 "확인필요"로 세지 않고 원문을 들어가는 만큼 넣는다."""
+    return {k for k, v in _read()["items"].items() if v.get("state") == "skip"}
+
+
 # ── 프롬프트 · 답 다듬기 ─────────────────────────────────────
 
 def prompt(conn: sqlite3.Connection, entry: dict[str, Any], project_title: str) -> str:
@@ -337,7 +342,7 @@ def keep_text(conn: sqlite3.Connection, key: str, text: str) -> None:
 
 
 def skip(conn: sqlite3.Connection, keys: list[str]) -> None:
-    """쓰지 않기 — 엑셀은 다시 "확인필요", 일지를 고치기 전에는 다시 정리하지 않는다."""
+    """528 [원문 그대로 쓰기] — 원문이 이미 잘 정리돼 있다는 판단. 엑셀은 "확인필요" 대신 원문을 넣고, 일지를 고치기 전에는 다시 정리하지 않는다."""
     def edit(data: dict[str, Any]) -> None:
         for key in keys:
             if key in data["items"]:

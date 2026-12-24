@@ -130,7 +130,31 @@ def test_body_change_skip_redo_and_auto_switch(client, fake):
     assert client.get("/api/weekly-excel/summaries").json()["items"][0]["text"] == "- 내용 : 새 글"
     client.post("/api/weekly-excel/summaries/skip", json={"keys": [item["key"]]})
     data = client.get("/api/weekly-excel/summaries").json()
-    assert data["items"] == [] and data["left"] == 0 and len(_week(client)["checks"]) == 1       # 엑셀은 다시 확인필요
+    week = _week(client)
+    assert data["items"] == [] and data["left"] == 0 and week["checks"] == [] and week["ai"] == 0       # 528 — 원문 그대로: 확인필요로 세지 않는다
+    # 일지를 고치면 그 판단은 풀린다
+    assert client.patch(f"/api/entries/{eid}", json={"body": LONG + "또 고침"}).status_code == 200
+    assert len(_week(client)["checks"]) == 1 and client.get("/api/weekly-excel/summaries").json()["left"] == 1
+
+
+def test_as_is_puts_the_original_into_the_cell(client, fake):
+    """528 — [원문 그대로 쓰기]: 붉은 "확인필요" 없이 원문을 들어가는 만큼, 계획은 꼭, 나머지는 원문 시트로 안내."""
+    import io
+    from openpyxl import load_workbook
+    from app.services import weekly_excel as wx
+
+    body = "## 내용\n\n" + "\n".join(f"- 정리된 줄 {i}" for i in range(1, 61)) + "\n\n## 계획\n\n- 재측정\n"
+    pid, eid = _make(client, body=body)
+    client.post(f"/api/projects/{pid}/entries", json={"date": "2026-10-08", "title": "짧은 일지", "body": "글"})
+    _tick()
+    [item] = client.get("/api/weekly-excel/summaries").json()["items"]
+    client.post("/api/weekly-excel/summaries/skip", json={"keys": [item["key"]]})
+    book = load_workbook(io.BytesIO(client.get("/api/weekly-excel?year=2026&weeks=2026-10-05").content), rich_text=True)
+    text = str(book.active.cell(row=2, column=3).value)
+    assert wx.NEEDS_CHECK not in text and "(AI 정리)" not in text
+    assert "정리된 줄 1\n" in text and "정리된 줄 60" not in text and "- 계획 : 재측정" in text and "○ 짧은 일지(10월)" in text
+    assert "… 이하 '원문' 시트 1번" in text and wx.line_count(text) <= wx.CELL_LINES
+    assert "정리된 줄 60" in "\n".join(str(row[4].value) for row in book["원문"].iter_rows())
 
 
 def test_work_hours_one_every_30_minutes_and_nights_without_a_break(client, fake, monkeypatch):
