@@ -90,7 +90,7 @@ def test_night_run_then_review_then_insert(client, fake):
     from openpyxl import load_workbook
     book = load_workbook(io.BytesIO(client.get("/api/weekly-excel?year=2026&weeks=2026-10-05").content), rich_text=True)
     assert str(book.active.cell(row=2, column=3).value) == (
-        "○ 긴 일지(10월)  (AI 정리)\n    - 내용 : 원단위 1.75\n              ① 2호기 적용\n    - 계획 : 재측정 ('원문' 시트 1번)")
+        "○ 과제(10월)  (AI 정리)\n    - 내용 : 원단위 1.75\n              ① 2호기 적용\n    - 계획 : 재측정\n    ('원문' 시트 1번)")
 
     # 고쳐서 넣기 — 맨 위에 요약, 원문은 그대로
     got = client.post(f"/api/weekly-excel/summaries/{item['key']}/insert", json={"text": "- 내용 : 고친 글\n- 계획 : 재측정"})
@@ -152,8 +152,8 @@ def test_as_is_puts_the_original_into_the_cell(client, fake):
     book = load_workbook(io.BytesIO(client.get("/api/weekly-excel?year=2026&weeks=2026-10-05").content), rich_text=True)
     text = str(book.active.cell(row=2, column=3).value)
     assert wx.NEEDS_CHECK not in text and "(AI 정리)" not in text
-    assert "정리된 줄 1\n" in text and "정리된 줄 60" not in text and "- 계획 : 재측정" in text and "○ 짧은 일지(10월)" in text
-    assert "… 이하 '원문' 시트 1번" in text and wx.line_count(text) <= wx.CELL_LINES
+    assert "정리된 줄 1\n" in text and "정리된 줄 60" not in text and "- 계획 : 재측정" in text and "② 짧은 일지 : 글" in text
+    assert "\n    이하 '원문' 시트 1번" in text and wx.line_count(text) <= wx.CELL_LINES
     assert "정리된 줄 60" in "\n".join(str(row[4].value) for row in book["원문"].iter_rows())
 
 
@@ -213,8 +213,8 @@ def test_tidy_and_with_summary():
     assert es.tidy("그냥 한 줄") == "그냥 한 줄" and es.tidy("  \n") == ""
     assert es.with_summary("본문\n둘째", "- a") == "## 요약\n\n- a\n\n## 원문\n\n본문\n둘째"
     from app.services import weekly_excel as wx
-    groups, lost = wx.entry_groups("t", es.with_summary("**메일** 2026-01-06 09:00 · 김\n\n긴 메일", "- 내용 : a\n  - b"))
-    assert [(h, l) for h, l in groups] == [("t", ["    - 내용 : a", "              ① b"])]
+    cell = wx.week_cell([{"title": "t", "date": "2026-01-06", "body": es.with_summary("**메일** 2026-01-06 09:00 · 김\n\n긴 메일", "- 내용 : a\n  - b")}], "과제")
+    assert cell["lines"] == ["    - 내용 : a", "              ① b"]
 
 
 def test_not_in_backup_and_member_blocked(client, fake):
