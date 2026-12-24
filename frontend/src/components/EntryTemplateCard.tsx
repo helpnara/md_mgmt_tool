@@ -1,3 +1,4 @@
+import { NO_CHANGE } from "../unsaved";
 import { useEffect, useState } from "react";
 import Ico from "./Ico";
 import { api } from "../api";
@@ -29,7 +30,7 @@ export default function EntryTemplateCard({ meta }: { meta: Meta }) {
   const setError = useNotifyError(); // 351 — 실행 오류는 화면 아래 알림 한 곳으로
   // 마지막으로 불러온 서식 (TODO 211 ②)
   const [saved, setSaved] = useState<Record<string, string> | null>(null);
-  useEditedUnsaved("settings:entry-template", filled(templates), saved ? filled(saved) : null, busy);
+  const edited = useEditedUnsaved("settings:entry-template", filled(templates), saved ? filled(saved) : null, busy);
 
   useEffect(() => {
     api
@@ -94,10 +95,10 @@ export default function EntryTemplateCard({ meta }: { meta: Meta }) {
       />
       {notice && <p className="hint notice">{notice}</p>}
       <div className="form-actions">
-        <button className="ghost" onClick={() => setTemplates((prev) => ({ ...prev, [target]: "" }))}>
+        <button className="ghost" disabled={!value} onClick={() => setTemplates((prev) => ({ ...prev, [target]: "" }))}>
           이 서식 비우기
         </button>
-        <button disabled={busy} onClick={() => void save()}>
+        <button disabled={busy || !edited} title={edited ? undefined : NO_CHANGE} onClick={() => void save()}>
           {busy ? "저장 중…" : "저장"}
         </button>
       </div>

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import type { Meeting, MeetingFollowup, MeetingListing, Meta } from "../types";
 import { attempt, notifyError, useNotifyError } from "../notify";
-import { useFormUnsaved } from "../unsaved";
+import { useFormUnsaved, NO_CHANGE } from "../unsaved";
 import { confirmDiscard, todayIso } from "../util";
 import {
   DATE_MAX,
@@ -326,7 +326,7 @@ function MeetingForm({
   const filled = followups.filter((item) => item.text.trim());
   const followupIssue = filled.length > FOLLOWUP_MAX ? `하기로 한 것은 ${FOLLOWUP_MAX}줄까지입니다 (지금 ${filled.length}줄).` : null;
   const canSave =
-    !busy && Boolean(person) && Boolean(form.summary.trim()) && !personProblem && !dateIssue && !nextIssue && !followupIssue;
+    !busy && (!initial.id || dirty) && Boolean(person) && Boolean(form.summary.trim()) && !personProblem && !dateIssue && !nextIssue && !followupIssue;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -470,7 +470,7 @@ function MeetingForm({
       </label>
       {followupIssue && <p className="field-error">{followupIssue}</p>}
       <div className="form-actions">
-        <button type="submit" disabled={!canSave}>
+        <button type="submit" disabled={!canSave} title={initial.id && !dirty ? NO_CHANGE : undefined}>
           {busy ? "저장 중…" : "저장"}
         </button>
         <button type="button" className="ghost" onClick={cancel}>

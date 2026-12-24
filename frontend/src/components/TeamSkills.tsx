@@ -1,3 +1,4 @@
+import { NO_CHANGE } from "../unsaved";
 import TitleIcon from "./TitleIcon";
 import Ico from "./Ico";
 import { CircleDashed, Lightbulb, Network, ShieldAlert, ThumbsUp, TrendingUp, Check } from "lucide-react";
@@ -567,12 +568,15 @@ function Targets({ data, interactive, onSaved }: { data: Data; interactive: bool
   const skillNames = data.skills.filter((r) => r.holders > 0).map((r) => r.name);
   const toolNames = data.stack.flatMap((l) => l.tools.map((t) => t.name));
   const rows = data.targets;
+  // 525 — 고친 것이 있을 때만 [저장](이름 없는 줄은 저장할 때 버리므로 치지 않는다)
+  const clean = (list: TeamSkillTarget[]) => list.filter((t) => t.name.trim()).map((t) => ({ kind: t.kind, name: t.name.trim(), want: Number(t.want) || 1 }));
+  const edited = editing !== null && JSON.stringify(clean(editing)) !== JSON.stringify(clean(rows));
 
   async function save() {
-    if (!editing) return;
+    if (!editing || !edited) return;
     setBusy(true);
     try {
-      await api.saveTeamTargets(editing.filter((t) => t.name.trim()).map((t) => ({ kind: t.kind, name: t.name.trim(), want: Number(t.want) || 1 })));
+      await api.saveTeamTargets(clean(editing));
       setEditing(null);
       onSaved?.();
     } catch (error) {
@@ -629,7 +633,7 @@ function Targets({ data, interactive, onSaved }: { data: Data; interactive: bool
           <div className="form-actions">
             <button type="button" className="ghost small" onClick={() => setEditing([...editing, { kind: "역량", name: "", want: 2 }])}>+ 목표</button>
             <button type="button" className="ghost" onClick={() => setEditing(null)}>취소</button>
-            <button type="button" disabled={busy} onClick={() => void save()}>{busy ? "저장 중…" : "저장"}</button>
+            <button type="button" disabled={busy || !edited} title={edited ? undefined : NO_CHANGE} onClick={() => void save()}>{busy ? "저장 중…" : "저장"}</button>
           </div>
         </div>
       )}

@@ -1,3 +1,4 @@
+import { NO_CHANGE } from "../unsaved";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
@@ -101,7 +102,7 @@ export default function PeopleCard({ onChanged, note }: { onChanged: () => void;
   }, []);
 
   useEffect(load, [load]);
-  useEditedUnsaved("settings:people", people, saved, busy);
+  const edited = useEditedUnsaved("settings:people", people, saved, busy);
 
   const say = (message: string) => {
     setNotice(message);
@@ -248,7 +249,7 @@ export default function PeopleCard({ onChanged, note }: { onChanged: () => void;
   const dupIds = [...idCount.entries()].filter(([, count]) => count > 1).map(([id]) => id);
 
   return (
-    <div className="card people-card" onKeyDown={enterToSave(() => void save(), !busy && problemCount === 0)}>
+    <div className="card people-card" onKeyDown={enterToSave(() => void save(), !busy && problemCount === 0 && edited)}>
       <div className="card-head">
         <IconTitle icon={Users}>
           담당자 명부 {people.length}명
@@ -622,7 +623,7 @@ export default function PeopleCard({ onChanged, note }: { onChanged: () => void;
       )}
       <div className="form-actions">
         {problemCount > 0 && <span className="form-warn">고칠 칸 {problemCount}줄 — 칸 옆의 안내를 보세요.</span>}
-        <button disabled={busy || problemCount > 0} onClick={() => void save()}>
+        <button disabled={busy || problemCount > 0 || !edited} title={edited ? undefined : NO_CHANGE} onClick={() => void save()}>
           {busy ? "저장 중…" : "명부 저장"}
         </button>
       </div>

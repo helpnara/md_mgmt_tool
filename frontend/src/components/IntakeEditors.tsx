@@ -16,6 +16,7 @@ import {
   useDraftKeeper,
   useEditLedger,
   useUnsaved,
+  NO_CHANGE,
 } from "../unsaved";
 import PasteOfferBar from "./PasteOffer";
 import { type PasteOffer, handleEditorPaste } from "../table";
@@ -402,7 +403,7 @@ export function BodyEditor({
   useDraftKeeper(draftKey, field.value, field.value === original);
 
   async function save() {
-    if (busy) return;
+    if (busy || (!dirty && ledger.empty)) return;
     setBusy(true);
     setError(null);
     try {
@@ -477,7 +478,7 @@ export function BodyEditor({
         <button className="ghost" onClick={() => void discard()} disabled={busy}>
           취소
         </button>
-        <button disabled={busy} onClick={() => void save()}>
+        <button disabled={busy || (!dirty && ledger.empty)} title={!dirty && ledger.empty ? NO_CHANGE : undefined} onClick={() => void save()}>
           {busy ? "저장 중…" : "저장"}
         </button>
       </div>
@@ -832,7 +833,7 @@ export function LogEditor({
         <button className="ghost" onClick={() => void discard()} disabled={busy}>
           취소
         </button>
-        <button disabled={busy || Boolean(blocker)} title={blocker ?? undefined} onClick={() => void save()}>
+        <button disabled={busy || Boolean(blocker) || (!dirty && ledger.empty)} title={blocker ?? (!dirty && ledger.empty ? NO_CHANGE : undefined)} onClick={() => void save()}>
           {busy ? "저장 중…" : "저장"}
         </button>
       </div>

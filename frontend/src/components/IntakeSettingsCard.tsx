@@ -1,3 +1,4 @@
+import { NO_CHANGE } from "../unsaved";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import type { ClassificationKey, Meta, PrecheckItemDef } from "../types";
@@ -103,7 +104,7 @@ export default function IntakeSettingsCard({ meta, onSaved }: { meta: Meta; onSa
       .catch(() => undefined);
   }, []);
 
-  useEditedUnsaved(
+  const edited = useEditedUnsaved(
     "settings:intake",
     { lists, staleDays, precheckText, high, low, template },
     savedMeta && savedTemplate !== null ? { ...savedMeta, template: savedTemplate } : null,
@@ -121,7 +122,7 @@ export default function IntakeSettingsCard({ meta, onSaved }: { meta: Meta; onSa
   ) as Record<string, string | null>;
   const checklistProblem = precheckProblem(precheckText);
   const problemCount = [staleProblem, highProblem, lowProblem, checklistProblem, ...Object.values(listProblems)].filter(Boolean).length;
-  const canSave = !busy && problemCount === 0;
+  const canSave = !busy && problemCount === 0 && edited;
 
   async function save() {
     if (!canSave) return;
@@ -282,7 +283,7 @@ export default function IntakeSettingsCard({ meta, onSaved }: { meta: Meta; onSa
           기본 서식으로
         </button>
         {problemCount > 0 && <span className="form-warn">고칠 칸 {problemCount}곳 — 칸 옆의 안내를 보세요.</span>}
-        <button disabled={!canSave} onClick={() => void save()}>
+        <button disabled={!canSave} title={edited ? undefined : NO_CHANGE} onClick={() => void save()}>
           {busy ? "저장 중…" : "저장"}
         </button>
       </div>

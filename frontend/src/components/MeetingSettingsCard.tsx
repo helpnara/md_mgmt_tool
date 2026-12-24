@@ -1,3 +1,4 @@
+import { NO_CHANGE } from "../unsaved";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import type { Meta } from "../types";
@@ -18,7 +19,7 @@ export default function MeetingSettingsCard({ meta, onSaved }: { meta: Meta; onS
   const setError = useNotifyError(); // 351 — 실행 오류는 화면 아래 알림 한 곳으로
   // 마지막으로 불러온 값 — 고치다 메뉴를 누르면 묻는다 (TODO 211 ②)
   const [saved, setSaved] = useState(() => ({ kinds: meta.meeting_kinds.join("\n"), cycle: String(meta.meeting_cycle_days) }));
-  useEditedUnsaved("settings:meeting", { kinds, cycle }, saved, busy);
+  const edited = useEditedUnsaved("settings:meeting", { kinds, cycle }, saved, busy);
 
   useEffect(() => {
     setKinds(meta.meeting_kinds.join("\n"));
@@ -29,7 +30,7 @@ export default function MeetingSettingsCard({ meta, onSaved }: { meta: Meta; onS
   // 칸 옆에서 먼저 (TODO 214 F12 · U4 · U6) — 빈 칸은 0 이 아니다. 구분은 30자 20개(서버는 줄바꿈 · 쉼표로 나눈다)
   const kindsProblem = listProblem(kinds, 20, 30, true);
   const cycleProblem = numberProblem(cycle, { min: 1, max: 999, integer: true });
-  const canSave = !busy && !kindsProblem && !cycleProblem;
+  const canSave = !busy && !kindsProblem && !cycleProblem && edited;
 
   async function save() {
     if (!canSave) return;
@@ -84,7 +85,7 @@ export default function MeetingSettingsCard({ meta, onSaved }: { meta: Meta; onS
       </div>
       {notice && <p className="hint notice">{notice}</p>}
       <div className="form-actions">
-        <button disabled={!canSave} onClick={() => void save()}>
+        <button disabled={!canSave} title={edited ? undefined : NO_CHANGE} onClick={() => void save()}>
           {busy ? "저장 중…" : "저장"}
         </button>
       </div>

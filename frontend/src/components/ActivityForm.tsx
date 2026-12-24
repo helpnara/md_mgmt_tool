@@ -4,7 +4,7 @@ import NeedSkillPicker from "./NeedSkillPicker";
 import { api } from "../api";
 import type { Activity, Meta, SkillEntry } from "../types";
 import { splitPeople } from "../people";
-import { useFormUnsaved } from "../unsaved";
+import { useFormUnsaved, NO_CHANGE } from "../unsaved";
 import { confirmDiscard, dateOrderProblem, isPlainEnter, todayIso } from "../util";
 import { DATE_MAX, DATE_MIN, confirmPeople, dateProblem as dayProblem, daySpan, numberProblem, personNameProblem, warningList } from "../inputRules";
 import { departedNames, freshRoster } from "./roster";
@@ -139,6 +139,7 @@ export default function ActivityForm({
 
   const canSave =
     !busy &&
+    (!editing || dirty) &&
     picked.length > 0 &&
     Boolean(title.trim()) &&
     !missingDate &&
@@ -474,7 +475,7 @@ export default function ActivityForm({
         <button className="ghost" onClick={close}>
           취소
         </button>
-        <button disabled={!canSave} onClick={() => void save()}>
+        <button disabled={!canSave} title={editing && !dirty ? NO_CHANGE : undefined} onClick={() => void save()}>
           {busy
             ? "저장 중…"
             : !editing && picked.length > 1

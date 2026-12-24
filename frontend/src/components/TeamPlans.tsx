@@ -1,3 +1,4 @@
+import { NO_CHANGE } from "../unsaved";
 import TitleIcon from "./TitleIcon";
 import { Archive, GraduationCap, Hexagon, Repeat, Target } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
@@ -247,7 +248,7 @@ export function SuccessionCard({ data, people, leader, show, seed, onSeedUsed, o
           <label className="ts-plan-note">메모 <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="예: 불량 예측 과제에 짝으로" /></label>
           <div className="form-actions">
             <button type="button" className="ghost" onClick={() => setForm(null)}>취소</button>
-            <button type="button" onClick={() => void add()} data-testid="ts-plan-save">계획 저장</button>
+            <button type="button" disabled={!form.name.trim() || !form.learner} title={!form.name.trim() || !form.learner ? "무엇을 · 배울 사람을 채워 주세요" : undefined} onClick={() => void add()} data-testid="ts-plan-save">계획 저장</button>
           </div>
         </div>
       )}
@@ -292,9 +293,12 @@ export function GrowthCard({ person, readonly }: { person: string; readonly: boo
   };
   useEffect(() => { setDraft(null); load(); }, [person]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!data) return loadError ? <InlineRetry what="육성 목표" message={loadError} onRetry={load} /> : null;
+  // 525 — 고친 것이 있을 때만 [저장](빈 줄은 저장할 때 버리므로 치지 않는다)
+  const clean = (list: GrowthGoal[]) => list.filter((g) => g.skill.trim()).map(({ skill, way, note, mark }) => ({ skill, way, note, mark }));
+  const edited = draft !== null && JSON.stringify(clean(draft)) !== JSON.stringify(clean(data.goals));
   async function save() {
-    if (!draft || !data) return;
-    const goals = draft.filter((g) => g.skill.trim()).map(({ skill, way, note, mark }) => ({ skill, way, note, mark }));
+    if (!draft || !data || !edited) return;
+    const goals = clean(draft);
     const saved = await attempt(() => api.saveGrowth(person, data.year, goals));
     if (saved) { setDraft(null); load(); }
   }
@@ -330,7 +334,7 @@ export function GrowthCard({ person, readonly }: { person: string; readonly: boo
             <button type="button" className="ghost" disabled={draft!.length >= data.max} onClick={() => setDraft((now) => [...(now ?? []), { skill: "", way: "과제", note: "", mark: "" }])}>목표 더하기</button>
             <span className="grow" />
             <button type="button" className="ghost" onClick={() => setDraft(null)}>취소</button>
-            <button type="button" onClick={() => void save()} data-testid="growth-save">저장</button>
+            <button type="button" disabled={!edited} title={edited ? undefined : NO_CHANGE} onClick={() => void save()} data-testid="growth-save">저장</button>
           </div>
         </div>
       ) : data.goals.length === 0 ? <p className="muted">{readonly ? "올해 육성 목표가 아직 없습니다." : "올해 육성 목표가 없습니다 — 면담에서 정해 적어 두세요."}</p> : (

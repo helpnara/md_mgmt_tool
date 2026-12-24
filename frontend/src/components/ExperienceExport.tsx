@@ -1,3 +1,4 @@
+import { NO_CHANGE } from "../unsaved";
 import { useEffect, useState } from "react";
 import Ico from "./Ico";
 import { FileDown, History, Settings2, ShieldOff, Check } from "lucide-react";
@@ -59,9 +60,13 @@ export default function ExperienceExport({ name }: { name: string }) {
   }
   useEffect(() => { if (opt.anonymize && !anon) void loadAnon(); }, [opt.anonymize]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 525 — 고친 것이 있을 때만 [치환표 저장](덜 적은 줄은 저장할 때 버리므로 치지 않는다)
+  const fullRules = (list: AnonymizeRule[]) => list.filter((r) => r.from.trim() && r.to.trim());
+  const rulesEdited = anon !== null && JSON.stringify(fullRules(rules)) !== JSON.stringify(fullRules(anon.rules));
+
   async function saveRules(next: AnonymizeRule[]) {
     try {
-      await api.saveSettings({ anonymize_rules: { rules: next.filter((r) => r.from.trim() && r.to.trim()), patterns: anon?.patterns } });
+      await api.saveSettings({ anonymize_rules: { rules: fullRules(next), patterns: anon?.patterns } });
       await loadAnon();
       setOpt({ ...opt });                                        // 미리보기를 다시
     } catch (err) {
@@ -167,7 +172,7 @@ export default function ExperienceExport({ name }: { name: string }) {
                       </table>
                       <div className="form-actions">
                         <button className="ghost small" onClick={() => setRules([...rules, { kind: "회사", from: "", to: "" }])}>+ 규칙</button>
-                        <button className="small" onClick={() => void saveRules(rules)}>치환표 저장</button>
+                        <button className="small" disabled={!rulesEdited} title={rulesEdited ? undefined : NO_CHANGE} onClick={() => void saveRules(rules)}>치환표 저장</button>
                       </div>
                       <p className="exp-label">후보 — 눌러 치환표에 더합니다</p>
                       <div className="export-candidates">

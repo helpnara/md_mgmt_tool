@@ -1,3 +1,4 @@
+import { NO_CHANGE } from "../unsaved";
 import { useEffect, useState } from "react";
 import { CalendarDays, Megaphone } from "lucide-react";
 import { api } from "../api";
@@ -77,6 +78,10 @@ export function NoticeDialog({ initial, onClose, onDone }: { initial: Partial<Te
   const [memo, setMemo] = useState(initial.memo ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 525 — 고칠 때는 고친 것이 있어야 [저장]
+  const snapshot = JSON.stringify([kind, title.trim(), date, end, memo.trim()]);
+  const [initialSnapshot] = useState(snapshot);
+  const same = Boolean(initial.id) && snapshot === initialSnapshot;
   async function save() {
     setBusy(true);
     setError(null);
@@ -107,7 +112,7 @@ export function NoticeDialog({ initial, onClose, onDone }: { initial: Partial<Te
       <div className="form-actions">
         <span className="grow" />
         <button type="button" className="ghost" onClick={onClose} disabled={busy}>취소</button>
-        <button type="button" onClick={() => void save()} disabled={busy || !title.trim() || !date} data-testid="notice-save">{busy ? "저장 중…" : "저장"}</button>
+        <button type="button" onClick={() => void save()} disabled={busy || same || !title.trim() || !date} title={same ? NO_CHANGE : undefined} data-testid="notice-save">{busy ? "저장 중…" : "저장"}</button>
       </div>
     </Modal>
   );

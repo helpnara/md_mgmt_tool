@@ -11044,6 +11044,98 @@ async function main() {
     else equal(await shown.count(), 0, "등록자가 없으면 줄도 없음");
   });
 
+  console.log("\n[525] 저장 단추는 고친 것이 있을 때만");
+  await check("525 — 코드의 모든 저장 단추에 '고친 것이 있을 때만' 조건이 있다", async () => {
+    // 고치는 칸이 없거나(파일로 저장) 새로 만드는 것 — 누를 때마다 할 일이 있다
+    const ALWAYS = ["저장하고 확정", "파일 저장", "구조화로", "검토기록으로 저장", "계획 저장"];
+    const folder = join(REPO, "frontend/src/components");
+    const bad = [];
+    let count = 0;
+    for (const name of (await readdir(folder)).filter((item) => item.endsWith(".tsx"))) {
+      const text = await readFile(join(folder, name), "utf8");
+      for (const found of text.matchAll(/<button\b/g)) {
+        const whole = text.slice(found.index, text.indexOf("</button>", found.index));
+        let depth = 0, end = 0;
+        for (; end < whole.length; end++) {
+          if (whole[end] === "{") depth++;
+          else if (whole[end] === "}") depth--;
+          else if (whole[end] === ">" && depth === 0 && whole[end - 1] !== "=") break;
+        }
+        const head = whole.slice(0, end), label = whole.slice(end + 1).replace(/title="[^"]*"/g, "");
+        if (!label.includes("저장") || ALWAYS.some((word) => label.includes(word))) continue;
+        count++;
+        const rule = (head.match(/disabled=\{((?:[^{}]|\{[^{}]*\})*)\}/) ?? [])[1] ?? "";
+        if (/save-to|tab"/.test(head)) continue;
+        if (!/dirty|edited|unsaved|canSave|changed|same|saved|configured|report\.audience/i.test(rule)) bad.push(`${name}:${text.slice(0, found.index).split("\n").length} disabled={${rule}}`);
+      }
+    }
+    expect(count > 30, `찾은 저장 단추 ${count}개`);
+    equal(bad.length, 0, `고친 것과 상관없이 켜지는 저장 단추: ${bad.join(" | ")}`);
+  });
+
+  await check("525 — 설정: 열면 [저장] 이 모두 꺼져 있고, 고치면 켜지고, 되돌리면 꺼지고, 저장하면 꺼진다", async () => {
+    for (const tab of ["", "class", "report", "forms", "backup", "link"]) {
+      await go(`#/settings${tab ? `?tab=${tab}` : ""}`);
+      await page.waitForTimeout(900);
+      const on = await page.locator("main button").evaluateAll((all) => all.filter((b) => /^(명부 )?저장$/.test(b.textContent.trim()) && !b.disabled && b.offsetParent)
+        .map((b) => b.closest(".card")?.querySelector("h2, h3")?.textContent ?? "?"));
+      equal(on.length, 0, `${tab || "기본"} 탭 — 고치지 않았는데 켜진 저장: ${on.join(", ")}`);
+    }
+    await go("#/settings?tab=forms");
+    const card = page.locator(".ai-prompt-card");
+    await card.waitFor({ timeout: 8000 });
+    await page.waitForTimeout(500);
+    const box = card.locator("textarea").nth(1), save = card.getByRole("button", { name: "저장", exact: true });
+    const before = await box.inputValue();
+    await box.fill(`${before}525`);
+    expect(await save.isEnabled(), "고치면 켜짐");
+    await box.fill(before);
+    expect(await save.isDisabled(), "되돌리면 꺼짐");
+    equal(await save.getAttribute("title"), "바뀐 내용이 없습니다", "꺼진 이유");
+    await box.fill(`${before}525`);
+    await save.click();
+    await card.locator(".notice").waitFor({ timeout: 8000 });
+    expect(await save.isDisabled(), "저장이 끝나면 꺼짐");
+    await box.fill(before);
+    await save.click();
+    await page.waitForFunction(() => [...document.querySelectorAll(".ai-prompt-card .form-actions button")].at(-1)?.disabled, null, { timeout: 8000 });
+  });
+
+  await check("525 — 과제: 진행일지 · 개요 · 과제 정보의 [저장] 은 고친 것이 있을 때만", async () => {
+    const made = await api.post("/api/projects", { title: "525 저장 단추", status: "in_progress", start_date: "2026-03-02", body: "## 배경\n\n글" });
+    const entry = await api.post(`/api/projects/${made.id}/entries`, { date: "2026-10-01", title: "525 일지", body: "처음 글" });
+    try {
+      await go(`#/projects/${made.id}`);
+      // 새 기록 — 서식만 있는 채로는 꺼져 있고, 제목을 적으면 켜진다
+      await page.getByRole("button", { name: "기록 추가" }).first().click();
+      const editor = page.locator(".entry-editor");
+      await editor.waitFor({ timeout: 8000 });
+      const save = editor.getByRole("button", { name: "저장", exact: true });
+      expect(await save.isDisabled(), "새 기록 — 아직 쓴 것 없음");
+      await editor.locator("input[placeholder='예: 1차 측정 결과']").fill("525 새 기록");
+      expect(await save.isEnabled(), "제목을 적으면 켜짐");
+      await editor.locator("input[placeholder='예: 1차 측정 결과']").fill("");
+      expect(await save.isDisabled(), "지우면 다시 꺼짐");
+      await editor.getByRole("button", { name: "닫기", exact: true }).click();
+      await editor.waitFor({ state: "detached", timeout: 8000 });
+      // 과제 정보 수정
+      await page.getByRole("button", { name: "과제 정보 수정" }).first().click();
+      const form = page.locator("form", { has: page.getByRole("button", { name: "저장", exact: true }) }).first();
+      await form.waitFor({ timeout: 8000 });
+      const submit = form.getByRole("button", { name: "저장", exact: true });
+      expect(await submit.isDisabled(), "과제 정보 — 고치기 전");
+      const title = form.locator("input").filter({ visible: true }).first();
+      const old = await title.inputValue();
+      await title.fill(`${old} 고침`);
+      expect(await submit.isEnabled(), "과제 정보 — 고친 뒤");
+      await title.fill(old);
+      expect(await submit.isDisabled(), "과제 정보 — 되돌린 뒤");
+      equal((await api.get(`/api/projects/${made.id}/entries`)).filter((one) => one.title.startsWith("525")).length, 1, `새로 생긴 일지 없음(${entry.id})`);
+    } finally {
+      await api.delete(`/api/projects/${made.id}`).catch(() => {});
+    }
+  });
+
   await check("519 — 시험이 연 모든 창 · 펼침 메뉴에서 짧은 글이 단어 중간에서 꺾이지 않는다", async () => {
     equal(brokenWords.size, 0, `꺾인 글: ${[...brokenWords].slice(0, 10).join(" | ")}`);
   });

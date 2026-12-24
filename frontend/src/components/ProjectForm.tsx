@@ -4,7 +4,7 @@ import type { ClassificationInfo, ClassificationKey, Meta, Partner, Project, Ski
 import TagSuggestions from "./TagSuggestions";
 import NeedSkillPicker from "./NeedSkillPicker";
 import UnknownOwners from "./UnknownOwners";
-import { useFormUnsaved } from "../unsaved";
+import { useFormUnsaved, NO_CHANGE } from "../unsaved";
 import { confirmDiscard, dateOrderProblem } from "../util";
 import {
   DATE_MAX,
@@ -251,7 +251,7 @@ export default function ProjectForm({ meta, initial, submitLabel, onSubmit, onCa
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (blockers.length > 0 || busy) return;
+    if (blockers.length > 0 || busy || (!creating && !dirty)) return;
     setBusy(true);
     setError(null);
     try {
@@ -796,7 +796,7 @@ export default function ProjectForm({ meta, initial, submitLabel, onSubmit, onCa
         <button type="button" className="ghost" onClick={cancel}>
           취소
         </button>
-        <button type="submit" disabled={busy || blockers.length > 0}>
+        <button type="submit" disabled={busy || blockers.length > 0 || (!creating && !dirty)} title={!creating && !dirty ? NO_CHANGE : undefined}>
           {busy ? "저장 중…" : submitLabel}
         </button>
       </div>

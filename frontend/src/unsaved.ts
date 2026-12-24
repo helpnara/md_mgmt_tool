@@ -30,6 +30,9 @@ export function useUnsaved(key: string, on: boolean): void {
   }, [key, on]);
 }
 
+/** 525 — 고친 것이 없어 꺼 둔 [저장] 의 안내. 저장 단추는 모두 "고친 것이 있을 때만" 켠다 */
+export const NO_CHANGE = "바뀐 내용이 없습니다";
+
 export const LEAVE_MESSAGE = "저장하지 않은 내용이 있습니다. 이 화면을 떠나면 사라집니다. 떠날까요?";
 
 /** 사용자가 떠나기로 했는가 — 저장 안 한 것이 없으면 묻지 않고 true */

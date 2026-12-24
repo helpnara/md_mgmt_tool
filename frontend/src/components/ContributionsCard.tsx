@@ -1,3 +1,4 @@
+import { NO_CHANGE } from "../unsaved";
 import TitleIcon from "./TitleIcon";
 import Ico from "./Ico";
 import { Users, Check, Star } from "lucide-react";
@@ -258,6 +259,10 @@ export function ContributionForm({
   const stars = project.star_entries ?? [];
   const filledFromProject = ownerView && ((!row.from && Boolean(defaultFrom)) || (!row.to && Boolean(defaultTo)));
   const [retro, setRetro] = useState<Record<RetroKey, string>>({ did: row.did, result: row.result });
+  // 525 — 고친 것이 있을 때만 [저장]. 과제 기간으로 채워 둔 날짜는 아직 저장 전이라 고친 것으로 친다
+  const snapshot = JSON.stringify([role, part, chosenSkills, from, to, praise, milestones.filter((item) => item.date || item.text.trim()), retro]);
+  const [initialSnapshot] = useState(snapshot);
+  const edited = filledFromProject || snapshot !== initialSnapshot;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // 연 때의 수정 시각 — 그 사이 누가 먼저 고쳤으면 409 (TODO 233 R7)
@@ -266,6 +271,7 @@ export function ContributionForm({
   const baseRev = useRef(row.rev);
 
   async function save() {
+    if (busy || !edited) return;
     setBusy(true);
     setError(null);
     try {
@@ -409,7 +415,7 @@ export function ContributionForm({
       {error && <p className="error">{error}</p>}
       <div className="form-actions">
         {/* 463 — 이름표를 단다: 읽기 전용 화면(넘겨준 과제)은 이름표 없는 단추를 숨겨 [저장]만 사라지고 [나중에]만 남았다 */}
-        <button type="submit" className="primary contrib-save" disabled={busy}>
+        <button type="submit" className="primary contrib-save" disabled={busy || !edited} title={edited ? undefined : NO_CHANGE}>
           {busy ? "저장 중…" : "저장"}
         </button>
         <button type="button" className="ghost" onClick={onCancel} disabled={busy}>

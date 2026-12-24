@@ -3,7 +3,7 @@ import { Paperclip } from "lucide-react";
 import Ico from "./Ico";
 import { api } from "../api";
 import type { ClassificationKey, Intake, Meta, SkillEntry } from "../types";
-import { useFormUnsaved } from "../unsaved";
+import { useFormUnsaved, NO_CHANGE } from "../unsaved";
 import { confirmDiscard, dateOrderProblem, todayIso } from "../util";
 import {
   DATE_MAX,
@@ -138,7 +138,7 @@ export default function IntakeForm({ meta, initial, submitLabel, onSubmit, onCan
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (missingReceived || blockers.length > 0 || busy) return;
+    if (missingReceived || blockers.length > 0 || busy || (initial && !dirty)) return;
     setBusy(true);
     setError(null);
     try {
@@ -435,7 +435,7 @@ export default function IntakeForm({ meta, initial, submitLabel, onSubmit, onCan
         <button type="button" className="ghost" onClick={cancel} disabled={busy}>
           취소
         </button>
-        <button type="submit" disabled={busy || missingReceived || blockers.length > 0}>
+        <button type="submit" disabled={busy || missingReceived || blockers.length > 0 || Boolean(initial && !dirty)} title={initial && !dirty ? NO_CHANGE : undefined}>
           {busy ? "저장 중…" : submitLabel}
         </button>
       </div>

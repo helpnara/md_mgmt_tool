@@ -6,7 +6,7 @@ import { renderMarkdown } from "../markdown";
 import { notifyError } from "../notify";
 import { isReadonly } from "../readonly";
 import { canEditProject } from "../me";
-import { discardQuestion, dropDraft, hasDraft } from "../unsaved";
+import { discardQuestion, dropDraft, hasDraft, NO_CHANGE } from "../unsaved";
 import { EditingNow, PencilBadge } from "../presence";
 import MdToolbar from "./MdToolbar";
 import { uploadAttachment } from "../upload";
@@ -25,7 +25,7 @@ import type { DetailView } from "./ProjectDetailState";
 /** 381 — 과제 상세의 한 조각(예전 ProjectDetail 본체에서 옮김). 동작은 그대로 */
 export default function ProjectOverviewCard({ v }: { v: DetailView }) {
   const {
-    meta, changed, project, setProject, change, changeOn, retroFor, setRetroFor, justCompleted, editingOverview, setEditingOverview, showOverviewVersions, setShowOverviewVersions, preview, togglePreview, overviewRef, overviewFileRef, uploading, overviewMeter, overviewDraft, setOverviewDraft, savingOverview, overviewRestored, setOverviewRestored, overviewLedger, overviewAreaRef, pasteOffer, setPasteOffer, closeOffer, load, overviewKey, overviewDirty, editingNow, editGate, startOverviewEdit, saveOverview, attachToOverview, base,
+    overviewEdited, meta, changed, project, setProject, change, changeOn, retroFor, setRetroFor, justCompleted, editingOverview, setEditingOverview, showOverviewVersions, setShowOverviewVersions, preview, togglePreview, overviewRef, overviewFileRef, uploading, overviewMeter, overviewDraft, setOverviewDraft, savingOverview, overviewRestored, setOverviewRestored, overviewLedger, overviewAreaRef, pasteOffer, setPasteOffer, closeOffer, load, overviewKey, overviewDirty, editingNow, editGate, startOverviewEdit, saveOverview, attachToOverview, base,
   } = v;
 
   return (
@@ -191,7 +191,7 @@ export default function ProjectOverviewCard({ v }: { v: DetailView }) {
             )}
             <div className="form-actions">
               <span className="hint">Ctrl+S 로도 저장됩니다</span>
-              <button disabled={savingOverview} onClick={() => void saveOverview()}>
+              <button disabled={savingOverview || !overviewEdited} title={overviewEdited ? undefined : NO_CHANGE} onClick={() => void saveOverview()}>
                 {savingOverview ? "저장 중…" : "저장"}
               </button>
             </div>
