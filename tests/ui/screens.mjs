@@ -8619,8 +8619,13 @@ async function main() {
       const box = page.locator("[data-testid=summary-text]");
       equal(await box.inputValue(), "- 내용 : 정리한 글\n  - 자세한 것\n- 계획 : 재측정", "정리본");
       await box.fill("- 내용 : 팀장이 고친 글\n- 계획 : 재측정");
+      // 534 — 적어 두기(PUT)가 늦게 닿아도 넣기는 그 뒤에 — 오류 안내가 뜨지 않는다
+      const calls = [];
+      await page.route("**/api/weekly-excel/summaries/**", async (route) => { const method = route.request().method(); if (method === "PUT") await new Promise((done) => setTimeout(done, 700)); const got = await route.fetch(); if (method !== "GET") calls.push(`${method} ${got.status()}`); await route.fulfill({ response: got }); });
       await page.locator("[data-testid=summary-insert]").click();
       await page.waitForFunction(() => ![...document.querySelectorAll("[data-testid=summary-item]")].some((el) => el.textContent.includes("524 긴 일지")), null, { timeout: 8000 });
+      await page.unroute("**/api/weekly-excel/summaries/**");
+      equal(calls.join(), "PUT 200,POST 200", "적어 둔 뒤 넣는다");
       const after = (await api.get(`/api/projects/${seeded.projectA}/entries`)).find((one) => one.id === made.id).body;
       expect(after.startsWith("## 요약\n\n- 내용 : 팀장이 고친 글\n- 계획 : 재측정\n\n## 내용\n") && after.includes("끝524"), `맨 위에 요약, 원문은 그대로: ${after.slice(0, 80)}`);
       const week = (await api.get("/api/weekly-excel/weeks?year=2026")).weeks.find((one) => one.monday === "2026-08-10");

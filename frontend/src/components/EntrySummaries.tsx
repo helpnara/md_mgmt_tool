@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { FileText } from "lucide-react";
 import { api } from "../api";
 import { renderMarkdown } from "../markdown";
@@ -61,13 +61,21 @@ function Review() {
   }
 
   /** 고친 글을 잃지 않게 — 다른 건을 열거나 칸을 벗어나면 적어 둔다 */
-  async function keep() {
-    if (!current || !dirty || !text.trim()) return;
-    try { await api.keepEntrySummary(current.key, text); await load(); } catch (err) { notifyError((err as Error).message); }
+  const keeping = useRef<Promise<void> | null>(null);
+  function keep(): Promise<void> {
+    if (keeping.current) return keeping.current;
+    if (!current || !dirty || !text.trim()) return Promise.resolve();
+    const work = (async () => {
+      try { await api.keepEntrySummary(current.key, text); await load(); } catch (err) { notifyError((err as Error).message); }
+    })().finally(() => { keeping.current = null; });
+    keeping.current = work;
+    return work;
   }
 
   async function run(work: () => Promise<unknown>, done?: string) {
     setBusy(true);
+    // 534 — 고치던 칸에서 바로 버튼을 누르면 적어 두기(칸을 벗어남)와 넣기가 함께 가서, 넣기가 먼저 끝나면 엉뚱한 오류가 떴다
+    await keeping.current;
     try { await work(); if (done) notifyInfo(done); return true; } catch (err) { notifyError((err as Error).message); return false; } finally { setBusy(false); }
   }
 
