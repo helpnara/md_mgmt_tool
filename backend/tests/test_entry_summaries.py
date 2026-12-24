@@ -177,8 +177,9 @@ def test_prompt_carries_the_project_overview(client, fake):
     part = text.split("--- 과제 개요(참고) ---\n")[1].split("\n\n--- 진행 내용 ---")[0]
     assert part == "## 배경\n원단위가 높음\n## 기대 효과\n- 연 3억"                # 비운 구분 · 주석 · 첨부는 뺌
     assert "이번에 한 일이나 달성한 결과처럼 쓰지 마세요" in text
-    from app.services import entry_summaries as es
-    assert len(es.overview_text("가" * 9000)) < es.OVERVIEW_MAX + 20 and es.overview_text(None) == ""
+    assert "--- 과제 상세 정보(참고) ---\n상태: 진행중" in text                   # 526 — 상세 정보도
+    from app.services import ai_prompt
+    assert len(ai_prompt.overview_text("가" * 9000)) < ai_prompt.OVERVIEW_MAX + 20 and ai_prompt.overview_text(None) == ""
 
 
 def test_tidy_and_with_summary():

@@ -109,7 +109,7 @@ export default function AiPromptCard() {
       </label>
 
       <p className="hint">
-        두 글 사이에는 <b>과제명·과제번호·보고일·포함 기간·피보고자</b>와 진행 내용이 자동으로 들어갑니다.
+        두 글 사이에는 <b>과제명·과제번호·보고일·포함 기간·피보고자</b>, <b>과제 상세 정보</b>(상태·기간·담당·유관부서·효과·앞뒤 과제 등 적은 칸만), <b>과제 개요</b>, 진행 내용이 자동으로 들어갑니다. 상세 정보와 개요는 참고용이라, 요약은 진행 내용을 중심으로 쓰라는 안내가 함께 붙습니다.
       </p>
       {notice && <p className="hint notice">{notice}</p>}
       <div className="form-actions">

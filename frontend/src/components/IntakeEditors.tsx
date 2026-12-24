@@ -462,7 +462,7 @@ export function BodyEditor({
         <p className="hint restored">
           저장하지 않은 작성 중 내용을 복구했습니다.{" "}
           <button
-            className="ghost small"
+            className="ghost small danger"
             onClick={() => {
               dropDraft(draftKey);
               field.setValue(original);
@@ -815,7 +815,7 @@ export function LogEditor({
         <p className="hint restored">
           저장하지 않은 작성 중 내용을 복구했습니다.{" "}
           <button
-            className="ghost small"
+            className="ghost small danger"
             onClick={() => {
               dropDraft(draftKey);
               setDate(log?.date ?? todayIso());

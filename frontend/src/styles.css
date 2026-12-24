@@ -1469,16 +1469,19 @@ a.bar-col.on .bar-label { color: var(--accent-strong); font-weight: 600; }
 .partner-rows input { flex: 1 1 200px; min-width: 0; }
 
 /* 과제 상세의 한 줄 — 팀과 그쪽 사람을 한 덩이로 묶어 보인다 */
-.partner-line { flex-wrap: wrap; gap: 8px; }
+/* 526 — 이름표와 부서들을 두 칸으로: 부서가 많아 줄이 넘어가도 이름표 아래로 들어가지 않고, 위아래 줄과 간격이 고르다 */
+.partner-line { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 10px; margin-top: 10px; }
+.partner-line > .muted { flex: none; font-size: var(--fs-xs); line-height: 30px; }
+.partner-list { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .partner-chip {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 2px 10px 2px 4px;
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; box-sizing: border-box; min-height: 30px; max-width: 100%;
+  padding: 3px 10px 3px 4px; line-height: 20px;
   border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface);
 }
 .partner-chip > a:first-child { font-weight: 600; color: var(--text); text-decoration: none; padding: 0 6px; }
 .partner-chip > a:first-child:hover { color: var(--accent); }
 .partner-person {
-  font-size: var(--fs-xs); color: var(--muted-strong); text-decoration: none;
+  font-size: var(--fs-xs); color: var(--muted-strong); text-decoration: none; white-space: nowrap;
   padding: 1px 8px; border-radius: var(--radius-pill); background: var(--neutral-150);
 }
 a.partner-person:hover { background: var(--accent-soft); color: var(--accent); }
@@ -2676,14 +2679,14 @@ body.readonly .meeting-panel input[type="checkbox"] { pointer-events: none; }
 button:hover { filter: none; }
 /* 주 단추(파랑) — 올리면 hover, 누르면 pressed */
 /* 514 B6 — 글자 단추(linkish · link-button)에 small 이 붙어도 주 단추 hover(진한 상자)는 걸지 않는다. :where() 로 감싸 우선순위는 그대로(올라가면 .app-header .nav-toggle 같은 숨김 규칙을 이긴다) */
-button:not([class]):hover:not(:disabled), button.small:not(.ghost):not(.report):not(.commit):where(:not(.linkish):not(.link-button)):hover:not(:disabled) { background: var(--primary-600); border-color: var(--primary-600); }
+button:not([class]):hover:not(:disabled), button:is(.primary, .intake-new, .quick-entry-open):not(.commit):not(.report):hover:not(:disabled), button.small:not(.ghost):not(.report):not(.commit):where(:not(.linkish):not(.link-button)):hover:not(:disabled) { background: var(--primary-600); border-color: var(--primary-600); }
 button:not([class]):active:not(:disabled) { background: var(--primary-700); border-color: var(--primary-700); }
 /* 보조 단추 — 흰 바탕 + 회색 테두리, 올리면 파란 테두리 · 파란 글자 (예시 영상의 테두리 단추 — 평소에는 회색이라 화면이 파랗게 넘치지 않는다) */
 button.ghost, .button-like.ghost { background: var(--neutral-0); border-color: var(--neutral-400); color: var(--neutral-900); }
 button.ghost:hover:not(:disabled), .button-like.ghost:hover { background: var(--primary-50); border-color: var(--primary-500); color: var(--primary-600); }
 button.ghost.on { background: var(--primary-50); border-color: var(--primary-500); color: var(--primary-600); }
 /* 위험 — 연분홍 바탕 + 빨간 테두리 + 짙은 빨강 글자 */
-button.ghost.danger { background: var(--danger-100); border-color: var(--danger-500); color: var(--danger-800); }
+button.ghost.danger { background: var(--danger-100); border-color: var(--danger-500); color: var(--danger-600); }
 button.ghost.danger:hover:not(:disabled) { background: var(--danger-200); border-color: var(--danger-600); }
 /* 보고(보라) · 확정(갈색) — 같은 짜임으로 올리면 짙게 */
 button.report:hover:not(:disabled) { background: var(--ai-600); border-color: var(--ai-600); }
@@ -2702,7 +2705,8 @@ button.commit:hover:not(:disabled) { background: var(--confirm-600); border-colo
 .button-like:not(.ghost):hover { background: var(--primary-600); border-color: var(--primary-600); }
 /* 쓸 수 없을 때 — 반투명 대신 Nimbus 의 꺼진 색 */
 button:disabled { opacity: 1; cursor: not-allowed; }
-:is(button:not([class]), button.ghost, button.small, button.report, button.commit):disabled {
+/* 526 — 이름이 무엇이든(primary · intake-new · quick-entry-open …) 채운 단추가 꺼지면 회색. 전에는 primary 가 빠져 꺼져 있어도 남색이었다 */
+:is(button:not([class]), button.ghost, button.small:where(:not(.linkish):not(.link-button)), button.report, button.commit, button.primary, button.contrib-save, button.intake-new, button.quick-entry-open):disabled {
   background: var(--neutral-200); border-color: var(--neutral-300); color: var(--neutral-600);
 }
 /* 초점 — 연파랑 3px 링 (자판으로 옮길 때만) */
@@ -4459,7 +4463,7 @@ button.chip:is(.on, [aria-pressed="true"], [aria-selected="true"]) :is(b, .muted
 .llm-card label { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: var(--fs-sm); }
 .llm-card label.check-label { flex-direction: row; align-items: center; gap: 8px; }
 .llm-card textarea { width: 100%; resize: vertical; font: inherit; }
-.llm-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; }
+.llm-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; margin-bottom: 14px; }
 .llm-grid label:first-child { grid-column: 1 / -1; }
 .llm-options { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
 .llm-options label { flex-direction: row; align-items: center; margin-top: 0; }
@@ -4605,7 +4609,7 @@ main h1, main h2, main h3 { letter-spacing: -0.015em; }
 /* 진행일지 카드의 여러 단추 — 테두리 없는 글 단추, 올리면 단추 모양. [삭제]는 흰 바탕 빨간 글만 */
 .entry-actions button.ghost:not(.danger) { border-color: transparent; background: transparent; color: var(--neutral-700); }
 .entry-actions button.ghost:not(.danger):hover:not(:disabled) { border-color: var(--border); background: var(--surface); color: var(--text); }
-.entry-actions button.ghost.danger { border-color: transparent; background: transparent; }
+.entry-actions button.ghost.danger { border-color: transparent; background: transparent; color: var(--danger); }
 .app-header .nav-toggle, .app-header .nav-toggle[aria-expanded="true"] { background: transparent; color: var(--header-text); border-color: var(--header-line); }
 .app-header .nav-toggle[aria-expanded="true"] { background: var(--header-nav-active); }
 
@@ -4742,9 +4746,6 @@ li.entry .entry-date { word-break: keep-all; }
 .home-start-due input[type="checkbox"] { width: auto; flex: none; }
 .start-due-move { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .start-due-move input[type="date"] { width: auto; }
-/* 514 B5 · 515 — 담당과 역할 줄 [지우기]: [고치기]와 같은 단추, 글자만 붉게 */
-button.ghost.contrib-remove { color: var(--danger); }
-button.ghost.contrib-remove:hover:not(:disabled) { color: var(--danger); border-color: var(--danger); }
 
 /* ═════════════════════════════════════════════════════════════════════════════
    514 B1(느린 가족 36 벤치마킹) — 인쇄: 화면을 그대로 찍지 않고 **문서로** 다시 짠다.

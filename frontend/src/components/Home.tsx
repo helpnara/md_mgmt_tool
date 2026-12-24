@@ -913,7 +913,7 @@ export default function Home({ meta, onMetaChange, query = "" }: { meta: Meta; o
                 <span className="due">{item.label}</span>
                 {item.updated_at && <span className="muted">{item.updated_at.slice(5, 16).replace("T", " ")}</span>}
                 <button
-                  className="ghost small"
+                  className="ghost small danger"
                   title="남은 글을 지웁니다 — 되돌릴 수 없습니다"
                   onClick={() => {
                     if (window.confirm(`"${item.where || item.label}" 의 ${item.label} — 작성 중이던 글을 버릴까요?`))

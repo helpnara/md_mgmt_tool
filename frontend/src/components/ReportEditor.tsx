@@ -391,7 +391,7 @@ export default function ReportEditor({ report, dirName, audiences, onChanged, on
           {/* 494 — 가끔 쓰는 것(진행 내용 지우기 · 인쇄 · 복사 둘 · 이전 버전)은 [⋯] 메뉴로. 자주 쓰는 비교 · AI 요약은 밖에 */}
           <MoreMenu testId="report-more">
           {editable && body.includes("## 진행 내용") && (
-            <button data-write className="ghost" onClick={clearProgressSection}>
+            <button data-write className="ghost danger" onClick={clearProgressSection}>
               진행 내용 지우기
             </button>
           )}
@@ -633,7 +633,7 @@ export default function ReportEditor({ report, dirName, audiences, onChanged, on
               <p className="hint restored">
                 저장하지 않은 지시사항을 복구했습니다.{" "}
                 <button
-                  className="ghost small"
+                  className="ghost small danger"
                   onClick={() => {
                     dropDraft(draftKey);
                     setFeedback(report.feedback ?? "");
@@ -797,7 +797,7 @@ export default function ReportEditor({ report, dirName, audiences, onChanged, on
         <p className="hint restored">
           저장하지 않은 작성 중 내용을 복구했습니다.{" "}
           <button
-            className="ghost small"
+            className="ghost small danger"
             onClick={() => {
               dropDraft(draftKey);
               setBody(report.body ?? "");

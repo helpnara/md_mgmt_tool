@@ -148,7 +148,7 @@ export default function MailTestCard() {
       )}
       <div className="form-actions">
         <span className="hint mail-account-note" data-testid="mail-account-note">
-          501 — 사용자 이름 · 비밀번호는 각자 자기 PC 의 <b>[내 설정 › 내 메일 계정]</b>에서(여기는 공통 접속 정보만).
+          사용자 이름 · 비밀번호는 각자 자기 PC 의 <b>[내 설정 › 내 메일 계정]</b>에서(여기는 공통 접속 정보만).
           [연결 시험]은 팀장 계정({stored.user || "아직 없음"}{stored.has_password ? " · 비밀번호 저장됨" : ""})으로 해 봅니다.
         </span>
         <button type="button" className="ghost" disabled={busy !== "" || dirty || !stored.host} title={dirty ? "먼저 저장해 주세요" : undefined}

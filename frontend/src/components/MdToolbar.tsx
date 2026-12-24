@@ -268,7 +268,7 @@ export default function MdToolbar({ target }: { target: RefObject<HTMLTextAreaEl
               {part === "초" ? "초순" : part === "중" ? "중순" : "이달 말"}
             </button>
           ))}
-          <button type="button" className="ghost small" onClick={() => { run((t, s) => setDue(t, s, "")); setDueOpen(false); }}>빼기</button>
+          <button type="button" className="ghost small danger" onClick={() => { run((t, s) => setDue(t, s, "")); setDueOpen(false); }}>빼기</button>
         </span>
       )}
       {picks !== null && (

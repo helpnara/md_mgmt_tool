@@ -108,8 +108,9 @@ def _number(value: float | None) -> str | None:
     return None if value is None else f"{value:,.2f}".rstrip("0").rstrip(".")
 
 
-def _info_table(conn: sqlite3.Connection, project: sqlite3.Row, tags: list[str], type_labels: dict) -> list[str]:
-    """과제 정보 표 (TODO 241) — 면담 · 팀원 역량 말고는 모두. 과제 상세의 머리 · [과제 정보 수정] 에 있는 칸들.
+def info_rows(conn: sqlite3.Connection, project: sqlite3.Row, tags: list[str], type_labels: dict) -> list[tuple[str, str]]:
+    """과제 정보 (이름, 값) — 면담 · 팀원 역량 말고는 모두(TODO 241). 과제 상세의 머리 · [과제 정보 수정] 에 있는 칸들.
+    내보내는 문서의 표와 AI 요약 프롬프트(526)가 함께 쓴다.
 
     빈 칸은 줄째 뺀다. 효과 금액 · 완료일 · 분류 넷 · 유관부서 · 선행 · 후속 과제 · 접수 · 등록 · 보고 대상 여부.
     """
@@ -158,9 +159,13 @@ def _info_table(conn: sqlite3.Connection, project: sqlite3.Row, tags: list[str],
         ("등록", created),
         ("보고", "별도 보고 대상 아님" if project["no_report"] else None),
     ]
-    cell = lambda text: str(text).replace("|", "\\|").replace("\n", " ")  # noqa: E731
+    return [(label, str(value)) for label, value in rows if value]
+
+
+def _info_table(conn: sqlite3.Connection, project: sqlite3.Row, tags: list[str], type_labels: dict) -> list[str]:
+    cell = lambda text: text.replace("|", "\\|").replace("\n", " ")  # noqa: E731
     lines = ["## 과제 정보", "", "| 항목 | 내용 |", "|---|---|"]
-    lines += [f"| {label} | {cell(value)} |" for label, value in rows if value]
+    lines += [f"| {label} | {cell(value)} |" for label, value in info_rows(conn, project, tags, type_labels)]
     return lines + [""]
 
 

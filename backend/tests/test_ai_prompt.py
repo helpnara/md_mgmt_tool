@@ -125,3 +125,31 @@ def test_prompt_carries_past_frozen_reports_newest_first(client):
     assert "--- 지난 보고" not in client.get(url, params={"past": 0}).json()["text"]
     # 지난 보고 쪽에서 프롬프트를 만들면 그보다 뒤의 보고는 들지 않는다
     assert "8월 중순 본문" not in client.get(f"/api/reports/{ids['2026-08-01']}/ai-prompt").json()["text"]
+
+
+def test_prompt_carries_project_info_and_overview(client):
+    """526 — 과제 상세의 정보와 개요를 참고로 함께. 적지 않은 칸 · 서식의 안내 문장 · 비워 둔 구분 · 첨부는 넣지 않는다."""
+    project = client.post("/api/projects", json={
+        "title": "원단위 절감", "status": "in_progress", "start_date": "2026-03-02", "due_date": "2026-12-20", "owners": ["김민준"],
+        "effect_expected": 3.5, "tags": ["원가"], "partners": [{"team": "제강생산기술팀", "people": ["박도윤"]}],
+        "body": "## 배경\n\n원단위가 경쟁사보다 높음\n\n## 목표\n\n> 무엇을 달성하면 끝인지 — 가능하면 수치로 (성과지표: KPI · 현수준 · 목표)\n\n"
+                "## 추진내용\n\n### 1단계\n\n- 계측기 설치\n- [도면.pdf](assets/도면.pdf)\n"}).json()
+    report = _report(client, project["id"])
+    client.patch(f"/api/reports/{report['id']}", json={"body": "이번 주 시험 완료"})
+    for level in ("sil", "bonbu", "jeonsa"):
+        text = client.get(f"/api/reports/{report['id']}/ai-prompt", params={"level": level}).json()["text"]
+        info = text.split("--- 과제 상세 정보(참고) ---\n")[1].split("\n\n---")[0].split("\n")
+        assert info[0] == "상태: 진행중" and "기간: 2026-03-02 ~ 2026-12-20" in info and "담당: 김민준" in info
+        assert "유관부서: 제강생산기술팀 (박도윤)" in info and "효과 (억원/년): 기대 3.5" in info and "태그: 원가" in info
+        assert not any(line.startswith(("과제 번호", "등록", "접수", "그룹", "후속")) for line in info)
+        overview = text.split("--- 과제 개요(참고) ---\n")[1].split("\n\n---")[0]
+        assert overview == "## 배경\n원단위가 경쟁사보다 높음\n## 추진내용\n### 1단계\n- 계측기 설치"
+        assert "달성한 결과처럼 쓰지 마세요" in text
+        assert text.index("과제 상세 정보(참고)") < text.index("과제 개요(참고)") < text.index("--- 진행 내용 ---") < text.index("이번 주 시험 완료")
+
+
+def test_untouched_overview_is_left_out(client):
+    """개요가 서식 그대로면 안내 문장이 본문인 양 들어가지 않는다."""
+    report = _report(client, _project(client)["id"])
+    text = client.get(f"/api/reports/{report['id']}/ai-prompt").json()["text"]
+    assert "--- 과제 개요(참고) ---" not in text and "이 줄을 지우고" not in text and "--- 과제 상세 정보(참고) ---" in text

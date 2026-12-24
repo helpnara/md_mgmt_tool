@@ -116,6 +116,7 @@ export default function ProjectHeaderCards({ v }: { v: DetailView }) {
             {(project.partners ?? []).length > 0 && (
               <div className="meta-line partner-line">
                 <span className="muted">유관부서</span>
+                <span className="partner-list">
                 {project.partners.map((partner) => (
                   <span key={partner.team} className="partner-chip">
                     <a href={listLink({ partner: partner.team })}>{partner.team}</a>
@@ -130,6 +131,7 @@ export default function ProjectHeaderCards({ v }: { v: DetailView }) {
                     )}
                   </span>
                 ))}
+                </span>
               </div>
             )}
           </div>

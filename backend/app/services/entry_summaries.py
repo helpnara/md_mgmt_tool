@@ -6,7 +6,7 @@
   급하면 화면의 [지금 정리](고른 주만 할 수도 있다).
 * **한 건에 한 번만:** 결과를 `.entry-summaries/summaries.json` 에 둔다. 열쇠는 (과제 · 날짜 · 본문)의 해시라, 본문을 고친 일지만 다시 정리한다.
 * **일지는 그대로:** 넣기(`insert`)를 누르기 전까지 일지 파일은 건드리지 않는다. 넣으면 맨 위에 `## 요약`, 원문은 그 아래에 한 글자도 안 바뀐다.
-* 프롬프트는 보고의 [AI 요약 프롬프트](실 주요업무) 앞 · 뒤 글을 그대로 쓰고, 주간업무 양식과 **과제 개요**(배경 · 목적 · 흐름을 알게 — 참고용)를 덧붙인다. 보낸 글은 남기지 않는다.
+* 프롬프트는 보고의 [AI 요약 프롬프트](실 주요업무) 앞 · 뒤 글을 그대로 쓰고, 주간업무 양식과 **과제 상세 정보 · 개요**(배경 · 목적 · 흐름을 알게 — 참고용)를 덧붙인다. 보낸 글은 남기지 않는다.
 """
 from __future__ import annotations
 
@@ -30,14 +30,13 @@ RETRY_MINUTES = 30             # 근무 시간의 간격 · 업무 외 시간에
 KEEP_DAYS = 60                 # 맞는 일지가 없어진(고침 · 지움 · 넣음) 정리본을 두는 날
 MIN_TIMEOUT = 600              # 밤에는 기다리는 사람이 없다 — 건당 10분까지
 BODY_MAX = 45_000
-OVERVIEW_MAX = 5_000            # 과제 개요는 방향을 잡는 참고 — 길면 앞부분만
 
 FORMAT_RULES = """출력 형식 (위의 지시와 다르면 이 형식을 따르세요)
 - 첫 단계는 "- 목적 : ", "- 내용 : ", "- 진행 : ", "- 계획 : " 네 가지만 이 순서로 씁니다. 원문에 없는 항목은 줄을 쓰지 않습니다
 - 자세한 것은 그 아래에 두 칸 들여 "  - " 로 씁니다. 항목마다 4줄까지
 - 계획은 1~2줄로 씁니다. 원문에 계획이 있으면 빼지 마세요
 - 전체 12줄 안으로 씁니다
-- [과제 개요]는 배경 · 목적과 전체 흐름을 이해하기 위한 참고입니다. "목적" 한 줄은 개요에서 가져와도 되지만, "내용" · "진행" · "계획"은 [진행 내용]에 있는 것만 씁니다
+- [과제 상세 정보]와 [과제 개요]는 배경 · 목적과 전체 흐름을 이해하기 위한 참고입니다. "목적" 한 줄은 개요에서 가져와도 되지만, "내용" · "진행" · "계획"은 [진행 내용]에 있는 것만 씁니다
 - 개요에 있는 계획 · 목표치를 이번에 한 일이나 달성한 결과처럼 쓰지 마세요
 - 제목, 인사말, 설명, 표, 코드 블록, 첨부 파일 이름은 쓰지 않습니다"""
 
@@ -92,28 +91,17 @@ def ready_texts() -> dict[str, str]:
 
 # ── 프롬프트 · 답 다듬기 ─────────────────────────────────────
 
-def overview_text(body: str | None) -> str:
-    """과제 개요에서 쓴 부분만 — 주석 · 첨부 · 비워 둔 구분은 뺀다."""
-    from .weekly_excel import plain_source
-
-    lines = [line for line in plain_source(re.sub(r"<!--.*?-->", "", body or "", flags=re.S)).split("\n") if line.strip()]
-    kept = [line for i, line in enumerate(lines)
-            if not re.match(r"^\s*#{1,6}\s", line) or (i + 1 < len(lines) and not re.match(r"^\s*#{1,6}\s", lines[i + 1]))]
-    text = "\n".join(kept)
-    return text if len(text) <= OVERVIEW_MAX else text[:OVERVIEW_MAX].rstrip() + "\n(뒤는 줄임)"
-
-
-def prompt(entry: dict[str, Any], project_title: str) -> str:
+def prompt(conn: sqlite3.Connection, entry: dict[str, Any], project_title: str) -> str:
+    from . import ai_prompt
     from . import settings as settings_service
     from .weekly_excel import plain_source
 
     body = plain_source(entry["body"])
-    overview = overview_text(entry.get("overview"))
     if len(body) > BODY_MAX:
         body = body[:BODY_MAX] + "\n(뒤는 줄임)"
     parts = [settings_service.ai_prompt_prefix("sil"), settings_service.ai_prompt_suffix("sil"), FORMAT_RULES,
              f"과제: {project_title}\n날짜: {entry['date']}\n제목: {entry['title'] or ''}",
-             f"--- 과제 개요(참고) ---\n{overview}" if overview else "", f"--- 진행 내용 ---\n{body}"]
+             *ai_prompt.context(conn, entry["project_id"], entry.get("overview")), f"--- 진행 내용 ---\n{body}"]
     return "\n\n".join(part.strip() for part in parts if part.strip()) + "\n"
 
 
@@ -185,13 +173,19 @@ def llm_on() -> bool:
 
 
 def _one(row: dict[str, Any], root: Path) -> str | None:
-    """한 건을 보내고 결과를 적는다. 실패하면 그 사유."""
+    """한 건을 보내고 결과를 적는다. 실패하면 그 사유. DB 는 보낼 글을 만드는 동안만 짧게 연다(답은 몇 분 걸린다)."""
+    from ..db import connect
     from . import llm
 
     key = key_of(row["project_id"], row["date"], row["body"])
     started = time.monotonic()
+    conn = connect()
     try:
-        answer = llm.chat(prompt(row, row["project_title"]), timeout=max(MIN_TIMEOUT, int(llm.load()["timeout"])))
+        text_to_send = prompt(conn, row, row["project_title"])
+    finally:
+        conn.close()
+    try:
+        answer = llm.chat(text_to_send, timeout=max(MIN_TIMEOUT, int(llm.load()["timeout"])))
         text = tidy(answer.get("text", ""))
         error = None if text else "답이 비어 있습니다."
     except llm.LlmError as exc:

@@ -407,7 +407,7 @@ export default function IntakeForm({ meta, initial, submitLabel, onSubmit, onCan
                   {file.name}
                   <button data-write
                     type="button"
-                    className="ghost small"
+                    className="ghost small danger"
                     onClick={() => setFiles((prev) => prev.filter((_, i) => i !== index))}
                     aria-label={`${file.name} 빼기`}
                   >

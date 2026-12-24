@@ -209,7 +209,7 @@ export function SuccessionCard({ data, people, leader, show, seed, onSeedUsed, o
     <section className="card ts-section" data-testid="ts-succession">
       <div className="card-head">
         <h3><TitleIcon icon={Repeat} />승계 · 짝 계획 <span className="muted">진행 {data.counts["진행"] ?? 0} · 됨 {data.counts["됨"] ?? 0}{data.overdue ? ` · 기한 지남 ${data.overdue}` : ""}</span></h3>
-        <button type="button" className={form ? "ghost on" : "ghost"} onClick={() => { setForm(form ? null : blank); setCandidates([]); }}>새 계획</button>
+        <button type="button" className={form ? "ghost on" : undefined} onClick={() => { setForm(form ? null : blank); setCandidates([]); }}>새 계획</button>
       </div>
       <p className="hint">혼자만 가진 것 · 떠나면 잃는 것을 <b>누가 언제까지</b> 배울지 적습니다. 위험 카드의 <b>[계획으로]</b>에서 시작하면 채워져 있습니다.
         배울 사람에게 그 역량 · 보유 기술의 경험(구조화 · 확정)이 생기면 <b>저절로 "됨"</b> 이 됩니다. 배울 사람 본인에게는 보이지 않습니다(팀장 화면).</p>

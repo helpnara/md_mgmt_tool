@@ -139,7 +139,7 @@ export default function ContributionsCard({
                     )}
                     {/* 514 B5 — 잘못 넣은 사람 · 역할이 없던 사람을 흔적 없이(팀장 · 관리자만). 숨기는 것은 편의 — 막는 것은 서버 */}
                     {isManager(me) && !isReadonly() && editing !== row.name && (
-                      <button className="ghost contrib-remove" data-testid="contrib-remove"
+                      <button className="ghost danger contrib-remove" data-testid="contrib-remove"
                         onClick={async () => {
                           const written = hasRetro(row) || row.role || row.part || row.skills.length > 0;
                           const msg = row.current
@@ -367,7 +367,7 @@ export function ContributionForm({
             <input type="date" value={item.date} onChange={(event) => setMilestone(index, "date", event.target.value)} aria-label={`중간 성과 ${index + 1} 날짜`} />
             <input value={item.text} maxLength={200} onChange={(event) => setMilestone(index, "text", event.target.value)}
                    placeholder="예: 상반기 시범 운영 — 재작업 월 38건 → 23건" aria-label={`중간 성과 ${index + 1}`} />
-            <button type="button" className="ghost small" onClick={() => setMilestones((prev) => prev.filter((_, i) => i !== index))} aria-label={`중간 성과 ${index + 1} 빼기`}>
+            <button type="button" className="ghost small danger" onClick={() => setMilestones((prev) => prev.filter((_, i) => i !== index))} aria-label={`중간 성과 ${index + 1} 빼기`}>
               빼기
             </button>
           </div>

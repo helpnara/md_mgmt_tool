@@ -10,6 +10,8 @@ import type { EntrySummaryListing } from "../types";
 import EmptyState from "./EmptyState";
 import IconTitle from "./IconTitle";
 
+const SKIP_HINT = "이 정리본을 버립니다 — 엑셀에서는 다시 확인필요로 세고, 일지를 고치기 전에는 다시 정리하지 않습니다";
+
 /**
  * 524 — 사내 LLM 이 미리 정리해 둔 긴 진행일지를 원문과 나란히 보고, 고쳐서 일지 맨 위(`## 요약`)에 넣는다.
  * 넣기 전에는 일지 파일이 그대로다. 서버 · 팀장 PC 만(막는 것은 서버).
@@ -135,7 +137,7 @@ function Review() {
               <label className="summaries-check"><input type="checkbox" aria-label="모두 고르기" checked={ready.length > 0 && chosen.length === ready.length} disabled={!ready.length}
                 onChange={(event) => setPicked(new Set(event.target.checked ? ready.map((item) => item.key) : []))} /> {chosen.length ? `${chosen.length}건 고름` : "모두"}</label>
               <span className="grow" />
-              <button type="button" className="ghost small" disabled={!chosen.length || busy} onClick={() => void skip(chosen.map((item) => item.key))}>쓰지 않기</button>
+              <button type="button" className="ghost small" title={SKIP_HINT} disabled={!chosen.length || busy} onClick={() => void skip(chosen.map((item) => item.key))}>쓰지 않기</button>
               <button type="button" className="small" data-testid="summaries-insert-picked" disabled={!chosen.length || busy} onClick={() => void insertPicked()}>고른 것 일지에 넣기</button>
             </div>
             <ul>
@@ -170,7 +172,7 @@ function Review() {
                   </div>
                 </div>
                 <div className="form-actions">
-                  <button type="button" className="ghost" disabled={busy} onClick={() => void skip([current.key])}>쓰지 않기</button>
+                  <button type="button" className="ghost" title={SKIP_HINT} disabled={busy} onClick={() => void skip([current.key])}>쓰지 않기</button>
                   <button type="button" className="ghost" data-testid="summary-redo" disabled={busy || running || !data?.llm} onClick={() => void run(() => api.redoEntrySummary(current.key)).then(load).then(() => show(null))}>다시 정리</button>
                   <button type="button" className="primary" data-testid="summary-insert" disabled={busy || !text.trim()} onClick={() => void insertOne()}>일지에 넣기</button>
                 </div>

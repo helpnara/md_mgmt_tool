@@ -11101,6 +11101,57 @@ async function main() {
     await page.waitForFunction(() => [...document.querySelectorAll(".ai-prompt-card .form-actions button")].at(-1)?.disabled, null, { timeout: 8000 });
   });
 
+  await check("526 — 꺼진 단추는 회색으로 보인다(설정 › 연동의 [저장]이 꺼져 있어도 남색이던 것)", async () => {
+    await go("#/settings?tab=link");
+    await page.locator("[data-testid=mail-save]").waitFor({ timeout: 8000 });
+    await page.waitForTimeout(500);
+    for (const id of ["llm-save", "mail-save", "my-mail-save"]) {
+      const button = page.locator(`[data-testid=${id}]`);
+      expect(await button.isDisabled(), `${id} 꺼짐`);
+      equal(await bgOf(button), "rgb(225, 229, 235)", `${id} 회색`);
+    }
+    const timeout = page.locator("[data-testid=llm-settings] input[type=number]"), before = await timeout.inputValue();
+    await timeout.fill("77");
+    await page.waitForTimeout(250);
+    equal(await bgOf(page.locator("[data-testid=llm-save]")), "rgb(31, 63, 115)", "고치면 남색");
+    await timeout.fill(before);
+    await page.waitForTimeout(250);
+    equal(await bgOf(page.locator("[data-testid=llm-save]")), "rgb(225, 229, 235)", "되돌리면 다시 회색");
+  });
+
+  await check("526 — 삭제 · 빼기 · 버리기 단추는 모두 빨강, 확정은 갈색(코드를 훑는다)", async () => {
+    const folder = join(REPO, "frontend/src/components"), bad = [];
+    for (const name of (await readdir(folder)).filter((item) => item.endsWith(".tsx"))) {
+      const text = await readFile(join(folder, name), "utf8");
+      for (const found of text.matchAll(/<button\b[\s\S]*?<\/button>/g)) {
+        const label = (found[0].match(/>\s*([^<>{}]+?)\s*<\/button>$/) ?? [])[1] ?? "";
+        const at = `${name}:${text.slice(0, found.index).split("\n").length} [${label}]`;
+        if (/^(삭제|빼기|지우기|버리기|그래도 삭제|복구한 내용 버리기|진행 내용 지우기|키 지우기|비밀번호 지우기)$/.test(label) && !/danger/.test(found[0])) bad.push(at);
+        if (/^(보고 확정|확정하기|저장하고 확정)$/.test(label) && !/className="[^"]*commit/.test(found[0])) bad.push(at);
+      }
+    }
+    equal(bad.length, 0, `색이 다른 단추: ${bad.join(" | ")}`);
+  });
+
+  await check("526 — 유관부서가 여러 줄이어도 부서들이 이름표 옆 칸에 가지런하고 줄 간격이 고르다", async () => {
+    const team = (n) => ({ team: `유관부서 이름이 긴 팀 ${n}`, people: ["홍길동", "이서연", "박도윤"] });
+    const made = await api.post("/api/projects", { title: "526 유관부서", status: "in_progress", start_date: "2026-03-02", partners: [1, 2, 3, 4, 5, 6].map(team) });
+    try {
+      await go(`#/projects/${made.id}`);
+      await page.locator(".partner-chip").first().waitFor({ timeout: 8000 });
+      const seen = await page.locator(".partner-line").evaluate((line) => {
+        const label = line.querySelector(".muted").getBoundingClientRect(), up = line.previousElementSibling.getBoundingClientRect();
+        const chips = [...line.querySelectorAll(".partner-chip")].map((chip) => chip.getBoundingClientRect());
+        const tops = [...new Set(chips.map((chip) => Math.round(chip.top)))];
+        return { rows: tops.length, gaps: tops.slice(1).map((top, i) => top - tops[i] - Math.round(chips[0].height)), left: Math.min(...chips.map((chip) => chip.left)) - label.right, above: chips[0].top - up.bottom };
+      });
+      expect(seen.rows >= 2, `두 줄 이상 ${JSON.stringify(seen)}`);
+      expect(seen.left >= 8 && seen.above >= 8 && seen.gaps.every((gap) => gap === 8), `간격 ${JSON.stringify(seen)}`);
+    } finally {
+      await api.delete(`/api/projects/${made.id}`).catch(() => {});
+    }
+  });
+
   await check("525 — 과제: 진행일지 · 개요 · 과제 정보의 [저장] 은 고친 것이 있을 때만", async () => {
     const made = await api.post("/api/projects", { title: "525 저장 단추", status: "in_progress", start_date: "2026-03-02", body: "## 배경\n\n글" });
     const entry = await api.post(`/api/projects/${made.id}/entries`, { date: "2026-10-01", title: "525 일지", body: "처음 글" });

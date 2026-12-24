@@ -178,7 +178,7 @@ export default function ProjectOverviewCard({ v }: { v: DetailView }) {
               <p className="hint restored">
                 저장하지 않은 작성 중 내용을 복구했습니다.{" "}
                 <button
-                  className="ghost small"
+                  className="ghost small danger"
                   onClick={() => {
                     dropDraft(overviewKey);
                     setOverviewDraft(project.body ?? "");

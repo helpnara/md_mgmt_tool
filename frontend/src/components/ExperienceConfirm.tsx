@@ -74,9 +74,9 @@ export function ConfirmBar({ item, dirty, busy, left, onConfirm, onSaveConfirm, 
           확정하기 ({left}곳 남음)
         </button>
       ) : dirty ? (
-        <button type="button" disabled={busy} onClick={onSaveConfirm} title="고친 것을 저장하고 바로 확정합니다 — 업무 이력 파일에 들어갑니다">저장하고 확정</button>
+        <button type="button" className="commit" disabled={busy} onClick={onSaveConfirm} title="고친 것을 저장하고 바로 확정합니다 — 업무 이력 파일에 들어갑니다">저장하고 확정</button>
       ) : (
-        <button type="button" disabled={busy} onClick={onConfirm} title="확정합니다 — 업무 이력 파일에 들어갑니다(5단계)">확정하기</button>
+        <button type="button" className="commit" disabled={busy} onClick={onConfirm} title="확정합니다 — 업무 이력 파일에 들어갑니다(5단계)">확정하기</button>
       )}
     </span>
   );
