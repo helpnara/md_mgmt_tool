@@ -562,7 +562,7 @@ export default function ProjectForm({ meta, initial, submitLabel, onSubmit, onCa
                 />
                 <button
                   type="button"
-                  className="ghost small danger"
+                  className="ghost danger"
                   onClick={() => setPartners((prev) => prev.filter((_, i) => i !== index))}
                 >
                   삭제

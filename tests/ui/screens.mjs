@@ -11158,6 +11158,25 @@ async function main() {
     equal(bad.length, 0, `색이 다른 단추: ${bad.join(" | ")}`);
   });
 
+  await check("532 — 과제 정보 수정의 유관부서: 줄 사이 · 위아래 간격이 고르고, [삭제]와 글자 크기가 다른 칸과 같다", async () => {
+    const made = await api.post("/api/projects", { title: "532 유관부서 수정", status: "in_progress", start_date: "2026-03-02", partners: [1, 2, 3].map((n) => ({ team: `협업${n}팀`, people: ["홍길동"] })) });
+    try {
+      await go(`#/projects/${made.id}`);
+      await page.getByRole("button", { name: "과제 정보 수정" }).first().click();
+      await page.locator(".partner-rows li").nth(2).waitFor({ timeout: 8000 });
+      const seen = await page.locator(".partner-field").evaluate((field) => {
+        const box = (el) => el.getBoundingClientRect(), form = field.closest("form");
+        const rows = [...field.querySelectorAll("li")], heights = rows.flatMap((row) => [...row.querySelectorAll("input, button")].map((el) => Math.round(box(el).height)));
+        const other = getComputedStyle(form.querySelector("input[type=date]")).fontSize;
+        return { gaps: rows.slice(1).map((row, i) => Math.round(box(row).top - box(rows[i]).bottom)), heights: [...new Set(heights)], font: getComputedStyle(rows[0].querySelector("input")).fontSize === other,
+          above: Math.round(box(field).top - box(field.previousElementSibling).bottom), below: Math.round(box(field.nextElementSibling).top - box(field).bottom) };
+      });
+      equal(JSON.stringify(seen), JSON.stringify({ gaps: [8, 8], heights: [36], font: true, above: 14, below: 14 }), "간격 · 높이 · 글자");
+    } finally {
+      await api.delete(`/api/projects/${made.id}`).catch(() => {});
+    }
+  });
+
   await check("526 — 유관부서가 여러 줄이어도 부서들이 이름표 옆 칸에 가지런하고 줄 간격이 고르다", async () => {
     const team = (n) => ({ team: `유관부서 이름이 긴 팀 ${n}`, people: ["홍길동", "이서연", "박도윤"] });
     const made = await api.post("/api/projects", { title: "526 유관부서", status: "in_progress", start_date: "2026-03-02", partners: [1, 2, 3, 4, 5, 6].map(team) });

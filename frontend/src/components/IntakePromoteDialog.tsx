@@ -286,7 +286,7 @@ export function PromoteDialog({
                     />
                     <button
                       type="button"
-                      className="ghost small danger"
+                      className="ghost danger"
                       onClick={() => setPartners((prev) => prev.filter((_, i) => i !== index))}
                     >
                       삭제

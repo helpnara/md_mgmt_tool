@@ -1461,12 +1461,19 @@ a.bar-col.on .bar-label { color: var(--accent-strong); font-weight: 600; }
 /* ── 유관부서 (TODO 92) ──────────────────────────────────────────────────
    팀은 줄로, 사람은 그 줄 안에서. 입력이 한 번 더 들어가지만 그 뒤로
    집계·검색·표시가 흔들리지 않는다. */
-.partner-field { margin: 0 0 12px; }
-.partner-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
-.partner-head > span:first-child { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
-.partner-rows { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.partner-rows li { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.partner-rows input { flex: 1 1 200px; min-width: 0; }
+/* 532 — 위아래 칸과 같은 간격 · 줄 사이 8 · [삭제]는 칸과 같은 높이 · 글자는 폼의 다른 칸과 같은 크기. 접수 승격 창도 같은 줄 */
+.partner-field { margin: 14px 0; }
+.partner-head { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.partner-head > span:first-child { font-size: var(--fs-xs); color: var(--muted); }
+.partner-head > .hint { margin: 0; }
+.partner-rows { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.partner-rows li, .promote-dialog .partner-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; gap: 6px 8px; align-items: center; }
+.partner-rows input, .promote-dialog .partner-row input { min-width: 0; width: 100%; font-size: var(--fs-xs); }
+.promote-dialog .partner-row + .partner-row { margin-top: 8px; }
+@media (max-width: 640px) {      /* 좁으면 담당자를 부서 아래 줄로 */
+  .partner-rows li, .promote-dialog .partner-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .partner-rows li > :nth-child(2), .promote-dialog .partner-row > :nth-child(2) { grid-column: 1; grid-row: 2; }
+}
 
 /* 과제 상세의 한 줄 — 팀과 그쪽 사람을 한 덩이로 묶어 보인다 */
 /* 526 — 이름표와 부서들을 두 칸으로: 부서가 많아 줄이 넘어가도 이름표 아래로 들어가지 않고, 위아래 줄과 간격이 고르다 */
@@ -1775,7 +1782,6 @@ button.linkish.on { font-weight: 600; text-decoration: underline; }
 .log-editor, .body-editor { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
 
 .promote-dialog { max-width: 860px; display: flex; flex-direction: column; gap: 10px; }
-.promote-dialog .partner-row { display: flex; gap: 6px; margin-top: 4px; }
 .promote-preview { border: 1px dashed var(--border); border-radius: var(--radius); padding: 8px 12px; font-size: var(--fs-xs); }
 .promote-preview p { margin: 4px 0; }
 .promote-body { max-height: 320px; overflow: auto; margin-top: 8px; padding: 8px; background: var(--neutral-0); border-radius: var(--radius-control); }
@@ -2295,8 +2301,7 @@ textarea[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(-
 .effect-row .effect-hint { flex: 2 1 0; }
 .effect-note { display: block; margin-top: 2px; }
 .effect-dim { opacity: 0.6; }
-.partner-rows li .partner-warn, .promote-dialog .partner-row .partner-warn { flex: 1 1 100%; font-size: var(--fs-xs); }
-.promote-dialog .partner-row { flex-wrap: wrap; }
+.partner-rows li .partner-warn, .promote-dialog .partner-row .partner-warn { grid-column: 1 / -1; margin: 0; font-size: var(--fs-xs); }
 .predecessor-field > .form-warn, .predecessor-field > .warn-text { display: block; margin-top: 4px; font-size: var(--fs-xs); }
 .predecessor-chip.missing { border: 1px dashed var(--border); background: transparent; }
 .predecessor-chip.invalid { border: 1px solid var(--warn); }
