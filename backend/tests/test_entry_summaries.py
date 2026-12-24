@@ -227,3 +227,18 @@ def test_not_in_backup_and_member_blocked(client, fake):
         os.environ.pop("MD_MGMT_SHARE", None)
     from app.services.restore import KEEP_IN_PLACE
     assert ".entry-summaries" in KEEP_IN_PLACE
+
+
+def test_an_entry_with_a_summary_is_not_sent_or_listed(client, fake, monkeypatch):
+    """529 — 이미 요약이 있으면 LLM 에 보내지 않고, 전에 만들어 둔 정리본도 확인 목록에 세우지 않는다."""
+    from app.services import weekly_excel as wx
+
+    _make(client, body="**요약**\n- 짧게\n\n## 내용\n\n" + LONG)
+    assert _week(client)["checks"] == [] and _tick() == "nothing" and not fake["prompts"]
+    with monkeypatch.context() as old:                     # 전 판이 요약을 못 알아보고 만들어 둔 정리본
+        old.setattr(wx, "_summary_items", lambda parts: [])
+        from app.services import entry_summaries as es
+        es._next_look = None
+        assert _tick() == "started" and len(fake["prompts"]) == 1
+    data = client.get("/api/weekly-excel/summaries").json()
+    assert data["items"] == [] and data["left"] == 0 and client.get("/api/weekly-excel/summaries/count").json() == {"ready": 0}

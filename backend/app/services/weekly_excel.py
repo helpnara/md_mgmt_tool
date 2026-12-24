@@ -79,6 +79,17 @@ _LABELLED = re.compile(r"^(배경|목적|내용|진행|계획)\s*[:：]")      #
 TABLE_ROWS, TABLE_COLS = 8, 6      # 이보다 큰 표는 칸에 풀지 않고 "원문" 시트로
 
 
+# 529 — 요약의 머리말. `## 요약` 만이 아니라 메일 요약 · AI 요약 · 1. 요약 · [요약] · **요약** · 요약: 도 같은 것으로 본다
+_SUMMARY_WORD = (r"(?:(?:사내\s*)?(?:AI|LLM)|메일|핵심|주요|내용|본문|업무|진행|주간|금주|보고|회의|결과|전체|간단|한\s*줄|\d+\s*줄)")
+_SUMMARY = re.compile(rf"^[\s\d.)(\[【<「■□○●◎*-]*(?:{_SUMMARY_WORD}\s*){{0,3}}요약(?:본|문|\s*내용|\s*정리|\s*사항)?\s*[\])】>」]*\s*(?:[:：(—–-].*)?$", re.I)
+_SOFT_HEAD = re.compile(r"^\s*(?:\*\*|__)?\s*[\[【<「]?\s*([^\[\]【】<>「」*:：]{1,30}?)\s*[\]】>」]?\s*[:：]?\s*(?:\*\*|__)?\s*[:：]?\s*$")
+_MARKED = re.compile(r"^\s*(?:\*\*|__|[\[【<「])|[:：]\s*(?:\*\*|__)?\s*$")      # 굵게 · 괄호 · 쌍점 — 제목처럼 쓴 줄
+
+
+def is_summary(head: str) -> bool:
+    return bool(_SUMMARY.match(bare(head)))
+
+
 def _inline(text: str) -> str:
     text = _LINK.sub(r"\1", text)
     text = re.sub(r"<br\s*/?>", " ", text, flags=re.I)
@@ -184,8 +195,19 @@ def _parse(body: str | None) -> tuple[list[dict[str, Any]], bool, bool]:
             continue
         if _MAIL_HEAD.match(raw):
             mail = True
+            stack.clear()
+            parts.append({"head": "", "depth": 0, "items": []})      # 요약 뒤에 이어 붙은 메일 본문은 요약이 아니다(529)
             continue
         line = re.sub(r"^\s*(?:>\s?)+", "", raw)
+        soft = None if fenced or not _MARKED.search(line) else _SOFT_HEAD.match(line)
+        if soft and (is_summary(soft.group(1)) or parts[-1].get("soft")):      # `**요약**` · `요약:` 과, 그 뒤의 `**상세**`
+            stack.clear()
+            parts.append({"head": _inline(soft.group(1)), "depth": 9, "items": [], "soft": True})
+            continue
+        if not fenced and is_summary(parts[-1]["head"]) and parts[-1]["items"] and re.fullmatch(r"\s*(?:[-*_]\s*){3,}", line):
+            stack.clear()
+            parts.append({"head": "", "depth": 0, "items": []})      # 요약 아래의 가로줄 — 그 뒤는 원문
+            continue
         if not line.strip() or re.fullmatch(r"\s*(?:[-*_]\s*){3,}|\s*[-*+]\s*", line):
             continue
         items = parts[-1]["items"]
@@ -229,18 +251,54 @@ def _plan_line(items: list[tuple[int, str]]) -> str:
     return _clip(f"{' ' * INDENTS[0]}- 계획 : " + ", ".join(tops[:PLAN_ITEMS]) + more)
 
 
+def _summary_items(parts: list[dict[str, Any]]) -> list[tuple[int, str]]:
+    """본문에 사람(또는 AI)이 적어 둔 요약의 줄들. 없으면 빈 목록. `### 목적` 처럼 요약 안을 다시 나눈 것도 모은다."""
+    for at, part in enumerate(parts):
+        if not is_summary(part["head"]):
+            continue
+        items = list(part["items"])
+        # `# 요약` + 글 다음의 `## 내용` 은 요약의 아래가 아니라 원문이다
+        inside = not part.get("soft") and not part.get("own") and not (part["depth"] == 1 and items)
+        for below in parts[at + 1:] if inside else []:
+            if below["depth"] <= part["depth"] or below.get("own") or below.get("soft"):
+                break
+            if len(below["items"]) == 1:
+                items.append((1, f"{below['head']} : {below['items'][0][1]}"))
+            elif below["items"]:
+                items += [(1, f"{below['head']} :"), *((level + 1, text) for level, text in below["items"])]
+        if items:
+            return items
+    for part in parts:                                     # `- 요약 : …` 한 줄(과 그 아래 줄들)
+        for at, (level, text) in enumerate(part["items"]):
+            told = re.match(r"^([^:：]{1,20}?)\s*[:：]\s*(.*)$", bare(text)) if level == 1 else None
+            if told and is_summary(told.group(1)):
+                below = []
+                for deep, more in part["items"][at + 1:]:
+                    if deep == 1:
+                        break
+                    below.append((deep if told.group(2) else deep - 1, more))
+                if told.group(2) or below:
+                    return ([(1, told.group(2))] if told.group(2) else []) + below
+    return []
+
+
+def has_summary(body: str | None) -> bool:
+    """529 — 요약이 이미 있는 일지인가. 있으면 정리된 것으로 본다(확인필요로 세지 않고 사내 LLM 에도 보내지 않는다)."""
+    return bool(_summary_items(_parse(body)[0]))
+
+
 def entry_groups(title: str | None, body: str | None, brief: bool = False) -> tuple[list[tuple[str, list[str]]], bool]:
     """일지 하나 → 팀 양식의 덩어리들 `(○ 제목, 아래 줄들)`과, 칸에 못 넣은 것이 있었나(521).
     메일로 만든 일지에 "요약"이 있으면 전문 대신 요약만. `brief` 면 어떤 일지든 요약만(없으면 빈 목록)."""
     parts, lost, mail = _parse(body)
     own = _inline(title or "") or "제목 없음"
     first = next((part for part in parts if part["head"] or part["items"]), None)
-    if mail or brief or (first and bare(first["head"]) == "요약" and first["items"]):      # 맨 위의 요약 — 원문 대신 보라고 넣은 것(524)
-        summary = next((part for part in parts if bare(part["head"]).startswith("요약") and part["items"]), None)
+    if mail or brief or (first and is_summary(first["head"])):      # 맨 위의 요약 — 원문 대신 보라고 넣은 것(524)
+        summary = _summary_items(parts)
         if summary:
             plan = next((part["items"] for part in parts if _is_plan(part["head"]) and part["items"]), None)
-            told = any(level == 1 and re.match(r"^((다음|향후)\s*)?계획\s*[:：]", bare(text)) for level, text in summary["items"])
-            return [(own, _lines(summary["items"]) + ([_plan_line(plan)] if plan and not told else []))], False
+            told = any(level == 1 and re.match(r"^((다음|향후)\s*)?계획\s*[:：]", bare(text)) for level, text in summary)
+            return [(own, _lines(summary) + ([_plan_line(plan)] if plan and not told else []))], False
         if brief:
             return [], lost
     top = min((part["depth"] for part in parts if part["head"] and not part.get("own") and not _TEMPLATE_HEADS.match(bare(part["head"]))), default=0)
@@ -321,6 +379,9 @@ def week_blocks(entries: list[dict[str, Any]], team: str = "", partners: list[st
     made = [_groups_of(entry) for entry in entries]
     swapped: set[int] = set()
     ai: set[int] = set()
+    # 요약이 있는 일지는 원문 대신 요약으로 — [원문 그대로 쓰기]보다 앞선다
+    as_is = {index for index, entry in enumerate(entries) if entry.get("as_is") and not has_summary(entry["body"])}
+    as_is |= {index for index, entry in enumerate(entries) if entry.get("report") and _report_parts(entry["body"])[1]}
     while True:
         blocks = [{"head": with_tail(with_team(head, team), entries[index]["date"], partners or []), "lines": lines, "plan": None, "entry": index, "source": lost, "ai": index in ai, "cut": False}
                   for index, (groups, lost) in enumerate(made) for head, lines in groups]
@@ -328,7 +389,7 @@ def week_blocks(entries: list[dict[str, Any]], team: str = "", partners: list[st
         over = set()
         for block in sorted(blocks, key=lambda b: line_count("\n".join(b["lines"]))):
             need = line_count("\n".join(block["lines"]))
-            if need > room and entries[block["entry"]].get("as_is"):
+            if need > room and (block["entry"] in as_is or block["entry"] in swapped):      # 정리된 것(요약 · AI 정리본 · 원문 그대로)은 "확인필요"가 아니다(528 · 529)
                 plan = [_clip(line) for line in block["lines"] if line.startswith(f"{' ' * INDENTS[0]}- 계획")][:1]
                 left = room - 1 - sum(line_count(line) for line in plan)      # 한 줄은 "이하 원문 시트" 안내 몫
                 kept: list[str] = []
@@ -368,7 +429,11 @@ _REPORT_DATE_TITLE = re.compile(r"^\d{4}-\d{2}-\d{2}\s*(보고)?$")
 
 
 def report_text(body: str | None) -> str:
-    """522 — 보고 본문에서 엑셀에 넣을 부분. 서식의 틀(보고 요약 · 진행 내용)은 걷고 사람이 다듬은 글을 고른다.
+    return _report_parts(body)[0]
+
+
+def _report_parts(body: str | None) -> tuple[str, bool]:
+    """522 — 보고 본문에서 엑셀에 넣을 부분과, 그것이 사람이 쓴 보고 요약인가. 서식의 틀(보고 요약 · 진행 내용)은 걷고 사람이 다듬은 글을 고른다.
 
     * `## 보고 요약` 을 고쳐 썼으면 그것 + 특이사항 + 다음 계획. 손대지 않은 자동 목록(`- 2026-12-01 제목`)뿐이면 `## 진행 내용` 을 쓴다.
     * 틀을 쓰지 않은 보고는 글 전체. `## 지난 보고 지시사항` 은 늘 뺀다.
@@ -392,11 +457,12 @@ def report_text(body: str | None) -> str:
             zones.setdefault(zone, []).append(line)
     summary = [line for line in zones.get("summary", []) if line.strip()]
     auto = all(re.match(r"^- (\d{4}-\d{2}-\d{2} |\(이번 기간에)", line) for line in summary)
-    if summary and not auto:
+    written = bool(summary) and not auto
+    if written:
         main = zones["summary"]
     else:
         main = [re.sub(r"^###\s+\d{4}-\d{2}-\d{2}\s+(.+)$", r"○ \1", line) for line in zones.get("work", [])]
-    return "\n".join([*main, "", *zones["etc"]])
+    return "\n".join([*main, "", *zones["etc"]]), written
 
 
 def _groups_of(entry: dict[str, Any], brief: bool = False) -> tuple[list[tuple[str, list[str]]], bool]:

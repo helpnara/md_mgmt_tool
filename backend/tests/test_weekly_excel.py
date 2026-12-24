@@ -363,3 +363,32 @@ def test_523_nothing_about_attachments_gets_in(client):
     book = _whole(client)
     everything = " ".join(str(c.value) for sheet in book for row in sheet.iter_rows() for c in row if c.value)
     assert "확인필요" in everything and not [w for w in ("assets/", ".pdf", ".xlsx", ".pptx", ".docx", ".hwp", ".png", "그림", "도면") if w in everything]
+
+
+def test_an_entry_with_a_summary_is_never_needs_check():
+    """529 — 요약이 있으면 정리된 것. 제목 꼴이 조금 달라도, 뒤에 원문이 제목 없이 이어져도, 그 주가 붐벼도."""
+    from app.services import weekly_excel as wx
+
+    long = "\n".join(f"- 긴 줄 {i} 가나다라마바사아자차카타파하" for i in range(60))
+    two = "- 핵심 하나\n- 핵심 둘"
+    shapes = [f"{head}\n\n{two}\n\n## 내용\n\n{long}" for head in (
+        "## 요약", "# 요약", "### 요약", "## 메일 요약", "## AI 요약", "## 사내 LLM 요약", "## 핵심 요약", "## 1. 요약", "## [요약]", "## 요약 (3줄)",
+        "## **요약**", "**요약**", "**요약:**", "[요약]", "요약:", "■ 요약", "> **요약**")]
+    shapes += [f"## 내용\n\n{long}\n\n## 요약\n\n{two}", f"## 요약\n\n{two}\n\n---\n\n{long}",
+               f"## 요약\n\n{two}\n\n**메일** 2026-10-07 10:00 · 보낸 사람 홍길동\n\n{long}", f"**요약**\n{two}\n\n**상세**\n{long}"]
+    for body in shapes:
+        [block] = wx.week_blocks([{"title": "t", "body": body, "date": "2026-10-07"}])
+        assert block["lines"] == ["    - 핵심 하나", "    - 핵심 둘"] and not block["cut"], body[:40]
+    nested = f"## 요약\n\n### 목적\n\n- 원가\n\n### 진행\n\n- 하나\n- 둘\n\n## 내용\n\n{long}"
+    [block] = wx.week_blocks([{"title": "t", "body": nested, "date": "2026-10-07"}])
+    assert block["lines"] == ["    - 목적 : 원가", "    - 진행 :", "              ① 하나", "              ② 둘"]
+    [block] = wx.week_blocks([{"title": "t", "body": f"- 요약 : 핵심\n  - 덧붙임\n\n## 내용\n\n{long}", "date": "2026-10-07"}])
+    assert block["lines"] == ["    - 핵심", "              ① 덧붙임"]
+    # 요약이 길거나 한 주에 여럿이어도 들어가는 데까지
+    much = "## 요약\n\n" + "\n".join(f"- 줄 {i}" for i in range(12)) + f"\n\n## 내용\n\n{long}"
+    blocks = wx.week_blocks([{"title": "t", "body": much, "date": "2026-10-07"}] * 4)
+    assert all(b["lines"] is not None for b in blocks) and sum(b["cut"] for b in blocks) >= 1
+    assert sum(wx.line_count("\n".join([b["head"], *b["lines"]])) for b in blocks) <= wx.CELL_LINES
+    # 요약이 없으면 그대로 확인필요 — 글 속의 "요약" 이라는 말에 속지 않는다
+    for body in (f"## 내용\n\n{long}", f"## 내용\n\n- 결과를 요약하여 보고 예정\n{long}", f"## 요약\n\n## 내용\n\n{long}", f"## 요약 보고서 작성\n\n{long}"):
+        assert wx.week_blocks([{"title": "t", "body": body, "date": "2026-10-07"}])[0]["lines"] is None, body[:30]

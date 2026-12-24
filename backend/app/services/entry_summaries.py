@@ -287,18 +287,25 @@ def matched(conn: sqlite3.Connection) -> list[tuple[str, dict[str, Any], dict[st
     return [(key, row, known[key]) for key, row in pairs if key in known]
 
 
+def _waiting(conn: sqlite3.Connection, states: tuple[str, ...]) -> list[tuple[str, dict[str, Any], dict[str, Any]]]:
+    """확인을 기다리는 정리본. 일지에 이미 요약이 있으면 볼 것이 없다(529)."""
+    from .weekly_excel import has_summary
+
+    return [found for found in matched(conn) if found[2].get("state") in states and not has_summary(found[1]["body"])]
+
+
 def listing(conn: sqlite3.Connection) -> dict[str, Any]:
     items = [{"key": key, "entry_id": row["id"], "project_id": row["project_id"], "project_title": row["project_title"], "date": row["date"],
               "title": row["title"], "text": kept.get("text") or "", "state": kept.get("state"), "error": kept.get("error"),
               "seconds": kept.get("seconds"), "at": kept.get("at")}
-             for key, row, kept in matched(conn) if kept.get("state") in ("ready", "failed")]
+             for key, row, kept in _waiting(conn, ("ready", "failed"))]
     with _lock:
         job = dict(_job)
     return {"items": items, "auto": _read()["auto"], "llm": llm_on(), "off_hours": off_hours(), "left": len(targets(conn)), "job": job}
 
 
 def ready_count(conn: sqlite3.Connection) -> int:
-    return sum(1 for _, _, kept in matched(conn) if kept.get("state") == "ready")
+    return len(_waiting(conn, ("ready",)))
 
 
 def _find(conn: sqlite3.Connection, key: str) -> tuple[dict[str, Any], dict[str, Any]]:
