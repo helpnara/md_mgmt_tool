@@ -71,31 +71,36 @@ function Review() {
     try { await work(); if (done) notifyInfo(done); return true; } catch (err) { notifyError((err as Error).message); return false; } finally { setBusy(false); }
   }
 
+  /** 531 — 처리한 건이 목록에서 빠지면 바로 아래 것을 연다(없으면 바로 위 것). 넣기 · 원문 그대로 쓰기 · 다시 정리가 모두 같다 */
+  async function moveOn(done: string[]) {
+    const next = await load();
+    if (!open || !done.includes(open)) return;          // 보고 있던 건은 그대로 — 고치던 글도
+    const at = items.findIndex((item) => item.key === open);
+    const rest = next?.items ?? [];
+    const left = [...items.slice(at + 1), ...items.slice(0, at).reverse()].find((item) => !done.includes(item.key) && rest.some((one) => one.key === item.key));
+    await show(left?.key ?? null, rest);
+  }
+
   async function insertOne() {
     if (!current) return;
-    const at = items.indexOf(current);
     if (!await run(() => api.insertEntrySummary(current.key, text), "진행일지 맨 위에 요약을 넣었습니다.")) return;
-    const next = await load();
-    const rest = next?.items ?? [];
-    await show(rest[Math.min(at, rest.length - 1)]?.key ?? null, rest);        // 이어서 다음 것
+    await moveOn([current.key]);
   }
 
   async function insertPicked() {
-    let count = 0;
+    const done: string[] = [];
     await run(async () => {
-      for (const item of chosen) { await api.insertEntrySummary(item.key, item.key === open ? text : undefined); count += 1; }
+      for (const item of chosen) { await api.insertEntrySummary(item.key, item.key === open ? text : undefined); done.push(item.key); }
     });
-    if (count) notifyInfo(`${count}건을 진행일지에 넣었습니다.`);
+    if (done.length) notifyInfo(`${done.length}건을 진행일지에 넣었습니다.`);
     setPicked(new Set());
-    await load();
-    await show(null);
+    await moveOn(done);
   }
 
   async function skip(keys: string[]) {
     if (!await run(() => api.skipEntrySummaries(keys), `${keys.length}건은 원문을 그대로 씁니다. 확인필요에서 뺐습니다.`)) return;
     setPicked(new Set());
-    await load();
-    if (open && keys.includes(open)) await show(null);
+    await moveOn(keys);
   }
 
   const job = data?.job;
@@ -173,7 +178,7 @@ function Review() {
                 </div>
                 <div className="form-actions">
                   <button type="button" className="ghost" title={SKIP_HINT} disabled={busy} onClick={() => void skip([current.key])}>원문 그대로 쓰기</button>
-                  <button type="button" className="ghost" data-testid="summary-redo" disabled={busy || running || !data?.llm} onClick={() => void run(() => api.redoEntrySummary(current.key)).then(load).then(() => show(null))}>다시 정리</button>
+                  <button type="button" className="ghost" data-testid="summary-redo" disabled={busy || running || !data?.llm} onClick={() => void run(() => api.redoEntrySummary(current.key)).then((ok) => (ok ? moveOn([current.key]) : undefined))}>다시 정리</button>
                   <button type="button" className="primary" data-testid="summary-insert" disabled={busy || !text.trim()} onClick={() => void insertOne()}>일지에 넣기</button>
                 </div>
               </>

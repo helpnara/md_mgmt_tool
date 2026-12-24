@@ -8556,6 +8556,7 @@ async function main() {
     });
     await new Promise((resolve) => fake.listen(0, "127.0.0.1", resolve));
     let configFile = "";
+    const more = [];
     const made = await api.post(`/api/projects/${seeded.projectA}/entries`, { date: "2026-08-12", title: "524 긴 일지", body: `## 내용\n\n${"아주 긴 글을 적었습니다. ".repeat(250)}끝524` });
     try {
       configFile = (await api.put("/api/llm", { url: `http://127.0.0.1:${fake.address().port}`, model: "qwen-test", enabled: true })).config_file;
@@ -8588,7 +8589,31 @@ async function main() {
       expect(after.startsWith("## 요약\n\n- 내용 : 팀장이 고친 글\n- 계획 : 재측정\n\n## 내용\n") && after.includes("끝524"), `맨 위에 요약, 원문은 그대로: ${after.slice(0, 80)}`);
       const week = (await api.get("/api/weekly-excel/weeks?year=2026")).weeks.find((one) => one.monday === "2026-08-10");
       equal(week.checks.length, 0, "엑셀 — 확인필요 없음");
+      // 531 — [원문 그대로 쓰기]도 넣기처럼 바로 아래 건이 열린다(맨 아래였으면 바로 위). 528 — 확인필요에서 빠진다
+      for (const [n, day] of [[1, "21"], [2, "20"], [3, "19"]])
+        more.push(await api.post(`/api/projects/${seeded.projectA}/entries`, { date: `2026-08-${day}`, title: `531 긴 일지 ${n}`, body: `## 내용\n\n${"아주 긴 글을 적었습니다. ".repeat(250)}끝${n}` }));
+      await api.post("/api/weekly-excel/summaries/run", { weeks: ["2026-08-17"] });
+      for (let i = 0, count = 0; i < 60 && count < 3; i++) { count = (await api.get("/api/weekly-excel/summaries")).items.filter((one) => one.title.startsWith("531") && one.state === "ready").length; await page.waitForTimeout(200); }
+      await go("#/");
+      await go("#/summaries");
+      const row = (n) => page.locator("[data-testid=summary-item]", { hasText: `531 긴 일지 ${n}` });
+      const opened = (n) => page.waitForFunction((title) => document.querySelector("[data-testid=summary-detail] h2")?.textContent === title && document.querySelector("[data-testid=summary-item].on")?.textContent.includes(title), `531 긴 일지 ${n}`, { timeout: 8000 });
+      const asIs = page.locator("[data-testid=summary-detail]").getByRole("button", { name: "원문 그대로 쓰기" });
+      await row(1).locator(".mail-item-open").click();
+      await opened(1);
+      await asIs.click();
+      await opened(2);
+      expect((await page.locator("[data-testid=summary-text]").inputValue()).startsWith("- 내용 : 정리한 글"), "다음 건의 정리본이 채워짐");
+      // 왼쪽에서 다른 건을 골라 한꺼번에 처리하면 보던 건은 그대로
+      await row(3).locator("input[type=checkbox]").check();
+      await page.locator(".summaries-bulk").getByRole("button", { name: "원문 그대로 쓰기" }).click();
+      await row(3).waitFor({ state: "detached", timeout: 8000 });
+      await opened(2);
+      await asIs.click();
+      await row(2).waitFor({ state: "detached", timeout: 8000 });
+      equal((await api.get("/api/weekly-excel/weeks?year=2026")).weeks.find((one) => one.monday === "2026-08-17").checks.length, 0, "원문 그대로 — 확인필요 없음");
     } finally {
+      for (const one of more) await api.delete(`/api/entries/${one.id}`).catch(() => {});
       await api.put("/api/llm", { enabled: false, url: "", model: "", clear_key: true }).catch(() => {});
       if (configFile) await rm(configFile, { force: true });
       await api.delete(`/api/entries/${made.id}`).catch(() => {});
